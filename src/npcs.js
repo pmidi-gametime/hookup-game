@@ -234,10 +234,10 @@ export class NPCManager {
     }
     if (b.barId === "omalleys") {
       return [
-        [-3.6, -5.5], [-3.6, -1.2], [-3.6, 2.5], [-3.6, 5.8],
-        [-1.8, -6.5], [-1.8, -1.0], [-1.8, 5.5],
-        [3.6, -4.5], [3.6, 1.5], [3.6, 6.0],
-        [0.4, -7.2]
+        [-3.6, -5.5], [-3.6, -1.2], [-3.6, 2.5], [-3.6, 5.4],
+        [-1.8, -6.5], [-1.8, -1.0], [-1.8, 5.4],
+        [3.6, -4.5], [3.6, 1.5], [3.6, 5.4],
+        [0.6, 5.4], [0.4, -7.2]
       ];
     }
     if (b.kind === "store") {
@@ -366,22 +366,24 @@ export class NPCManager {
     const isCrosswalk = edge.kind === "crosswalk";
     const endPt = this._getEdgeLanePoint(currId, toId, 1.0, isCrosswalk ? npc.laneOffset * 0.45 : npc.laneOffset, edge.narrow);
 
-    // If walking along a sidewalk edge that has storefront doors, occasionally pop inside one!
+    // If walking along a sidewalk edge that has storefront doors, pop inside bars frequently & stores occasionally!
     const edgeKey = `${currId}|${toId}`;
     const hostBuildings = !isCrosswalk ? this._edgeBuildings.get(edgeKey) : null;
-    if (hostBuildings && hostBuildings.length && !npc.justExitedBuildingId && Math.random() < 0.11) {
+    if (hostBuildings && hostBuildings.length && !npc.justExitedBuildingId) {
       const b = hostBuildings[Math.floor(Math.random() * hostBuildings.length)];
-      if (b.kind === "bar" || b.kind === "store") {
+      const enterChance = b.kind === "bar" ? 0.28 : b.kind === "store" ? 0.12 : 0;
+      if (enterChance > 0 && Math.random() < enterChance) {
         const outDoor = this._getDoorPoint(b, false);
         const inDoor = this._getDoorPoint(b, true);
         const foyer = this._getInteriorFoyerPoints(b);
         const spot = this._pickCleanInteriorSpot(b);
         // Walk along sidewalk -> straight to outside door -> through door -> foyer -> interior spot!
+        const barVisits = b.kind === "bar" ? (3 + Math.floor(Math.random() * 3)) : (1 + Math.floor(Math.random() * 2));
         npc.routeQueue = [
           { x: outDoor.x, y: 0.22, z: outDoor.z, kind: "door_out", building: b },
           { x: inDoor.x, y: b.floor1Y, z: inDoor.z, kind: "door_in", building: b },
           ...foyer.map((fp) => ({ x: fp.x, y: b.floor1Y, z: fp.z, kind: "indoor_pass", building: b })),
-          { x: spot.x, y: b.floor1Y, z: spot.z, kind: "indoor_hangout", building: b, visitsLeft: 1 + Math.floor(Math.random() * 2) }
+          { x: spot.x, y: b.floor1Y, z: spot.z, kind: "indoor_hangout", building: b, visitsLeft: barVisits }
         ];
         npc.prevNavNode = currId;
         npc.navNode = toId;
@@ -447,8 +449,13 @@ export class NPCManager {
   // Queue next furniture-free indoor step (for bar regulars, shoppers, lobby residents, or visiting walkers)
   _queueNextIndoorStep(npc, b, visitsLeft = 2) {
     const isHome = npc.homeBuilding && npc.homeBuilding.id === b.id;
-    // Bar regulars stay inside ~90% of the time; visiting pedestrians leave after 1-2 stops!
-    const shouldLeave = isHome ? (Math.random() < 0.10) : (visitsLeft <= 0);
+    // NYC Bar Regulars STAY partying inside their home bar so bars NEVER empty out!
+    // Store/lobby regulars occasionally step out (6%), and visiting street pedestrians leave after visitsLeft hits 0.
+    const shouldLeave = (b.kind === "bar" && isHome)
+      ? false
+      : isHome
+        ? (Math.random() < 0.06)
+        : (visitsLeft <= 0);
     if (shouldLeave) {
       this._queueExitBuilding(npc, b);
       return;
@@ -777,8 +784,8 @@ export class NPCManager {
         this._queueNextIndoorStep(npc, bar, 3);
       }
     };
-    spawnBarCrowd(velvet, 8, 0.35);
-    spawnBarCrowd(omalleys, 8, 0.52);
+    spawnBarCrowd(velvet, 10, 0.35);
+    spawnBarCrowd(omalleys, 10, 0.52);
 
     // 3. STORE / LOBBY VISITORS (spawned on clean open aisles inside every non-bar building!)
     const otherBuildings = this.world.buildings.filter((b) => b.kind !== "bar");
@@ -1091,14 +1098,120 @@ export class NPCManager {
     return inDoor;
   }
 
+  // NYC Bar Crowd Keeper: guarantees The Velvet Tap & O'Malley's Dive NEVER become empty!
+  _maintainBarCrowds(dt, player, activeDialogueNpc) {
+    this._barCrowdCheckTimer = (this._barCrowdCheckTimer || 0) - dt;
+    if (this._barCrowdCheckTimer > 0) return;
+    this._barCrowdCheckTimer = 3.5;
+
+    const bars = this.world.buildings.filter((b) => b.kind === "bar");
+    const minCrowd = 7;
+
+    for (const bar of bars) {
+      let insideCount = 0;
+      for (const n of this.npcs) {
+        if (n.isBartender || n.action === "passed_out") continue;
+        const loc = this.world.getLocationAt(n.pos);
+        if (loc.building && loc.building.id === bar.id && loc.floor === "ground") {
+          insideCount++;
+        }
+      }
+      if (insideCount >= minCrowd) continue;
+
+      let needed = minCrowd - insideCount;
+      const inDoor = this._getDoorPoint(bar, true);
+      const outDoor = this._getDoorPoint(bar, false);
+      const foyer = this._getInteriorFoyerPoints(bar);
+
+      // 1. First bring back this bar's own idle regulars who ended up outside (e.g. punched out or wandered away)
+      const candidates = this.npcs.filter((n) =>
+        !n.isBartender &&
+        n !== activeDialogueNpc &&
+        n.action === "none" &&
+        n.mood === "chill" &&
+        n.relStage === "casual" &&
+        n.homeBuilding &&
+        n.homeBuilding.id === bar.id
+      );
+
+      // 2. If still short (e.g., regulars passed out or dating player), recruit offscreen idle street pedestrians!
+      if (candidates.length < needed) {
+        for (const n of this.npcs) {
+          if (candidates.length >= needed + 2) break;
+          if (n.isBartender || n === activeDialogueNpc || n.action !== "none" || n.mood !== "chill" || n.relStage !== "casual") continue;
+          if (n.homeBuilding && n.homeBuilding.kind === "bar") continue;
+          const distP = Math.hypot(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+          if (distP > 24) candidates.push(n);
+        }
+      }
+
+      for (const npc of candidates) {
+        if (needed <= 0) break;
+        const loc = this.world.getLocationAt(npc.pos);
+        if (loc.building && loc.building.id === bar.id && loc.floor === "ground") continue;
+
+        const distP = Math.hypot(player.pos.x - npc.pos.x, player.pos.z - npc.pos.z);
+        const distDoor = Math.hypot(npc.pos.x - outDoor.x, npc.pos.z - outDoor.z);
+        const spot = this._pickCleanInteriorSpot(bar);
+
+        if (distDoor < 14 && !loc.building) {
+          // Nearby outside -> visibly walk right through the front door into the bar!
+          npc.routeQueue = [
+            { x: outDoor.x, y: 0.22, z: outDoor.z, kind: "door_out", building: bar },
+            { x: inDoor.x, y: bar.floor1Y, z: inDoor.z, kind: "door_in", building: bar },
+            ...foyer.map((fp) => ({ x: fp.x, y: bar.floor1Y, z: fp.z, kind: "indoor_pass", building: bar })),
+            { x: spot.x, y: bar.floor1Y, z: spot.z, kind: "indoor_hangout", building: bar, visitsLeft: 4 }
+          ];
+          needed--;
+        } else if (distP > 18) {
+          // Far away offscreen -> arrive cleanly right at the bar's entrance & walk in!
+          const spawnPt = Math.hypot(player.pos.x - outDoor.x, player.pos.z - outDoor.z) > 6 ? outDoor : inDoor;
+          npc.pos.set(spawnPt.x, spawnPt === outDoor ? 0.22 : bar.floor1Y, spawnPt.z);
+          npc.vel.set(0, 0, 0);
+          npc.grounded = true;
+          npc.routeQueue = [
+            { x: inDoor.x, y: bar.floor1Y, z: inDoor.z, kind: "door_in", building: bar },
+            ...foyer.map((fp) => ({ x: fp.x, y: bar.floor1Y, z: fp.z, kind: "indoor_pass", building: bar })),
+            { x: spot.x, y: bar.floor1Y, z: spot.z, kind: "indoor_hangout", building: bar, visitsLeft: 4 }
+          ];
+          needed--;
+        }
+      }
+    }
+  }
+
   update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null, onNpcStoreAsk = null) {
     let followSlotCounter = 0;
+    this._maintainBarCrowds(dt, player, activeDialogueNpc);
 
     for (const npc of this.npcs) {
       if (npc.carImmunity > 0) npc.carImmunity -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
       if (npc.barkTimer > 0) npc.barkTimer -= dt;
       if (npc.exReconnectCooldown > 0) npc.exReconnectCooldown -= dt;
+
+      // Safety guard: recover any NPC that ever glitched out-of-bounds or NaN so nobody can ever disappear!
+      if (!Number.isFinite(npc.pos.x) || !Number.isFinite(npc.pos.y) || !Number.isFinite(npc.pos.z)
+        || Math.abs(npc.pos.x) > 74 || Math.abs(npc.pos.z) > 74 || npc.pos.y < -1.5 || npc.pos.y > 46) {
+        if (npc.homeBuilding && npc.homeBuilding.kind === "bar") {
+          const spot = this._pickCleanInteriorSpot(npc.homeBuilding);
+          npc.pos.set(spot.x, npc.homeBuilding.floor1Y, spot.z);
+        } else {
+          const fallback = NYC_NODES.NW_SE;
+          npc.pos.set(fallback.x, 0.22, fallback.z);
+        }
+        npc.vel.set(0, 0, 0);
+        npc.grounded = true;
+        npc.action = "none";
+        npc.routeQueue = [];
+      }
+
+      // Always keep visibility accurate across EVERY state (ragdoll, get_up, in_bed, passed_out, walking)!
+      const toPlayerX = player.pos.x - npc.pos.x;
+      const toPlayerZ = player.pos.z - npc.pos.z;
+      const distSq = toPlayerX * toPlayerX + toPlayerZ * toPlayerZ;
+      const isVisible = distSq < 52 * 52;
+      if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
       // 1. AIRBORNE RAGDOLL FLIGHT PHYSICS
       if (npc.action === "ragdoll") {
@@ -1116,7 +1229,7 @@ export class NPCManager {
         }
 
         const horizSpd = Math.hypot(npc.vel.x, npc.vel.z);
-        if (npc.actionTime > 0.45 && horizSpd < 1.1 && Math.abs(npc.vel.y) < 0.8) {
+        if ((npc.actionTime > 0.45 && horizSpd < 1.1 && Math.abs(npc.vel.y) < 0.8) || npc.actionTime > 3.8) {
           if (!npc.launchReported && npc.launchOrigin) {
             const dist = Math.round(npc.pos.distanceTo(npc.launchOrigin));
             npc.launchReported = true;
@@ -1277,13 +1390,7 @@ export class NPCManager {
         continue;
       }
 
-      // Distance-based visibility & animation culling (110-120 FPS across all 4 Manhattan blocks!)
-      const toPlayerX = player.pos.x - npc.pos.x;
-      const toPlayerZ = player.pos.z - npc.pos.z;
-      const distSq = toPlayerX * toPlayerX + toPlayerZ * toPlayerZ;
-      const isVisible = distSq < 48 * 48;
-      if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
-
+      // Distance-based animation culling (visibility already updated at top of loop!)
       const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks" || npc.mood === "spouse_follow";
       const isLeadingStore = npc.mood === "leading_to_store";
       const isSpouseRage = npc.mood === "spouse_attack_npc" || npc.mood === "spouse_beating_player";
