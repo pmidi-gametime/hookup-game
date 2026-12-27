@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=26";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
-import { TrafficSystem } from "./traffic.js?v=26";
-import { NPCManager } from "./npcs.js?v=29";
-import { SocialSystem } from "./social.js?v=29";
-import { SoundFX } from "./audio.js?v=29";
-import { HookupMinigame } from "./minigame.js?v=29";
-import { CourtingSystem } from "./courting.js?v=29";
+import { ManhattanWorld } from "./world.js?v=30";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=30";
+import { TrafficSystem } from "./traffic.js?v=30";
+import { NPCManager } from "./npcs.js?v=30";
+import { SocialSystem } from "./social.js?v=30";
+import { SoundFX } from "./audio.js?v=30";
+import { HookupMinigame } from "./minigame.js?v=30";
+import { CourtingSystem } from "./courting.js?v=30";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -1777,8 +1777,11 @@ function loop(now) {
       },
       (npc, car) => {
         const dir = car.vel.clone().normalize();
-        npcManager.launchNpc(npc, dir.x, dir.z, 19, 12.5, sfx, false, false);
-        spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.5, npc.pos.z), "CAB SMASH!", "#ffb838");
+        // No global SFX for random NPCs getting clipped by cabs (player-only SFX!)
+        npcManager.launchNpc(npc, dir.x, dir.z, 19, 12.5, null, false, false);
+        if (npc.pos.distanceTo(player.pos) < 22) {
+          spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.5, npc.pos.z), "CAB SMASH!", "#ffb838");
+        }
       },
       (center) => handleCarExplosion(center)
     );
@@ -1886,7 +1889,7 @@ function loop(now) {
     }
 
     const doorActors = gameStarted ? [player, ...npcManager.npcs] : npcManager.npcs;
-    world.updateDoors(simDt, doorActors, sfx);
+    world.updateDoors(simDt, doorActors, gameStarted ? sfx : null);
     updateBedHearts(rawDt);
 
     if (gameStarted) {

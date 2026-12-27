@@ -1006,9 +1006,10 @@ export class ManhattanWorld {
 
       if (!door.wasOpen && door.openAmount > 0.35 && nearest < triggerDist * triggerDist) {
         door.wasOpen = true;
+        // Player-only SFX: only play door sound when the PLAYER themselves triggers the door!
         if (sfx && actors[0]) {
           const pd = Math.hypot(actors[0].pos.x - door.pos.x, actors[0].pos.z - door.pos.z);
-          if (pd < 12) sfx.playDoor(door.type === "slide");
+          if (pd < triggerDist + 0.4) sfx.playDoor(door.type === "slide");
         }
       } else if (door.wasOpen && door.openAmount < 0.15) {
         door.wasOpen = false;

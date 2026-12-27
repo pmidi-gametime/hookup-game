@@ -194,21 +194,23 @@ export class SoundFX {
 
   playStep(indoor = false) {
     const now = performance.now();
-    if (now - this.lastStep < 260) return;
+    if (now - this.lastStep < 320) return;
     this.lastStep = now;
     const ctx = this.ensure();
     if (!ctx) return;
     const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = "sine";
-    o.frequency.setValueAtTime(indoor ? 130 : 95, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.06);
+    // Soft crisp shoe scuff/tap (subtle filtered noise instead of bassy sine drum thud!)
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(ctx, 0.045);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = indoor ? 720 : 520;
+    bp.Q.value = 1.2;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.065, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.08);
+    g.gain.setValueAtTime(0.028, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    src.connect(bp).connect(g).connect(ctx.destination);
+    src.start(t);
   }
 
   playChime(good = true) {

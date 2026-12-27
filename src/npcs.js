@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=29";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=30";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -266,7 +266,7 @@ export class NPCManager {
     npc.barkText = ["WHOAAAA!!", "MY SHOES!!", "OH COME ON!!", "I CAN SEE JERSEY!!", "HEY!!"][Math.floor(Math.random() * 5)];
     npc.barkType = "angry";
     npc.barkTimer = 2.6;
-    if (sfx) sfx.playPunchHit(horizPower > 24);
+    if (sfx && launchedByPlayer) sfx.playPunchHit(horizPower > 24);
   }
 
   _pickNewWaypoint(npc) {
@@ -316,7 +316,10 @@ export class NPCManager {
         const bounced = this.world.resolveRagdollBounce(npc.pos, npc.vel, 0.52);
         if (bounced) {
           npc.ragdollSpinVel.multiplyScalar(0.68);
-          if (npc.vel.length() > 5 && sfx) sfx.playBounce();
+          // Only play bounce sound if the PLAYER launched this NPC and they're close by!
+          if (npc.launchOrigin && npc.vel.length() > 6 && npc.pos.distanceTo(player.pos) < 18 && sfx) {
+            sfx.playBounce();
+          }
         }
 
         const horizSpd = Math.hypot(npc.vel.x, npc.vel.z);
