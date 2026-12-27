@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=23";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=23";
-import { TrafficSystem } from "./traffic.js?v=23";
-import { NPCManager } from "./npcs.js?v=23";
-import { SocialSystem } from "./social.js?v=25";
-import { SoundFX } from "./audio.js?v=23";
-import { HookupMinigame } from "./minigame.js?v=24";
-import { CourtingSystem } from "./courting.js?v=25";
+import { ManhattanWorld } from "./world.js?v=26";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
+import { TrafficSystem } from "./traffic.js?v=26";
+import { NPCManager } from "./npcs.js?v=26";
+import { SocialSystem } from "./social.js?v=26";
+import { SoundFX } from "./audio.js?v=26";
+import { HookupMinigame } from "./minigame.js?v=26";
+import { CourtingSystem } from "./courting.js?v=26";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -279,10 +279,14 @@ const player = {
   ragdollSpinVel: new THREE.Vector3(),
   bedRestTimer: 0,
   bedPartner: null,
+  bedPartners: [],
   bedExitPos: null,
   blackoutPhase: "none", // none | crumple | wake
   blackoutTimer: 0,
   followingDate: null,
+  threesomeWaiter: null,  // 1st NPC waiting for you to bring back a 3rd!
+  threesomeRecruit: null, // 2nd NPC following you back to the 1st NPC!
+  aptPartners: [],        // 1 or 2 NPCs actively following you upstairs to an apartment!
   location: null,
   rig: null
 };
@@ -442,53 +446,66 @@ function flashChip(key) {
 // ---------------- BED COMEDY MINIGAME & SOCIAL SYSTEM ----------------
 let pendingHookupTarget = null;
 
-function startPostHookupBedRest(partnerNpc, building) {
+function startPostHookupBedRest(partnersInput, building) {
+  const partners = Array.isArray(partnersInput)
+    ? partnersInput.filter(Boolean)
+    : partnersInput ? [partnersInput] : [];
+  const isThreeWay = partners.length >= 2;
+
   const b = building || player.location?.building || world.buildings.find((x) => x.kind === "apartment");
   const bedX = b.cx - 6.5;
   const bedZ = b.cz - 4.8;
   const matY = b.floor2Y + 0.80;
 
   // Player lays in bed for 3 seconds with floating waving hearts, then gets up to walk around!
-  // NPC partner stays relaxing in bed for 20 seconds!
+  // Partner(s) stay relaxing side-by-side in bed for 20 seconds!
   player.vel.set(0, 0, 0);
   player.isRagdoll = false;
   player.action = "in_bed";
   player.actionTime = 0;
   player.actionDur = 3.0;
   player.bedRestTimer = 3.0;
-  player.bedPartner = partnerNpc || null;
+  player.bedPartners = partners;
+  player.bedPartner = partners[0] || null;
   player.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 0.4);
-  player.pos.set(bedX - 0.52, matY, bedZ + 0.65);
-  player.yaw = 0; // head rests dead-center on the north red pillow, feet toward south edge of mattress!
+  // In a 3-way, player lies right in the middle flanked by both partners!
+  player.pos.set(isThreeWay ? bedX : bedX - 0.52, matY, bedZ + 0.65);
+  player.yaw = 0;
   player.drunk = Math.max(0, player.drunk - 0.25);
 
-  // Trigger 3 seconds of floating waving hearts rising right out of the bed!
+  // Trigger 3 seconds of floating waving hearts rising out of the bed (double burst for a 3-way!)
   bedHeartOrigin.set(bedX, matY, bedZ - 0.1);
   bedHeartEmitLeft = 3.0;
   bedHeartSpawnTimer = 0;
-  for (let i = 0; i < 5; i++) spawnOneBedHeart();
+  for (let i = 0; i < (isThreeWay ? 10 : 5); i++) spawnOneBedHeart();
 
-  if (partnerNpc) {
-    partnerNpc.vel.set(0, 0, 0);
-    partnerNpc.action = "in_bed";
-    partnerNpc.actionTime = 0;
-    partnerNpc.actionDur = 20.0; // NPC stays in bed for 20 seconds!
-    partnerNpc.mood = "chill";
-    partnerNpc.hookedUp = true;
-    partnerNpc.vibe = 100;
-    partnerNpc.pos.set(bedX + 0.52, matY, bedZ + 0.65);
-    partnerNpc.yaw = 0;
-    partnerNpc.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 1.65);
-    partnerNpc.barkText = "Whoa... best night in Manhattan ♥";
-    partnerNpc.barkType = "flirt";
-    partnerNpc.barkTimer = 4.5;
-  }
+  const partnerOffsets = isThreeWay ? [-0.82, 0.82] : [0.52];
+  partners.forEach((pNpc, idx) => {
+    pNpc.vel.set(0, 0, 0);
+    pNpc.action = "in_bed";
+    pNpc.actionTime = 0;
+    pNpc.actionDur = 20.0; // NPC partner(s) stay in bed for 20 seconds!
+    pNpc.mood = "chill";
+    pNpc.hookedUp = true;
+    pNpc.vibe = 100;
+    pNpc.pos.set(bedX + (partnerOffsets[idx] ?? 0.52), matY, bedZ + 0.65);
+    pNpc.yaw = 0;
+    pNpc.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 1.45 + idx * 1.1);
+    pNpc.barkText = isThreeWay
+      ? (idx === 0 ? "Best 3-way in Midtown!! ♥♥" : "We HAVE to do that again... ♥♥")
+      : "Whoa... best night in Manhattan ♥";
+    pNpc.barkType = "flirt";
+    pNpc.barkTimer = 5.0;
+  });
 
-  stats.hookups++;
+  stats.hookups += isThreeWay ? 2 : 1;
   dom.statHookups.textContent = String(stats.hookups);
   player.followingDate = null;
+  player.threesomeWaiter = null;
+  player.threesomeRecruit = null;
+  player.aptPartners = [];
   sfx.playChime(true);
-  showToast(`♥ Hookup #${stats.hookups}!`);
+  showToast(isThreeWay ? `♥♥ 3-WAY COMPLETE! (+2 Hookups · Total: ${stats.hookups})` : `♥ Hookup #${stats.hookups}!`);
   if (gameStarted && !isPaused) safePointerLock();
 }
 
@@ -538,22 +555,49 @@ const minigame = new HookupMinigame(
 );
 
 function setActiveDate(npc, stage) {
-  if (player.followingDate && player.followingDate !== npc) {
-    player.followingDate.mood = "chill";
+  if (stage === "apt_date") {
+    player.aptPartners = [npc];
+    player.followingDate = npc;
+    npc.mood = "apt_date";
+  } else {
+    if (player.followingDate && player.followingDate !== npc && player.followingDate !== player.threesomeWaiter) {
+      player.followingDate.mood = "chill";
+    }
+    player.followingDate = npc;
+    npc.mood = stage;
   }
-  player.followingDate = npc;
-  npc.mood = stage; // "bar_date" | "apt_date"
   updateDateBanner();
 }
 
 function updateDateBanner() {
   if (player.action === "in_bed" && player.bedRestTimer > 0) {
     const secs = Math.ceil(player.bedRestTimer);
-    const who = player.bedPartner ? ` with ${player.bedPartner.name}` : "";
-    dom.dateBannerText.textContent = `🛏️ Laying in bed${who}... getting up in ${secs}s ♥`;
+    const names = player.bedPartners.length >= 2
+      ? ` with ${player.bedPartners[0].name} & ${player.bedPartners[1].name}`
+      : player.bedPartner ? ` with ${player.bedPartner.name}` : "";
+    dom.dateBannerText.textContent = `🛏️ Laying in bed${names}... getting up in ${secs}s ♥`;
     dom.dateBanner.classList.remove("hidden");
     return;
   }
+
+  if (player.aptPartners.length >= 2) {
+    dom.dateBannerText.textContent = `♥♥ 3-WAY READY! Lead ${player.aptPartners[0].name} & ${player.aptPartners[1].name} up to any 2F Apartment!`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
+  if (player.threesomeWaiter && player.threesomeRecruit) {
+    dom.dateBannerText.textContent = `♥♥ ${player.threesomeRecruit.name} is down! Bring them back to ${player.threesomeWaiter.name} (gold dot on map)!`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
+  if (player.threesomeWaiter && (!player.followingDate || player.followingDate === player.threesomeWaiter)) {
+    dom.dateBannerText.textContent = `♥♥ ${player.threesomeWaiter.name} wants a threesome! Court another person who's down & bring them back!`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
   const d = player.followingDate;
   if (!d || (d.mood !== "bar_date" && d.mood !== "apt_date")) {
     dom.dateBanner.classList.add("hidden");
@@ -584,10 +628,11 @@ function beginDialogBrawl(npc) {
     npc.pos.x = player.pos.x + (dx / dist) * 2.3;
     npc.pos.z = player.pos.z + (dz / dist) * 2.3;
   }
-  if (player.followingDate === npc) {
-    player.followingDate = null;
-    updateDateBanner();
-  }
+  if (player.followingDate === npc) player.followingDate = null;
+  if (player.threesomeWaiter === npc) player.threesomeWaiter = null;
+  if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
+  if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
+  updateDateBanner();
   if (!npc.barkText || npc.barkTimer <= 0) {
     npc.barkText = "OH IT'S ON NOW!!";
     npc.barkType = "angry";
@@ -617,8 +662,37 @@ function startDrunkBlackout() {
 const courting = new CourtingSystem(dom, sfx, {
   getPlayer: () => player,
   isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
+  getThreesomeWaiter: () => player.threesomeWaiter,
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
+  onStartThreesomeWait: (npc) => {
+    if (player.threesomeWaiter && player.threesomeWaiter !== npc) {
+      player.threesomeWaiter.mood = "chill";
+    }
+    player.threesomeWaiter = npc;
+    player.threesomeRecruit = null;
+    player.aptPartners = [];
+    if (player.followingDate === npc) player.followingDate = null;
+    npc.mood = "waiting_threesome";
+    updateDateBanner();
+  },
+  onStartThreesomeRecruit: (npc) => {
+    if (player.threesomeRecruit && player.threesomeRecruit !== npc) {
+      player.threesomeRecruit.mood = "chill";
+    }
+    player.threesomeRecruit = npc;
+    player.followingDate = npc;
+    npc.mood = "threesome_recruit";
+    updateDateBanner();
+  },
+  onCancelThreesome: () => {
+    if (player.threesomeWaiter) {
+      player.threesomeWaiter.mood = "chill";
+      player.threesomeWaiter = null;
+    }
+    player.threesomeRecruit = null;
+    updateDateBanner();
+  },
   onOpenBarForDate: (barId, npc) => {
     document.exitPointerLock?.();
     social.openBarMenu(barId, npc);
@@ -870,7 +944,11 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     else if (dest === "apartment" && mercer) { player.pos.copy(mercer.aptPos); camYaw = 0.4; }
     else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx, bodega.floor1Y + 0.1, bodega.cz); camYaw = 0; }
 
-    if (player.followingDate) {
+    if (player.aptPartners.length) {
+      player.aptPartners.forEach((p, i) => {
+        p.pos.set(player.pos.x + 1.2 + i * 1.1, player.pos.y, player.pos.z + 1.2);
+      });
+    } else if (player.followingDate) {
       player.followingDate.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
     }
     setPaused(false);
@@ -987,15 +1065,25 @@ function resolvePlayerMeleeHit() {
 
 // ---------------- INTERACT ([E] TALK / ORDER DRINK / APARTMENT HOOKUP) ----------------
 function findBestInteraction() {
-  // 1. If date is ready for apartment (`apt_date`) and you're on ANY 2nd-floor apartment!
-  if (player.followingDate && player.followingDate.mood === "apt_date" && player.location?.floor === "apartment") {
-    const dDate = player.pos.distanceTo(player.followingDate.pos);
-    if (dDate < 11) {
+  // 1. If 1 or 2 date partners are ready (`apt_date`) and you're on ANY 2nd-floor apartment!
+  if (player.location?.floor === "apartment") {
+    const activeAptDates = player.aptPartners.length
+      ? player.aptPartners.filter((p) => p.mood === "apt_date" && player.pos.distanceTo(p.pos) < 12)
+      : (player.followingDate && player.followingDate.mood === "apt_date" && player.pos.distanceTo(player.followingDate.pos) < 12 ? [player.followingDate] : []);
+
+    if (activeAptDates.length >= 2) {
       return {
         type: "hookup",
-        npc: player.followingDate,
+        partners: activeAptDates.slice(0, 2),
         buildingName: player.location.building.name,
-        label: `Go to Bed with ${player.followingDate.name} ♥`
+        label: `Go to Bed with ${activeAptDates[0].name} & ${activeAptDates[1].name} ♥♥ (3-Way!)`
+      };
+    } else if (activeAptDates.length === 1 && player.aptPartners.length <= 1) {
+      return {
+        type: "hookup",
+        partners: [activeAptDates[0]],
+        buildingName: player.location.building.name,
+        label: `Go to Bed with ${activeAptDates[0].name} ♥`
       };
     }
   }
@@ -1040,8 +1128,9 @@ function triggerInteract() {
   document.exitPointerLock?.();
 
   if (target.type === "hookup") {
-    pendingHookupTarget = target.npc;
-    minigame.start(player.gender, target.npc.name, target.buildingName);
+    pendingHookupTarget = target.partners;
+    const labelNames = target.partners.map((p) => p.name).join(" & ");
+    minigame.start(player.gender, labelNames, target.buildingName);
   } else if (target.type === "bartender") {
     const dateNearby = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 16
       ? player.followingDate
@@ -1214,11 +1303,12 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight active bar_date or apt_date in glowing pink!)
+  // NPCs (highlight waiting threesome partner in gold, active following dates in pink!)
   for (const npc of npcManager.npcs) {
-    const isDate = npc.mood === "bar_date" || npc.mood === "apt_date";
-    mmCtx.fillStyle = isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = isDate ? 3.2 : 1.5;
+    const isWaiter = npc.mood === "waiting_threesome";
+    const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
+    mmCtx.fillStyle = isWaiter ? "#ffd028" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = isWaiter ? 4.0 : isDate ? 3.2 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();
@@ -1754,6 +1844,29 @@ function loop(now) {
         return true;
       }
     );
+
+    // Check if player brought the threesome recruit back to the waiting 1st NPC -> ASSEMBLE 3-WAY!
+    if (gameStarted && player.threesomeWaiter && player.threesomeRecruit) {
+      const w = player.threesomeWaiter;
+      const r = player.threesomeRecruit;
+      if (w.pos.distanceTo(r.pos) < 5.5 || w.pos.distanceTo(player.pos) < 4.5 && r.pos.distanceTo(player.pos) < 7.5) {
+        w.mood = "apt_date";
+        r.mood = "apt_date";
+        w.barkText = `Ooh, nice pick! Let's all head upstairs!! ♥♥`;
+        w.barkType = "flirt";
+        w.barkTimer = 5.0;
+        r.barkText = `This is gonna be wild! Lead us to an apartment! ♥♥`;
+        r.barkType = "flirt";
+        r.barkTimer = 5.0;
+        player.aptPartners = [w, r];
+        player.followingDate = w;
+        player.threesomeWaiter = null;
+        player.threesomeRecruit = null;
+        sfx.playChime(true);
+        showToast(`♥♥ THREESOME ASSEMBLED! Lead ${w.name} & ${r.name} up to any 2F Apartment!`);
+        updateDateBanner();
+      }
+    }
 
     const doorActors = gameStarted ? [player, ...npcManager.npcs] : npcManager.npcs;
     world.updateDoors(simDt, doorActors, sfx);

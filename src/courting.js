@@ -1,4 +1,4 @@
-import { BAR_MENUS } from "./social.js?v=25";
+import { BAR_MENUS } from "./social.js?v=26";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -549,6 +549,11 @@ export class CourtingSystem {
     if (!line) {
       if (npc.mood === "apt_date") {
         line = "I'm all yours ♥ Lead me up the stairs into any 2F Apartment!";
+      } else if (npc.mood === "waiting_threesome") {
+        line = "I'm waiting right here ♥♥ Go court someone else who's down for a threesome and bring them back to me!";
+      } else if (npc.mood === "threesome_recruit") {
+        const waiter = this.cb.getThreesomeWaiter?.();
+        line = `I'm totally down for a threesome! Lead me back to ${waiter ? waiter.name : "your friend"} ♥♥`;
       } else if (npc.mood === "bar_date" && inBar) {
         line = npc.askedDrinkPref
           ? `We're here! Order me a ${getDrinkName(inBar.barId, npc.favDrinks[inBar.barId])} from the bartender ♥`
@@ -780,43 +785,121 @@ export class CourtingSystem {
   // Strictly 2-3 focused, large-text replies at a time — ALWAYS freshly drawn from the shuffled 26-line pool!
   _renderFocusedChoices(npc, prof, inBar) {
     const choices = [];
+    const waiter = this.cb.getThreesomeWaiter ? this.cb.getThreesomeWaiter() : null;
+    const isSeekingThird = !!(waiter && waiter !== npc && npc.mood !== "threesome_recruit" && npc.mood !== "apt_date");
 
     // If they're ready for an apartment (or Instant Fireworks!), make it the hero choice!
-    const readyForApt = (npc.vibe >= 72 || prof.tier === "fireworks") && prof.tier !== "not_into_you" && npc.mood !== "apt_date";
+    const readyForApt = (npc.vibe >= 72 || prof.tier === "fireworks") && prof.tier !== "not_into_you"
+      && npc.mood !== "apt_date" && npc.mood !== "waiting_threesome" && npc.mood !== "threesome_recruit";
 
     if (readyForApt) {
-      const aptLines = prof.tier === "fireworks"
-        ? [
-          "Forget the bar—come back to an apartment with me right now.",
-          "Skip the small talk—let's go upstairs to a nearby apartment ♥"
-        ]
-        : [
-          "Let's get out of here—come upstairs to my apartment.",
-          "Ditch this crowd with me—there's an apartment right upstairs ♥"
-        ];
-      const aptLine = aptLines[Math.floor(Math.random() * aptLines.length)];
-      choices.push({
-        label: `♥ "${aptLine}"`,
-        cls: "hookup",
-        onClick: () => {
-          this._speakThenAdvance(aptLine, () => {
-            npc.mood = "apt_date";
-            this.npcExpr = "smitten";
-            this.sfx.playChime(true);
-            this.cb.onStartAptDate(npc);
-            this._renderState("npc", "Thought you'd never ask ♥ Lead the way!", false);
-            this.dom.courtChoices.innerHTML = "";
-            const goBtn = document.createElement("button");
-            goBtn.className = "dlg-choice-btn hookup";
-            goBtn.textContent = "1. Lead Them to an Apartment →";
-            goBtn.addEventListener("click", () => {
-              this.close();
-              this.cb.onToast(`♥ ${npc.name} is following you — lead them up the stairs to any 2F Apartment!`);
+      // CASE A: You already have a 1st partner waiting for a threesome -> ask THIS NPC to be your 3rd!
+      if (isSeekingThird) {
+        choices.push({
+          label: `♥♥ "Want to join me & ${waiter.name} for a threesome?"`,
+          cls: "hookup",
+          onClick: () => {
+            this._speakThenAdvance(`Want to join me and ${waiter.name} for a threesome?`, () => {
+              if (npc.upForThreesome) {
+                npc.mood = "threesome_recruit";
+                this.npcExpr = "smitten";
+                this.sfx.playChime(true);
+                this.cb.onStartThreesomeRecruit(npc);
+                this._renderState("npc", `WAIT—a threesome with you AND ${waiter.name}?! Hell yes, lead me over to them right now! ♥♥`, false);
+                this.dom.courtChoices.innerHTML = "";
+                const goBtn = document.createElement("button");
+                goBtn.className = "dlg-choice-btn hookup";
+                goBtn.textContent = `1. Bring ${npc.name} Back to ${waiter.name} →`;
+                goBtn.addEventListener("click", () => {
+                  this.close();
+                  this.cb.onToast(`♥♥ ${npc.name} is down! Walk back to ${waiter.name} to assemble the 3-way!`);
+                });
+                this.dom.courtChoices.appendChild(goBtn);
+              } else {
+                this.npcExpr = "blush";
+                this.sfx.playChime(false);
+                this._renderState(
+                  "npc",
+                  `Whoa, flattering—but I'm strictly a 1-on-1 person! Try asking someone else for ${waiter.name}, or ditch them and come upstairs with just me ♥`,
+                  false
+                );
+                this.dom.courtChoices.innerHTML = "";
+                const soloBtn = document.createElement("button");
+                soloBtn.className = "dlg-choice-btn flirt";
+                soloBtn.textContent = `1. "Forget the 3-way—let's go upstairs just us two ♥"`;
+                soloBtn.addEventListener("click", () => {
+                  this.cb.onCancelThreesome?.();
+                  npc.mood = "apt_date";
+                  this.cb.onStartAptDate(npc);
+                  this.close();
+                  this.cb.onToast(`♥ ${npc.name} is following you — lead them up the stairs to any 2F Apartment!`);
+                });
+                const keepLooking = document.createElement("button");
+                keepLooking.className = "dlg-choice-btn";
+                keepLooking.textContent = `2. Keep looking for a 3rd for ${waiter.name}`;
+                keepLooking.addEventListener("click", () => this.close());
+                this.dom.courtChoices.appendChild(soloBtn);
+                this.dom.courtChoices.appendChild(keepLooking);
+              }
             });
-            this.dom.courtChoices.appendChild(goBtn);
-          });
-        }
-      });
+          }
+        });
+      } else {
+        // CASE B: Standard apartment invite — if this NPC (~20%) ONLY does threesomes, they send you to recruit a 3rd!
+        const aptLines = prof.tier === "fireworks"
+          ? [
+            "Forget the bar—come back to an apartment with me right now.",
+            "Skip the small talk—let's go upstairs to a nearby apartment ♥"
+          ]
+          : [
+            "Let's get out of here—come upstairs to my apartment.",
+            "Ditch this crowd with me—there's an apartment right upstairs ♥"
+          ];
+        const aptLine = aptLines[Math.floor(Math.random() * aptLines.length)];
+        choices.push({
+          label: `♥ "${aptLine}"`,
+          cls: "hookup",
+          onClick: () => {
+            this._speakThenAdvance(aptLine, () => {
+              if (npc.wantsThreesome) {
+                npc.mood = "waiting_threesome";
+                this.npcExpr = "smitten";
+                this.sfx.playChime(true);
+                this.cb.onStartThreesomeWait(npc);
+                this._renderState(
+                  "npc",
+                  "Mmm, I'm totally into you—but I ONLY go to bed for a threesome! Go court someone else who's down, bring 'em back to me, and we'll all go upstairs ♥♥",
+                  false
+                );
+                this.dom.courtChoices.innerHTML = "";
+                const huntBtn = document.createElement("button");
+                huntBtn.className = "dlg-choice-btn hookup";
+                huntBtn.textContent = "1. Go Find a 3rd Partner! ♥♥ →";
+                huntBtn.addEventListener("click", () => {
+                  this.close();
+                  this.cb.onToast(`♥♥ ${npc.name} is waiting! Court another person into a threesome and bring them back!`);
+                });
+                this.dom.courtChoices.appendChild(huntBtn);
+              } else {
+                npc.mood = "apt_date";
+                this.npcExpr = "smitten";
+                this.sfx.playChime(true);
+                this.cb.onStartAptDate(npc);
+                this._renderState("npc", "Thought you'd never ask ♥ Lead the way!", false);
+                this.dom.courtChoices.innerHTML = "";
+                const goBtn = document.createElement("button");
+                goBtn.className = "dlg-choice-btn hookup";
+                goBtn.textContent = "1. Lead Them to an Apartment →";
+                goBtn.addEventListener("click", () => {
+                  this.close();
+                  this.cb.onToast(`♥ ${npc.name} is following you — lead them up the stairs to any 2F Apartment!`);
+                });
+                this.dom.courtChoices.appendChild(goBtn);
+              }
+            });
+          }
+        });
+      }
     }
 
     // Draw 1 or 2 BRAND-NEW never-just-seen flirt replies from the shuffled pool!

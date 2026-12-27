@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=23";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -80,9 +80,12 @@ export class NPCManager {
       rig.root.position.copy(cfg.pos);
       this.scene.add(rig.root);
 
-      // Continuous 0..100 chemistry spectrum (more than 3 buckets: unwinnable -> ice cold -> skeptical -> curious -> into you -> instant fireworks!)
+      // Continuous 0..100 chemistry spectrum + ~20% threesome-only requirement & ~50% down-for-threesome!
       const chemRoll = cfg.chemistry ?? Math.floor(Math.random() * 101);
       const favIdx = (idCounter + Math.floor(Math.random() * 3)) % 3;
+      const winnable = chemRoll > 17;
+      const wantsThreesome = cfg.wantsThreesome ?? (winnable && Math.random() < 0.22);
+      const upForThreesome = cfg.upForThreesome ?? (winnable && (wantsThreesome || Math.random() < 0.55));
 
       const npc = {
         id: `npc_${idCounter++}`,
@@ -99,6 +102,8 @@ export class NPCManager {
         grounded: true,
         drunk: cfg.drunk ?? 0,          // 0..1
         chemistry: chemRoll,            // 0..100 hidden attraction spectrum!
+        wantsThreesome,                 // ~20%: insists on a threesome before going to bed!
+        upForThreesome,                 // ~55%: willing to join as the 3rd for a threesome!
         vibe: cfg.vibe ?? (chemRoll >= 88 ? 78 : chemRoll >= 70 ? 52 : chemRoll <= 17 ? 10 : Math.round(18 + chemRoll * 0.35)),
         favDrinks: {
           velvet: VELVET_DRINK_IDS[favIdx],
@@ -111,7 +116,7 @@ export class NPCManager {
         heckledPlayer: false,
         isStreetHostile: !!cfg.isStreetHostile,
         ambushedPlayer: false,
-        mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | drunk
+        mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | waiting_threesome | threesome_recruit | drunk
         action: "none",                 // none | stumble_fall | get_up | ragdoll | punch_left | punch_right
         actionTime: 0,
         actionDur: 0.4,
@@ -166,8 +171,7 @@ export class NPCManager {
         const startDrunk = isRowdyDrunk
           ? THREE.MathUtils.clamp(0.66 + Math.random() * 0.24, 0.62, 0.90)
           : THREE.MathUtils.clamp(baseDrunk * 0.25 + Math.random() * 0.16, 0.04, 0.26);
-        // Spread bar patrons across the full 0..100 chemistry spectrum so every bar has a fun mix:
-        // unwinnable, ice-cold skeptical, warm/curious, into-you, and rare instant-fireworks!
+        // Guarantee ~20% threesome seekers & plenty of willing 3rds in both bars!
         const spectrumPresets = [10, 26, 44, 62, 78, 93, 35, 70];
         const chem = Math.max(0, Math.min(100, spectrumPresets[i % spectrumPresets.length] + Math.floor((Math.random() - 0.5) * 12)));
         addNpc({
@@ -177,7 +181,9 @@ export class NPCManager {
           barId: bar.barId,
           pos: new THREE.Vector3(px, bar.floor1Y, pz),
           drunk: startDrunk,
-          chemistry: chem
+          chemistry: chem,
+          wantsThreesome: i === 3 || i === 4 ? true : undefined, // guarantees 1 man & 1 woman threesome seeker in each bar!
+          upForThreesome: (i === 5 || i === 6 || i === 7) ? true : undefined
         });
       }
     };
@@ -450,36 +456,48 @@ export class NPCManager {
       const isVisible = distSq < 48 * 48;
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
-      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date";
+      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
+      const isWaiting = npc.mood === "waiting_threesome";
 
       // Far-away non-active NPCs skip full limb animation until closer
-      if (!isVisible && !isFollowing) {
+      if (!isVisible && !isFollowing && !isWaiting) {
         continue;
       }
 
       const distPlayer = Math.sqrt(distSq);
       const isOppositeGender = npc.gender !== player.gender;
 
-      // 4. BEHAVIOR STATES: Following Date (to Bar or Apartment) | Hostile Brawler | Bar Flirt / Roaming
+      // 4. BEHAVIOR STATES: Waiting for Threesome | Following Date | Hostile Brawler | Roaming
       let moveDirX = 0;
       let moveDirZ = 0;
       let targetSpeed = 0;
 
-      if (isFollowing) {
+      if (isWaiting) {
+        // Stand patiently waiting for the player to bring back a 3rd!
+        if (distPlayer < 10) npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+        if (npc.barkTimer <= 0 && distPlayer < 15) {
+          npc.barkText = ["Waiting right here for our 3rd! ♥♥", "Go find someone fun for us! ♥♥", "Bring back a 3rd and let's go upstairs! ♥♥"][Math.floor(Math.random() * 3)];
+          npc.barkType = "flirt";
+          npc.barkTimer = 5.2;
+        }
+      } else if (isFollowing) {
         const dy = player.pos.y - npc.pos.y;
-        if (distPlayer > 2.2) {
+        const followStopDist = npc.mood === "apt_date" ? 2.4 : 2.2;
+        if (distPlayer > followStopDist) {
           moveDirX = toPlayerX / distPlayer;
           moveDirZ = toPlayerZ / distPlayer;
-          targetSpeed = distPlayer > 6.5 ? 6.4 : 4.3;
+          targetSpeed = distPlayer > 6.5 ? 6.5 : 4.4;
         }
         // Smoothly warp up stairs if player sprints ahead vertically
-        if (Math.abs(dy) > 3.2 && distPlayer < 9) {
+        if (Math.abs(dy) > 3.2 && distPlayer < 10) {
           npc.pos.lerp(new THREE.Vector3(player.pos.x - 1.1, player.pos.y, player.pos.z - 1.1), 0.14);
         }
         if (npc.barkTimer <= 0) {
           const lines = npc.mood === "bar_date"
             ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
-            : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Watch out for cabs! ♥"];
+            : npc.mood === "threesome_recruit"
+              ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
+              : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Watch out for cabs! ♥"];
           npc.barkText = lines[Math.floor(Math.random() * lines.length)];
           npc.barkType = "flirt";
           npc.barkTimer = 4.8;
