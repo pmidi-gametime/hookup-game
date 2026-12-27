@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=56";
 import { GIFTS_BY_GENDER } from "./social.js?v=49";
 
 // ============================================================================
