@@ -1138,6 +1138,167 @@ html, body {
   animation: toastIn 0.2s ease;
 }
 
+/* ================= RELATIONSHIP & MARRIAGE BOSS UI ================= */
+.rel-banner {
+  background: linear-gradient(90deg, rgba(255, 212, 71, 0.22), rgba(255, 79, 216, 0.22));
+  border: 1.5px solid #ffd447;
+  border-radius: 12px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fff5cc;
+  box-shadow: 0 0 18px rgba(255, 212, 71, 0.25);
+  max-width: 440px;
+}
+
+.rel-card {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.rel-card.boss-mode {
+  border-color: #ff4c65;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 46px rgba(255, 76, 101, 0.42);
+  background: linear-gradient(180deg, rgba(32, 10, 22, 0.98), rgba(10, 12, 24, 0.98));
+}
+
+.rel-phase-badge {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 212, 71, 0.2);
+  border: 1px solid #ffd447;
+  color: #ffe899;
+}
+
+.rel-card.boss-mode .rel-phase-badge {
+  background: rgba(255, 76, 101, 0.28);
+  border-color: #ff4c65;
+  color: #ffd0d7;
+}
+
+.rel-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+  margin-top: 8px;
+}
+
+.rel-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cyan);
+  margin: 4px 0 12px;
+}
+
+.rel-meter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  margin-bottom: 3px;
+}
+
+.dlg-bar-fill.sanity {
+  background: linear-gradient(90deg, #48e5ff, #43f07d);
+}
+
+/* ================= MARRIAGE "GAME OVER" ENDING ================= */
+#marriedOverlay {
+  z-index: 75;
+  background: radial-gradient(circle at center, rgba(48, 16, 44, 0.95), rgba(6, 7, 16, 0.98));
+}
+
+.married-card {
+  width: min(560px, 94vw);
+  text-align: center;
+  background: rgba(14, 14, 30, 0.96);
+  border: 2.5px solid #ffd447;
+  border-radius: 26px;
+  padding: 28px 26px;
+  box-shadow: 0 0 70px rgba(255, 212, 71, 0.36);
+}
+
+.married-rings {
+  font-size: 36px;
+  letter-spacing: 8px;
+  margin-bottom: 6px;
+}
+
+.married-gameover {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 5px;
+  color: #ff4c65;
+  margin-bottom: 2px;
+}
+
+.married-headline {
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  margin: 0 0 8px;
+  background: linear-gradient(90deg, #ffd447, #ff6bd6, #ffd447);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.married-sub {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--cyan);
+  letter-spacing: 0.8px;
+  margin-bottom: 14px;
+}
+
+.married-joke {
+  font-size: 15px;
+  line-height: 1.55;
+  color: #e9e4f8;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 0 0 16px;
+}
+
+.married-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: rgba(255, 212, 71, 0.08);
+  border: 1px solid rgba(255, 212, 71, 0.25);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  color: #cdd5ee;
+  margin-bottom: 18px;
+}
+
+.married-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.married-stats b {
+  color: #fff5cc;
+}
+
+.married-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.pause-card {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }

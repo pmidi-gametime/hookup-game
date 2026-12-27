@@ -675,6 +675,10 @@ export class NPCManager {
         barkTimer: 1 + Math.random() * 5,
         barkType: "normal",
         passedOutDay: 0,
+        hookupCount: 0,
+        relStage: "casual", // casual | phase1_dating | phase2_cohab | phase3_engaged | ex
+        exHighestPhase: 0,
+        exReconnectCooldown: 0,
         hookedUp: false,
         rig
       };
@@ -972,13 +976,14 @@ export class NPCManager {
     return best ? new THREE.Vector3(best.x, 0.22, best.z) : goalPos;
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null) {
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null) {
     let followSlotCounter = 0;
 
     for (const npc of this.npcs) {
       if (npc.carImmunity > 0) npc.carImmunity -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
       if (npc.barkTimer > 0) npc.barkTimer -= dt;
+      if (npc.exReconnectCooldown > 0) npc.exReconnectCooldown -= dt;
 
       // 1. AIRBORNE RAGDOLL FLIGHT PHYSICS
       if (npc.action === "ragdoll") {
@@ -1163,7 +1168,7 @@ export class NPCManager {
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
       const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
-      const isWaiting = npc.mood === "waiting_threesome";
+      const isWaiting = npc.mood === "waiting_threesome" || npc.mood === "cohab_partner" || npc.mood === "meetup_waiting";
       const isApproachingFlirt = npc.mood === "approaching_flirt";
 
       if (!isVisible && !isFollowing && !isWaiting && !isApproachingFlirt) {
@@ -1194,8 +1199,8 @@ export class NPCManager {
           if (onFlirtApproach) onFlirtApproach(npc, true);
         }
       } else if (isWaiting) {
-        if (distPlayer < 10) npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
-        if (npc.barkTimer <= 0 && distPlayer < 15) {
+        if (distPlayer < 12) npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+        if (npc.mood === "waiting_threesome" && npc.barkTimer <= 0 && distPlayer < 15) {
           npc.barkText = ["Waiting right here for our 3rd! ♥♥", "Go find someone fun for us! ♥♥", "Bring back a 3rd and let's go upstairs! ♥♥"][Math.floor(Math.random() * 3)];
           npc.barkType = "flirt";
           npc.barkTimer = 5.2;
@@ -1412,6 +1417,14 @@ export class NPCManager {
         if (npc.isHeckler && !npc.heckledPlayer && distPlayer < 3.4 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && onHecklerConfront) {
           if (onHecklerConfront(npc)) {
             npc.heckledPlayer = true;
+            npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          }
+        }
+
+        // Spontaneous Ex Reconciliation: past relationship exes occasionally walk up to offer getting back together!
+        if (npc.relStage === "ex" && npc.exReconnectCooldown <= 0 && distPlayer < 6.2 && Math.abs(player.pos.y - npc.pos.y) < 1.3 && onExReconnectApproach) {
+          if (onExReconnectApproach(npc)) {
+            npc.exReconnectCooldown = 45;
             npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
           }
         }

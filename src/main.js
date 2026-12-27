@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=30";
+import { ManhattanWorld } from "./world.js?v=39";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=36";
+import { NPCManager } from "./npcs.js?v=39";
 import { SocialSystem } from "./social.js?v=30";
 import { SoundFX } from "./audio.js?v=32";
 import { HookupMinigame } from "./minigame.js?v=38";
-import { CourtingSystem } from "./courting.js?v=36";
+import { CourtingSystem } from "./courting.js?v=39";
+import { RelationshipSystem } from "./relationship.js?v=39";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -33,6 +34,33 @@ const dom = {
   testMinigameBtn: document.getElementById("testMinigameBtn"),
   testThreesomeBtn: document.getElementById("testThreesomeBtn"),
   testDrinkBtn: document.getElementById("testDrinkBtn"),
+  testPhase1Btn: document.getElementById("testPhase1Btn"),
+  testPhase2Btn: document.getElementById("testPhase2Btn"),
+  testPhase3Btn: document.getElementById("testPhase3Btn"),
+  relBanner: document.getElementById("relBanner"),
+  relBannerText: document.getElementById("relBannerText"),
+  relModal: document.getElementById("relModal"),
+  relCard: document.getElementById("relCard"),
+  relPhaseBadge: document.getElementById("relPhaseBadge"),
+  relTitle: document.getElementById("relTitle"),
+  relSub: document.getElementById("relSub"),
+  relCloseBtn: document.getElementById("relCloseBtn"),
+  relPlayerCanvas: document.getElementById("relPlayerCanvas"),
+  relNpcCanvas: document.getElementById("relNpcCanvas"),
+  relNpcName: document.getElementById("relNpcName"),
+  relBondFill: document.getElementById("relBondFill"),
+  relBondLabel: document.getElementById("relBondLabel"),
+  relSanityWrap: document.getElementById("relSanityWrap"),
+  relSanityFill: document.getElementById("relSanityFill"),
+  relSanityLabel: document.getElementById("relSanityLabel"),
+  relSpeech: document.getElementById("relSpeech"),
+  relChoices: document.getElementById("relChoices"),
+  marriedOverlay: document.getElementById("marriedOverlay"),
+  marriedSub: document.getElementById("marriedSub"),
+  marriedJoke: document.getElementById("marriedJoke"),
+  marriedStats: document.getElementById("marriedStats"),
+  marriedPlayAgainBtn: document.getElementById("marriedPlayAgainBtn"),
+  marriedDivorceBtn: document.getElementById("marriedDivorceBtn"),
   titleScreen: document.getElementById("titleScreen"),
   pickManBtn: document.getElementById("pickManBtn"),
   pickWomanBtn: document.getElementById("pickWomanBtn"),
@@ -280,9 +308,9 @@ const stats = {
 
 const player = {
   gender: "man",
-  pos: new THREE.Vector3(-9.6, 0.22, -8.8), // wide corner sidewalk right outside The Velvet Tap overlooking 5th & 42nd!
+  pos: world.playerApt?.playerSpawnPos ? world.playerApt.playerSpawnPos.clone() : new THREE.Vector3(-9.6, 0.22, -8.8), // Starts inside YOUR Midtown Loft!
   vel: new THREE.Vector3(),
-  yaw: 0.78,
+  yaw: 0,
   grounded: true,
   speed: 0,
   drunk: 0,               // 0..1
@@ -330,10 +358,9 @@ function rebuildPlayerRig(gender) {
 }
 rebuildPlayerRig("man");
 
-// Camera state (smooth 3rd-person orbit + slow-mo car-smash tracking)
-// Initial camYaw = -2.35 looks diagonally SE across 5th & 42nd Crossroads, yellow cabs & O'Malley's Dive!
-let camYaw = -2.35;
-let camPitch = 0.22;
+// Camera state (smooth 3rd-person orbit — starts facing across Your Midtown Loft!)
+let camYaw = Math.PI;
+let camPitch = 0.24;
 let lastMouseX = null;
 let lastMouseY = null;
 
@@ -510,6 +537,7 @@ function startPostHookupBedRest(partnersInput, building) {
     pNpc.actionDur = 20.0; // NPC partner(s) stay in bed for 20 seconds!
     pNpc.mood = "chill";
     pNpc.hookedUp = true;
+    pNpc.hookupCount = (pNpc.hookupCount || 0) + 1;
     pNpc.vibe = 100;
     pNpc.pos.set(bedX + (partnerOffsets[idx] ?? 0.52), matY, bedZ + 0.65);
     pNpc.yaw = 0;
@@ -528,7 +556,12 @@ function startPostHookupBedRest(partnersInput, building) {
   player.threesomeRecruit = null;
   player.aptPartners = [];
   sfx.playChime(true);
-  showToast(isThreeWay ? `♥♥ 3-WAY COMPLETE! (+2 Hookups · Total: ${stats.hookups})` : `♥ Hookup #${stats.hookups}!`);
+  const milestonePartner = partners.find((p) => p.hookupCount === 3 && p.relStage === "casual");
+  if (milestonePartner) {
+    showToast(`💕 3rd time with ${milestonePartner.name}! Talk to them [E] to start dating for real!`);
+  } else {
+    showToast(isThreeWay ? `♥♥ 3-WAY COMPLETE! (+2 Hookups · Total: ${stats.hookups})` : `♥ Hookup #${stats.hookups}!`);
+  }
   if (gameStarted && !isPaused) safePointerLock();
 }
 
@@ -682,10 +715,48 @@ function startDrunkBlackout() {
   showToast("🥴 You had way too much — everything is spinning to black...");
 }
 
+const relationship = new RelationshipSystem(dom, sfx, world, {
+  getPlayer: () => player,
+  getTimeMoodIdx: () => timeMoodIdx,
+  getCurrentDay: () => currentDay,
+  getStats: () => stats,
+  onClose: () => {
+    if (gameStarted && !isPaused) safePointerLock();
+  },
+  onToast: (m) => showToast(m),
+  onBreakupComplete: () => {
+    updateDateBanner();
+  },
+  onRestartSingle: () => {
+    if (world.playerApt?.playerSpawnPos) {
+      player.pos.copy(world.playerApt.playerSpawnPos);
+      camYaw = Math.PI;
+      player.yaw = 0;
+    }
+    player.vel.set(0, 0, 0);
+    player.drunk = 0;
+    if (relationship.activePartner) {
+      relationship._finishBreakup(relationship.activePartner, "🗽 Fresh start! Back in Your Midtown Loft—stay single this time!");
+    } else {
+      showToast("🗽 Fresh start! Back in Your Midtown Loft—stay single this time!");
+    }
+    if (gameStarted && !isPaused) safePointerLock();
+  },
+  onDivorce: () => {
+    player.pos.set(-9.6, 0.25, -8.8);
+    player.vel.set(0, 0, 0);
+    camYaw = -2.35;
+    player.yaw = 0.78;
+    if (gameStarted && !isPaused) safePointerLock();
+  }
+});
+
 const courting = new CourtingSystem(dom, sfx, {
   getPlayer: () => player,
   isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
   getThreesomeWaiter: () => player.threesomeWaiter,
+  hasActiveRelationship: () => !!relationship.activePartner,
+  onStartPhase1: (npc) => relationship.startPhase1(npc),
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
   onStartThreesomeWait: (npc) => {
@@ -746,7 +817,7 @@ const courting = new CourtingSystem(dom, sfx, {
 });
 
 function anyUiModalOpen() {
-  return social.isOpen() || courting.isOpen() || minigame.isOpen();
+  return social.isOpen() || courting.isOpen() || minigame.isOpen() || relationship.isOpen();
 }
 
 const social = new SocialSystem(dom, sfx, {
@@ -795,6 +866,15 @@ window.addEventListener("keydown", (e) => {
   if (!gameStarted) return;
 
   if (minigame.isOpen()) return;
+
+  if (relationship.isOpen()) {
+    if (e.code === "Escape" && dom.marriedOverlay.classList.contains("hidden")) {
+      relationship.closeModal();
+    } else if (e.key >= "1" && e.key <= "6") {
+      relationship.handleNumberKey(Number(e.key));
+    }
+    return;
+  }
 
   if (courting.isOpen()) {
     if (e.code === "Escape") {
@@ -914,7 +994,7 @@ dom.startGameBtn.addEventListener("click", () => {
   dom.titleScreen.classList.add("hidden");
   dom.hud.classList.remove("hidden");
   safePointerLock();
-  showToast("🗽 Welcome to Midtown! Visit The Velvet Tap or O'Malley's Dive—or throw hands!");
+  showToast("🏠 Welcome to Your Midtown Loft! Head downstairs to 5th Ave & The Velvet Tap — or sleep on your bed [E]!");
 });
 
 function setPaused(p) {
@@ -971,6 +1051,58 @@ dom.testDrinkBtn.addEventListener("click", () => {
   );
 });
 
+function pickTestPartner() {
+  const opp = npcManager.npcs.filter((n) => !n.isBartender && n.gender !== player.gender && n.action !== "passed_out");
+  return relationship.activePartner || opp.find((n) => n.chemistry >= 65) || opp[0];
+}
+
+dom.testPhase1Btn.addEventListener("click", () => {
+  const partner = pickTestPartner();
+  if (!partner) return;
+  partner.hookupCount = Math.max(3, partner.hookupCount || 0);
+  setPaused(false);
+  relationship.startPhase1(partner, false);
+  // Match time & warp player right outside the scheduled venue so they can test Phase 1 right away!
+  const m = relationship.currentMeetup;
+  if (m) {
+    applyTimeMood(m.timeIdx, false);
+    const b = world.buildings.find((x) => x.id === m.buildingId);
+    if (b) {
+      if (m.floor === "roof") player.pos.copy(b.roofSpawn);
+      else player.pos.set(b.cx, b.floor1Y + 0.1, b.cz + 4.5);
+      player.vel.set(0, 0, 0);
+    }
+  }
+});
+
+dom.testPhase2Btn.addEventListener("click", () => {
+  const partner = pickTestPartner();
+  if (!partner) return;
+  partner.hookupCount = Math.max(3, partner.hookupCount || 0);
+  setPaused(false);
+  if (world.playerApt?.playerSpawnPos) {
+    player.pos.copy(world.playerApt.playerSpawnPos);
+    player.vel.set(0, 0, 0);
+    camYaw = Math.PI;
+    player.yaw = 0;
+  }
+  relationship.startPhase2(partner);
+});
+
+dom.testPhase3Btn.addEventListener("click", () => {
+  const partner = pickTestPartner();
+  if (!partner) return;
+  partner.hookupCount = Math.max(3, partner.hookupCount || 0);
+  setPaused(false);
+  if (world.playerApt?.playerSpawnPos) {
+    player.pos.copy(world.playerApt.playerSpawnPos);
+    player.vel.set(0, 0, 0);
+    camYaw = Math.PI;
+    player.yaw = 0;
+  }
+  relationship.startPhase3(partner);
+});
+
 // Quick Teleport Buttons in Pause Menu
 document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -992,7 +1124,7 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     else if (dest === "velvet" && velvet) { player.pos.set(velvet.cx, velvet.floor1Y + 0.1, velvet.cz + 4.5); camYaw = 0; player.yaw = Math.PI; }
     else if (dest === "omalleys" && omalleys) { player.pos.set(omalleys.cx, omalleys.floor1Y + 0.1, omalleys.cz - 4.5); camYaw = Math.PI; player.yaw = 0; }
     else if (dest === "rooftop" && velvet) { player.pos.copy(velvet.roofSpawn); camYaw = -2.4; camPitch = 0.2; player.yaw = 0.7; }
-    else if (dest === "apartment" && mercer) { player.pos.copy(mercer.aptPos); camYaw = 0.4; }
+    else if (dest === "apartment" && mercer) { player.pos.copy(mercer.playerSpawnPos || mercer.aptPos); camYaw = Math.PI; player.yaw = 0; }
     else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx, bodega.floor1Y + 0.1, bodega.cz); camYaw = 0; }
 
     if (player.aptPartners.length) {
@@ -1139,24 +1271,47 @@ function findBestInteraction() {
     }
   }
 
-  // 2. Bartender drink order counter (shows special prompt if your bar_date is with you!)
+  // 2. Bartender drink order counter OR Your Midtown Loft Bed (Sleep til Tomorrow!) / Dirty Dishes Sink!
   let best = null;
   let bestDist = 3.8;
   for (const inter of world.interactables) {
-    if (inter.type !== "bartender") continue;
-    const d = player.pos.distanceTo(inter.pos);
-    if (d < bestDist) {
-      bestDist = d;
-      const withDate = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 14;
+    if (inter.type === "bartender") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < bestDist) {
+        bestDist = d;
+        const withDate = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 14;
+        best = {
+          type: "bartender",
+          inter,
+          label: withDate ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})` : inter.label
+        };
+      }
+    } else if (inter.type === "apartment_bed" && inter.isPlayerHome && player.location?.floor === "apartment") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < 2.6 && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: "sleep_home",
+          inter,
+          label: `🛏️ Sleep in Your Loft Bed (Next Morning · Day ${currentDay + 1})`
+        };
+      }
+    }
+  }
+
+  // 2b. Phase 2 Dirty Dishes Sink interaction inside Your Midtown Loft
+  if (relationship.phase === 2 && relationship.currentCohabEvent?.id === "dirty_dishes" && world.playerApt?.sinkPos && player.location?.building?.isPlayerHome && player.location?.floor === "apartment") {
+    const dSink = player.pos.distanceTo(world.playerApt.sinkPos);
+    if (dSink < 2.8 && dSink < bestDist) {
+      bestDist = dSink;
       best = {
-        type: "bartender",
-        inter,
-        label: withDate ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})` : inter.label
+        type: "cohab_event",
+        label: `🍽️ Confront ${relationship.activePartner?.name} About the Dirty Dishes!`
       };
     }
   }
 
-  // 3. Nearest non-ragdoll NPC to talk / flirt / insult (or unresponsive passed-out NPC!)
+  // 3. Nearest non-ragdoll NPC to talk / flirt / insult (or unresponsive passed-out NPC / Relationship Partner / Ex!)
   for (const npc of npcManager.npcs) {
     if (npc.action === "ragdoll" || npc.isBartender) continue;
     const d = player.pos.distanceTo(npc.pos);
@@ -1167,6 +1322,21 @@ function findBestInteraction() {
           type: "passed_out_npc",
           npc,
           label: `💤 ${npc.name} is passed out on the floor (unresponsive til Day ${(npc.passedOutDay || currentDay) + 1})`
+        };
+      } else if (relationship.activePartner === npc) {
+        const tag = relationship.phase === 3 ? "⚔️💍 Marriage Boss"
+          : relationship.phase === 2 ? `🏠 ${relationship.currentCohabEvent?.icon || "♥"} Talk to Live-In Partner`
+          : "💕 Talk to Partner";
+        best = {
+          type: "npc",
+          npc,
+          label: `${tag} (${npc.name})`
+        };
+      } else if (npc.relStage === "ex" && !relationship.activePartner) {
+        best = {
+          type: "npc",
+          npc,
+          label: `💔 Talk to Your Ex (${npc.name})`
         };
       } else {
         best = {
@@ -1191,6 +1361,20 @@ function triggerInteract() {
     return;
   }
 
+  if (target.type === "sleep_home") {
+    player.drunk = 0;
+    applyTimeMood(2, false);
+    advanceToNextDay(true);
+    sfx.playChime(true);
+    return;
+  }
+
+  if (target.type === "cohab_event" && relationship.currentCohabEvent) {
+    document.exitPointerLock?.();
+    relationship.openPhase2CohabModal(relationship.currentCohabEvent);
+    return;
+  }
+
   document.exitPointerLock?.();
 
   if (target.type === "hookup") {
@@ -1207,6 +1391,8 @@ function triggerInteract() {
       : null;
     social.openBarMenu(target.inter.barId, dateNearby);
   } else if (target.type === "npc") {
+    // Check if this NPC is our active Phase 1/2/3 partner or an Ex offering to get back together!
+    if (relationship.tryInteractWithNpc(target.npc)) return;
     if (target.npc.gender !== player.gender) {
       courting.open(target.npc);
     } else {
@@ -1357,13 +1543,24 @@ function renderMinimap() {
     mmCtx.fillRect(0, toM(r - 7), S, 14 * scale);
   });
 
-  // Draw 16 enterable buildings color-coded by type
+  // Draw 16 enterable buildings color-coded by type (Your Midtown Loft highlighted in gold border!)
   for (const b of world.buildings) {
     mmCtx.fillStyle = b.barId === "velvet" ? "#ff4fd8"
       : b.barId === "omalleys" ? "#43f07d"
+      : b.isPlayerHome ? "#48c9ff"
       : b.kind === "apartment" ? "#3b8fc2"
       : "#a67b3c";
     mmCtx.fillRect(toM(b.minX), toM(b.minZ), b.W * scale, b.D * scale);
+    if (b.isPlayerHome) {
+      mmCtx.strokeStyle = "#ffd447";
+      mmCtx.lineWidth = 1.6;
+      mmCtx.strokeRect(toM(b.minX), toM(b.minZ), b.W * scale, b.D * scale);
+    }
+    if (relationship.phase === 1 && relationship.currentMeetup?.buildingId === b.id) {
+      mmCtx.strokeStyle = "#ff4fd8";
+      mmCtx.lineWidth = 2.0;
+      mmCtx.strokeRect(toM(b.minX) - 1, toM(b.minZ) - 1, b.W * scale + 2, b.D * scale + 2);
+    }
   }
 
   // Moving taxis & cars (only show alive cars)
@@ -1935,8 +2132,19 @@ function loop(now) {
         courting.openApproachedFlirt(admirerNpc);
         return true;
       },
-      traffic.cars
+      traffic.cars,
+      (exNpc) => {
+        // Ex spontaneously spots you on the street & asks to get back together!
+        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed";
+        if (busy || relationship.activePartner) return false;
+        relationship.openExReconnectModal(exNpc);
+        return true;
+      }
     );
+
+    if (gameStarted) {
+      relationship.update(player, player.location, timeMoodIdx);
+    }
 
     // Check if player brought the threesome recruit back to the waiting 1st NPC -> ASSEMBLE 3-WAY!
     if (gameStarted && player.threesomeWaiter && player.threesomeRecruit) {

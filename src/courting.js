@@ -1040,11 +1040,43 @@ export class CourtingSystem {
     }
   }
 
-  // Strictly 2-3 focused, large-text replies at a time — ALWAYS freshly drawn from the shuffled 26-line pool!
+    // Strictly 2-3 focused, large-text replies at a time — ALWAYS freshly drawn from the shuffled 26-line pool!
   _renderFocusedChoices(npc, prof, inBar) {
     const choices = [];
     const waiter = this.cb.getThreesomeWaiter ? this.cb.getThreesomeWaiter() : null;
     const isSeekingThird = !!(waiter && waiter !== npc && npc.mood !== "threesome_recruit" && npc.mood !== "apt_date");
+
+    // EVOLVE BEYOND A FLING! After 3+ hookups together, offer to start a real relationship (Phase 1)!
+    const canEvolveToDating = (npc.hookupCount || 0) >= 3 && npc.relStage === "casual" && !this.cb.hasActiveRelationship?.();
+    if (canEvolveToDating) {
+      const evolveLine = `We've been to bed ${npc.hookupCount} times... wanna stop calling this a fling and actually date for real? ♥`;
+      choices.push({
+        label: `💕 "${evolveLine}" (Take Relationship to Next Level!)`,
+        cls: "hookup",
+        onClick: () => {
+          this._speakThenAdvance(evolveLine, () => {
+            this.npcExpr = "smitten";
+            this.playerExpr = "blush";
+            this.sfx.playChime(true);
+            this._renderState(
+              "npc",
+              "WAIT—for real?! I've been catching feelings since night two!! Yes, let's make it official and actually date ♥",
+              false
+            );
+            this.dom.courtChoices.innerHTML = "";
+            const startBtn = document.createElement("button");
+            startBtn.className = "dlg-choice-btn hookup";
+            startBtn.textContent = "1. 💕 Make It Official! (Start Phase 1: Dating) →";
+            startBtn.addEventListener("click", () => {
+              const partner = npc;
+              this.close();
+              this.cb.onStartPhase1?.(partner);
+            });
+            this.dom.courtChoices.appendChild(startBtn);
+          });
+        }
+      });
+    }
 
     // If they're ready for an apartment (or Instant Fireworks!), make it the hero choice!
     const readyForApt = (npc.vibe >= 72 || prof.tier === "fireworks") && prof.tier !== "not_into_you"

@@ -157,9 +157,9 @@ const BUILDING_CATALOG = [
   },
   {
     id: "nw_mercer_apts", block: "NW", qx: -1, qz: 1,
-    name: "Mercer Apartments", kind: "apartment",
+    name: "Your Midtown Loft", kind: "apartment", isPlayerHome: true,
     doorType: "swing", doorSide: "south", style: "brick", roofY: 9.2, spireH: 26,
-    accent: 0x4dc9ff, signText: "MERCER APTS", signBg: "#121b2b", signFg: "#bce8ff", signGlow: "#4dc9ff"
+    accent: 0x4dc9ff, signText: "YOUR LOFT · MERCER", signBg: "#0d1f36", signFg: "#99f0ff", signGlow: "#4dc9ff"
   },
   {
     id: "nw_bodega", block: "NW", qx: 1, qz: -1,
@@ -268,6 +268,8 @@ export class ManhattanWorld {
     this.ramps = [];
     this.doors = [];
     this.buildings = [];
+    this.playerApt = null;
+    this.dirtyDishesGroup = null;
     this.interactables = [];
     this.facadeMats = {};
     this._matCache = new Map();
@@ -831,6 +833,10 @@ export class ManhattanWorld {
   }
 
   _furnishApartmentFloor(b) {
+    if (b.isPlayerHome) {
+      this._furnishPlayerLoft(b);
+      return;
+    }
     const y2 = b.floor2Y;
     this._pushStatic(new THREE.PlaneGeometry(6.5, 5.2), this._lambert(b.accent), b.cx - 3.0, y2 + 0.03, b.cz + 1.2, -Math.PI / 2, 0, 0);
 
@@ -853,6 +859,120 @@ export class ManhattanWorld {
       pos: new THREE.Vector3(bedX + 1.8, y2 + 0.9, bedZ + 1.6),
       label: `Hook Up in ${b.name} (2F Apt)`
     });
+  }
+
+  // Player's upgraded Midtown Loft (Bedroom + Living Room + TV + Kitchenette + Sink + Bathroom Nook!)
+  _furnishPlayerLoft(b) {
+    this.playerApt = b;
+    const y2 = b.floor2Y;
+    const matTile = this._lambert(0xbfd4e0);
+    const matPorcelain = this._lambert(0xf2f6ff);
+    const matSteel = this._lambert(0x9aa6ba);
+    const matSofa = this._lambert(0x2e5b7d);
+    const matRug = this._lambert(0x52316b);
+    const matPlant = this._lambert(0x2d9954);
+    const matCounter = this._lambert(0xdce2ed);
+
+    // 1. PLUSH QUEEN BEDROOM ZONE (same bed coords for seamless hookup & sleep animations!)
+    const bedX = b.cx - 6.5;
+    const bedZ = b.cz - 4.8;
+    this.addBox(2.8, 0.55, 3.1, bedX, y2 + 0.275, bedZ, this.matWoodDark, true, "bed");
+    this.addBox(2.8, 1.35, 0.22, bedX, y2 + 0.95, bedZ - 1.55, this.matWoodMid, true, "furniture"); // headboard
+    this.addBox(2.55, 0.26, 2.85, bedX, y2 + 0.66, bedZ, this.matWhite, false, "decor");
+    this.addBox(2.58, 0.14, 1.75, bedX, y2 + 0.78, bedZ + 0.45, this._lambert(0x3a649e), false, "decor"); // duvet throw
+    this.addBox(0.95, 0.22, 0.55, bedX - 0.58, y2 + 0.86, bedZ - 1.0, this.matRed, false, "decor");
+    this.addBox(0.95, 0.22, 0.55, bedX + 0.58, y2 + 0.86, bedZ - 1.0, this.matRed, false, "decor");
+    // Bedside nightstand & warm lamp
+    this.addBox(0.85, 0.65, 0.75, bedX - 2.1, y2 + 0.325, bedZ - 1.1, this.matWoodMid, true, "furniture");
+    this._pushStatic(new THREE.CylinderGeometry(0.14, 0.22, 0.34, 6), this._basic(0xffe09c), bedX - 2.1, y2 + 0.92, bedZ - 1.1);
+
+    // 2. BATHROOM NOOK (NW corner — porcelain toilet, vanity sink, mirror, & privacy half-wall!)
+    this._pushStatic(new THREE.PlaneGeometry(4.4, 3.2), matTile, b.cx - 8.1, y2 + 0.03, b.cz - 8.8, -Math.PI / 2, 0, 0);
+    this.addBox(3.0, 2.3, 0.24, b.cx - 8.8, y2 + 1.15, b.cz - 7.1, this._lambert(0x636e85), true, "furniture"); // bathroom partition
+    // Porcelain Toilet (tank + bowl + seat)
+    const tX = b.cx - 9.4;
+    const tZ = b.cz - 9.3;
+    this.addBox(0.75, 0.95, 0.35, tX, y2 + 0.48, tZ - 0.35, matPorcelain, true, "furniture");
+    this.addBox(0.66, 0.46, 0.68, tX, y2 + 0.23, tZ + 0.1, matPorcelain, true, "furniture");
+    // Vanity + glowing bathroom mirror
+    this.addBox(1.5, 0.85, 0.75, b.cx - 6.8, y2 + 0.425, b.cz - 9.8, this.matWoodMid, true, "furniture");
+    this._pushStatic(new THREE.BoxGeometry(1.3, 1.0, 0.08), this._basic(0x9be8ff), b.cx - 6.8, y2 + 1.65, b.cz - 10.12);
+
+    // 3. COZY LIVING ROOM (Area rug, velvet couch, coffee table, glowing Flat-Screen TV, plant!)
+    this._pushStatic(new THREE.PlaneGeometry(6.8, 5.6), matRug, b.cx - 2.0, y2 + 0.03, b.cz + 4.8, -Math.PI / 2, 0, 0);
+    // Couch facing south toward TV
+    this.addBox(3.8, 0.55, 1.3, b.cx - 2.2, y2 + 0.28, b.cz + 4.2, matSofa, true, "furniture");
+    this.addBox(3.8, 0.75, 0.3, b.cx - 2.2, y2 + 0.82, b.cz + 3.7, matSofa, true, "furniture");
+    // Coffee table
+    this.addBox(2.1, 0.42, 1.0, b.cx - 2.2, y2 + 0.21, b.cz + 6.2, this.matWoodMid, true, "furniture");
+    // Media console & glowing Flat-Screen TV against south wall
+    this.addBox(3.4, 0.62, 0.75, b.cx - 2.2, y2 + 0.31, b.cz + 9.4, this.matWoodDark, true, "furniture");
+    this._pushStatic(new THREE.BoxGeometry(2.6, 1.45, 0.12), this._lambert(0x161a24), b.cx - 2.2, y2 + 1.48, b.cz + 9.65);
+    this._pushStatic(new THREE.BoxGeometry(2.4, 1.25, 0.06), this._basic(0x4dc9ff), b.cx - 2.2, y2 + 1.48, b.cz + 9.58);
+    // Potted plant & warm corner floor lamp
+    this._pushStatic(new THREE.CylinderGeometry(0.32, 0.24, 0.55, 7), this._lambert(0xb55a3c), b.cx - 8.6, y2 + 0.28, b.cz + 8.6);
+    this._pushStatic(new THREE.DodecahedronGeometry(0.68, 0), matPlant, b.cx - 8.6, y2 + 1.1, b.cz + 8.6);
+    this._pushStatic(new THREE.CylinderGeometry(0.05, 0.08, 2.0, 6), this.matGold, b.cx - 8.6, y2 + 1.0, b.cz + 5.8);
+    this._pushStatic(new THREE.CylinderGeometry(0.28, 0.36, 0.38, 7), this._basic(0xffe7a8), b.cx - 8.6, y2 + 2.08, b.cz + 5.8);
+    // Framed Midtown neon wall art on west wall
+    this._pushStatic(new THREE.BoxGeometry(0.1, 1.5, 2.8), this.matGold, b.cx - 10.15, y2 + 2.0, b.cz + 2.2);
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.28, 2.55), this._basic(0xff66cc), b.cx - 10.1, y2 + 2.0, b.cz + 2.2);
+
+    // 4. FULL KITCHENETTE (East-south wing — fridge, sink, stovetop, & cozy 2-seat dining table!)
+    const kX = b.cx + 9.3;
+    this.addBox(1.25, 2.25, 1.25, kX, y2 + 1.125, b.cz + 1.1, matSteel, true, "furniture"); // stainless fridge
+    this.addBox(1.15, 0.92, 6.2, kX, y2 + 0.46, b.cz + 5.2, this.matWoodMid, true, "counter"); // base cabinets
+    this.addBox(1.22, 0.1, 6.3, kX, y2 + 0.96, b.cz + 5.2, matCounter, false, "decor"); // marble countertop
+    // Sink basin + faucet
+    const sinkZ = b.cz + 4.4;
+    this._pushStatic(new THREE.BoxGeometry(0.75, 0.08, 1.25), this._lambert(0x495366), kX - 0.05, y2 + 1.0, sinkZ);
+    this._pushStatic(new THREE.CylinderGeometry(0.04, 0.04, 0.38, 6), matSteel, kX + 0.38, y2 + 1.18, sinkZ);
+    // Stovetop burners
+    this._pushStatic(new THREE.BoxGeometry(0.85, 0.06, 1.2), this._lambert(0x1b1e28), kX - 0.05, y2 + 1.02, b.cz + 7.1);
+    // 2-Seat Dining Table
+    this.addBox(1.6, 0.78, 1.6, b.cx + 4.8, y2 + 0.39, b.cz + 4.8, this.matWoodDark, true, "furniture");
+    // Warm overhead loft pendant strip
+    this._pushStatic(new THREE.BoxGeometry(5.5, 0.12, 0.7), this._basic(0xffe6b8), b.cx - 1.5, y2 + 4.1, b.cz + 1.5);
+
+    // 5. DYNAMIC 3D DIRTY DISHES PILE (toggled visible during Phase 2 Cohabitation!)
+    const dishes = new THREE.Group();
+    dishes.position.set(kX - 0.05, y2 + 1.02, sinkZ);
+    const dishMat = this._lambert(0xede6d3);
+    const grimeMat = this._lambert(0x9c6533);
+    for (let i = 0; i < 6; i++) {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.07, 8), i % 2 === 0 ? dishMat : grimeMat);
+      plate.position.set((i % 2 - 0.5) * 0.08, i * 0.075, (i % 3 - 1) * 0.08);
+      plate.rotation.z = (i - 2.5) * 0.06;
+      dishes.add(plate);
+    }
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 8), this.matRed);
+    pot.position.set(0, 0.52, -0.22);
+    dishes.add(pot);
+    dishes.visible = false;
+    this.scene.add(dishes);
+    this.dirtyDishesGroup = dishes;
+
+    // Key semantic anchor positions inside Your Midtown Loft for spawn & Phase 2 cohabitation!
+    b.playerSpawnPos = new THREE.Vector3(b.cx - 0.8, y2 + 0.05, b.cz - 1.8);
+    b.bathroomPos = new THREE.Vector3(b.cx - 8.2, y2 + 0.05, b.cz - 9.0);
+    b.sinkPos = new THREE.Vector3(kX - 1.35, y2 + 0.05, sinkZ);
+    b.couchPos = new THREE.Vector3(b.cx - 2.2, y2 + 0.05, b.cz + 2.4);
+    b.diningPos = new THREE.Vector3(b.cx + 3.2, y2 + 0.05, b.cz + 4.8);
+    b.loftPartnerSpots = [b.couchPos, b.diningPos, b.sinkPos, new THREE.Vector3(b.cx - 3.2, y2 + 0.05, b.cz - 3.6)];
+
+    this.interactables.push({
+      id: `apt_${b.id}`,
+      type: "apartment_bed",
+      isPlayerHome: true,
+      buildingId: b.id,
+      buildingName: b.name,
+      pos: new THREE.Vector3(bedX + 1.8, y2 + 0.9, bedZ + 1.6),
+      label: `Your Loft Bed (Sleep til Tomorrow)`
+    });
+  }
+
+  setDirtyDishesVisible(visible) {
+    if (this.dirtyDishesGroup) this.dirtyDishesGroup.visible = !!visible;
   }
 
   _buildRooftopAndSkyscraper(b, stairMinX, stairMaxX, stairMinZ, stairMaxZ) {

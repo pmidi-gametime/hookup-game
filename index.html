@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HOOKUP — Manhattan 3rd-Person Social Brawler</title>
-  <link rel="stylesheet" href="styles.css?v=34" />
+  <link rel="stylesheet" href="styles.css?v=39" />
   <script type="importmap">
   {
     "imports": {
@@ -115,6 +115,9 @@
         <span class="date-heart">♥</span>
         <span id="dateBannerText">Chloe is following you — lead them into any Apartment!</span>
       </div>
+      <div id="relBanner" class="rel-banner hidden">
+        <span id="relBannerText">💕 PHASE 1: Meet at The Velvet Tap at MIDNIGHT!</span>
+      </div>
       <div id="statsMini" class="stats-mini">
         <span>🥊 Launches: <b id="statLaunches">0</b></span>
         <span>📏 Best: <b id="statBestDist">0m</b></span>
@@ -160,9 +163,9 @@
     <div class="minimap-wrap">
       <canvas id="minimapCanvas" width="150" height="150"></canvas>
       <div class="minimap-legend">
+        <span style="color:#ffd447">★ Loft</span>
         <span style="color:#ff4fd8">■ Velvet</span>
         <span style="color:#43f07d">■ O'Malley's</span>
-        <span style="color:#4dc9ff">■ Apts</span>
       </div>
     </div>
   </div>
@@ -245,6 +248,58 @@
     </div>
   </div>
 
+  <!-- RELATIONSHIP / COHABITATION / MARRIAGE BOSS MODAL -->
+  <div id="relModal" class="modal-center hidden">
+    <div id="relCard" class="courting-card rel-card">
+      <div class="court-top-bar">
+        <div id="relPhaseBadge" class="rel-phase-badge">💕 PHASE 1: SERIOUS DATING</div>
+        <button id="relCloseBtn" class="btn-icon" title="Close [Esc]">✕</button>
+      </div>
+      <div id="relTitle" class="rel-title">Date Night</div>
+      <div id="relSub" class="rel-sub">Show up on time to build trust!</div>
+
+      <div class="courting-headshots">
+        <div class="headshot-box speaking">
+          <canvas id="relPlayerCanvas" width="100" height="100"></canvas>
+          <div class="headshot-label">YOU</div>
+        </div>
+        <div class="court-center-meters">
+          <div class="court-meter">
+            <div class="rel-meter-row"><span>♥ Relationship Integrity</span><b id="relBondLabel">60%</b></div>
+            <div class="dlg-bar"><div id="relBondFill" class="dlg-bar-fill vibe" style="width:60%"></div></div>
+          </div>
+          <div id="relSanityWrap" class="court-meter hidden">
+            <div class="rel-meter-row"><span>🔥 Personal Freedom</span><b id="relSanityLabel">100%</b></div>
+            <div class="dlg-bar"><div id="relSanityFill" class="dlg-bar-fill sanity" style="width:100%"></div></div>
+          </div>
+        </div>
+        <div class="headshot-box speaking">
+          <canvas id="relNpcCanvas" width="100" height="100"></canvas>
+          <div id="relNpcName" class="headshot-label">Partner</div>
+        </div>
+      </div>
+
+      <div id="relSpeech" class="court-speech-big">"..."</div>
+      <div id="relChoices" class="court-choices-grid"></div>
+    </div>
+  </div>
+
+  <!-- GAME OVER — MARRIAGE ENDING OVERLAY! -->
+  <div id="marriedOverlay" class="modal-center hidden">
+    <div class="married-card">
+      <div class="married-rings">💍 💒 💍</div>
+      <div class="married-gameover">GAME OVER</div>
+      <h2 class="married-headline">YOU GOT MARRIED!!</h2>
+      <div id="marriedSub" class="married-sub">CONGRATULATIONS... YOU PLAYED YOURSELF.</div>
+      <p id="marriedJoke" class="married-joke"></p>
+      <div id="marriedStats" class="married-stats"></div>
+      <div class="married-actions">
+        <button id="marriedPlayAgainBtn" class="btn-primary">🔄 Play Again (Stay Single!)</button>
+        <button id="marriedDivorceBtn" class="btn-danger">💔 File for Divorce &amp; Hit the Bars!</button>
+      </div>
+    </div>
+  </div>
+
   <!-- PAUSE / TELEPORT / SETTINGS MODAL -->
   <div id="pauseModal" class="modal-center hidden">
     <div class="panel-card pause-card">
@@ -263,11 +318,14 @@
           <button class="btn-warp" data-warp="velvet">🍸 The Velvet Tap (Bar 1)</button>
           <button class="btn-warp" data-warp="omalleys">🍺 O'Malley's Dive (Bar 2)</button>
           <button class="btn-warp" data-warp="rooftop">🏙️ Jumpable Rooftops</button>
-          <button class="btn-warp" data-warp="apartment">🛏️ Nearby Apartment (2F)</button>
+          <button class="btn-warp" data-warp="apartment">🏠 Your Midtown Loft (Home)</button>
           <button class="btn-warp" data-warp="bodega">🏪 24/7 Corner Bodega</button>
           <button id="testMinigameBtn" class="btn-warp" style="border-color: rgba(255, 79, 216, 0.55);">🎮 Test Bed Minigame</button>
           <button id="testDrinkBtn" class="btn-warp" style="border-color: rgba(255, 184, 56, 0.55);">🍸 Test Drink Pour</button>
           <button id="testThreesomeBtn" class="btn-warp" style="grid-column: span 2; border-color: rgba(255, 212, 71, 0.65);">🍾 Test 3-Way Champagne Pop!</button>
+          <button id="testPhase1Btn" class="btn-warp" style="border-color: rgba(255, 105, 180, 0.6);">💕 Test Phase 1 (Dating)</button>
+          <button id="testPhase2Btn" class="btn-warp" style="border-color: rgba(72, 229, 255, 0.6);">📦 Test Phase 2 (Move In)</button>
+          <button id="testPhase3Btn" class="btn-warp" style="grid-column: span 2; border-color: rgba(255, 76, 101, 0.7);">⚔️💍 Test Phase 3 (Marriage Boss Level!)</button>
         </div>
       </div>
 
@@ -301,6 +359,6 @@
   <!-- Toast notifications -->
   <div id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="src/main.js?v=38"></script>
+  <script type="module" src="src/main.js?v=39"></script>
 </body>
 </html>
