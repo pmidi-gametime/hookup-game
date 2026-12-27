@@ -6,48 +6,58 @@ export const STORE_GIFTS = {
   bodega: {
     storeName: "24/7 Midtown Bodega",
     clerkName: "Sal (Bodega Owner)",
+    buildingId: "nw_bodega",
     items: [
-      { id: "roses", icon: "🌹", name: "Fresh Bodega Roses", price: "$25", storeName: "24/7 Midtown Bodega", desc: "Classic Midtown romance straight from the corner bucket." },
-      { id: "chopped_cheese", icon: "🥪", name: "Deluxe Chopped Cheese", price: "$12", storeName: "24/7 Midtown Bodega", desc: "Sizzling NYC delicacy wrapped in foil. Instant street cred." }
+      { id: "roses", icon: "🌹", name: "Long-Stem Bodega Roses", price: "$45", targetGender: "woman", storeTheme: "bodega", buildingId: "nw_bodega", storeName: "24/7 Midtown Bodega", desc: "Classic Midtown romance straight from the corner bucket." },
+      { id: "chopped_cheese", icon: "🥪", name: "VIP Gold-Foil Chopped Cheese", price: "$28", targetGender: "man", storeTheme: "bodega", buildingId: "nw_bodega", storeName: "24/7 Midtown Bodega", desc: "Sizzling NYC delicacy wrapped in gold foil. Instant street cred." }
     ]
   },
   pizza: {
     storeName: "Joe's Late-Night Pizza",
     clerkName: "Tony (Pizza Chef)",
+    buildingId: "ne_pizza",
     items: [
-      { id: "heart_pizza", icon: "🍕", name: "Heart-Shaped Pepperoni Pie", price: "$32", storeName: "Joe's Late-Night Pizza", desc: "Piping hot brick-oven pie shaped like a heart." },
-      { id: "garlic_knots", icon: "🧄", name: "Hot Garlic Knots Box", price: "$14", storeName: "Joe's Late-Night Pizza", desc: "Bold choice on a date—elite Midtown flavor." }
+      { id: "heart_pizza", icon: "🍕", name: "Heart-Shaped Truffle Pie", price: "$48", targetGender: "woman", storeTheme: "pizza", buildingId: "ne_pizza", storeName: "Joe's Late-Night Pizza", desc: "Piping hot brick-oven truffle pie shaped like a heart." },
+      { id: "slice_tower", icon: "🍕", name: "Box of 6 Sicilian Pepperoni Squares", price: "$36", targetGender: "man", storeTheme: "pizza", buildingId: "ne_pizza", storeName: "Joe's Late-Night Pizza", desc: "Crispy corner slices dripping with hot honey & pepperoni." }
     ]
   },
   tech: {
     storeName: "Neon Tech & Gadgets",
     clerkName: "Kai (Tech Specialist)",
+    buildingId: "ne_tech",
     items: [
-      { id: "smartwatch", icon: "⌚", name: "Gold SmartWatch Ultra", price: "$899", storeName: "Neon Tech & Gadgets", desc: "Flashy 5th Avenue flex that superficial dates obsess over." },
-      { id: "earbuds", icon: "🎧", name: "Studio Noise-Canceling Buds", price: "$349", storeName: "Neon Tech & Gadgets", desc: "Sleek luxury earbuds for tuning out NYC sirens." }
+      { id: "rose_earbuds", icon: "🎧", name: "Rose-Gold Studio Earbuds", price: "$399", targetGender: "woman", storeTheme: "tech", buildingId: "ne_tech", storeName: "Neon Tech & Gadgets", desc: "Sleek rose-gold noise-canceling buds for tuning out NYC sirens." },
+      { id: "smartwatch", icon: "⌚", name: "Titanium SmartWatch Ultra", price: "$899", targetGender: "man", storeTheme: "tech", buildingId: "ne_tech", storeName: "Neon Tech & Gadgets", desc: "Flashy 5th Avenue flex that high-maintenance dates obsess over." }
     ]
   },
   boutique: {
     storeName: "SoHo Style Boutique",
     clerkName: "Celine (Stylist)",
+    buildingId: "sw_boutique",
     items: [
-      { id: "handbag", icon: "👜", name: "Designer SoHo Handbag", price: "$1,450", storeName: "SoHo Style Boutique", desc: "Ultimate high-maintenance status symbol. Huge chemistry boost!" },
-      { id: "silk_scarf", icon: "🧣", name: "Velvet Couture Scarf", price: "$420", storeName: "SoHo Style Boutique", desc: "Paris-meets-Manhattan runway drip." }
+      { id: "handbag", icon: "👜", name: "Designer SoHo Handbag", price: "$1,450", targetGender: "woman", storeTheme: "boutique", buildingId: "sw_boutique", storeName: "SoHo Style Boutique", desc: "Ultimate high-maintenance status symbol. Huge chemistry boost!" },
+      { id: "leather_jacket", icon: "🧥", name: "Italian Suede Bomber Jacket", price: "$1,180", targetGender: "man", storeTheme: "boutique", buildingId: "sw_boutique", storeName: "SoHo Style Boutique", desc: "Paris-meets-SoHo runway drip that turns heads on 5th Ave." }
     ]
   },
   pharmacy: {
     storeName: "24H Midtown Pharmacy",
     clerkName: "Priya (Pharmacist)",
+    buildingId: "se_pharmacy",
     items: [
-      { id: "perfume", icon: "💎", name: "Midnight Designer Perfume", price: "$280", storeName: "24H Midtown Pharmacy", desc: "Smells like rooftop champagne & poor financial decisions." },
-      { id: "spa_kit", icon: "🛁", name: "Luxury Midtown Spa Set", price: "$95", storeName: "24H Midtown Pharmacy", desc: "Eucalyptus bath bombs & silk sleep mask." }
+      { id: "perfume", icon: "💎", name: "Midnight Designer Perfume", price: "$280", targetGender: "woman", storeTheme: "pharmacy", buildingId: "se_pharmacy", storeName: "24H Midtown Pharmacy", desc: "Smells like rooftop champagne & poor financial decisions." },
+      { id: "cologne", icon: "🧴", name: "Cedar & Amber Reserve Cologne", price: "$240", targetGender: "man", storeTheme: "pharmacy", buildingId: "se_pharmacy", storeName: "24H Midtown Pharmacy", desc: "Smoky Midtown penthouse cologne in a heavy cut-glass bottle." }
     ]
   }
 };
 
 export const ALL_GIFTS_BY_ID = {};
+export const GIFTS_BY_GENDER = { woman: [], man: [] };
 Object.values(STORE_GIFTS).forEach((s) => {
-  s.items.forEach((item) => { ALL_GIFTS_BY_ID[item.id] = item; });
+  s.items.forEach((item) => {
+    ALL_GIFTS_BY_ID[item.id] = item;
+    if (item.targetGender === "woman") GIFTS_BY_GENDER.woman.push(item.id);
+    else if (item.targetGender === "man") GIFTS_BY_GENDER.man.push(item.id);
+  });
 });
 
 export const BAR_MENUS = {
@@ -293,33 +303,44 @@ export class SocialSystem {
   openStoreMenu(storeTheme, storeName) {
     const catalog = STORE_GIFTS[storeTheme] || STORE_GIFTS.boutique;
     const player = this.cb.getPlayer();
+    const canAfford = this.cb.canAffordStorePurchase ? this.cb.canAffordStorePurchase() : true;
     this.activeBarId = storeTheme;
     this.activeNpc = null;
     this.dom.dialogueModal.classList.add("hidden");
     this.dom.barModalTitle.textContent = `🛍️ ${(storeName || catalog.storeName).toUpperCase()}`;
-    this.dom.barModalSub.textContent = "Buy luxury gifts to impress dates & boost chemistry with superficial New Yorkers!";
+    this.dom.barModalSub.textContent = canAfford
+      ? "Limit 1 store purchase per day · Gender-specific luxury gifts to impress dates!"
+      : "💸 Daily budget spent (1 store item/day) — come back tomorrow to buy another!";
     this.dom.drinkList.innerHTML = "";
 
     const owned = player.gifts || [];
     catalog.items.forEach((item) => {
       const hasIt = owned.includes(item.id);
+      const genderBadge = item.targetGender === "woman"
+        ? '<span class="fav-tag" style="background:#ff4fd8;color:#fff;">FOR HER ♀</span>'
+        : '<span class="fav-tag" style="background:#38bdf8;color:#08121f;">FOR HIM ♂</span>';
       const btn = document.createElement("button");
-      btn.className = `drink-item ${hasIt ? "" : "fav-drink"}`;
+      btn.className = `drink-item ${hasIt || !canAfford ? "" : "fav-drink"}`;
       btn.innerHTML = `
         <div>
-          <div class="drink-name">${item.icon} ${item.name} ${hasIt ? '<span class="fav-tag" style="background:#43f07d;">IN BAG ✓</span>' : ""}</div>
+          <div class="drink-name">${item.icon} ${item.name} ${genderBadge} ${hasIt ? '<span class="fav-tag" style="background:#43f07d;">IN BAG ✓</span>' : ""}</div>
           <div class="drink-desc">${item.desc}</div>
         </div>
-        <div class="drink-strength">${hasIt ? "OWNED" : item.price}</div>
+        <div class="drink-strength">${hasIt ? "OWNED" : (!canAfford ? "CAN'T AFFORD" : item.price)}</div>
       `;
       btn.addEventListener("click", () => {
         if (hasIt) {
           this.cb.onToast?.(`🛍️ You already have ${item.icon} ${item.name} in your bag — gift it during flirting!`);
           return;
         }
+        if (!canAfford) {
+          this.sfx.playChime(false);
+          this.cb.onToast?.("💸 You already bought 1 store item today — can't afford another until tomorrow!");
+          return;
+        }
         this.sfx.playChime(true);
         if (this.cb.onBuyGift) this.cb.onBuyGift(item);
-        this.openStoreMenu(storeTheme, storeName); // refresh OWNED badge!
+        this.openStoreMenu(storeTheme, storeName); // refresh OWNED / daily budget badge!
       });
       this.dom.drinkList.appendChild(btn);
     });

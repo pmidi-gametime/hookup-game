@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
+import { GIFTS_BY_GENDER } from "./social.js?v=49";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (NYC Sidewalk Foot-Traffic Network, Crosswalks,
@@ -53,7 +54,6 @@ const FLIRT_BARKS_AT_WOMAN = [
 
 const VELVET_DRINK_IDS = ["martini", "old_fashioned", "velvet_shot"];
 const OMALLEY_DRINK_IDS = ["stout", "boilermaker", "rocket_fuel"];
-const SUPERFICIAL_GIFT_IDS = ["handbag", "smartwatch", "perfume", "roses", "heart_pizza"];
 
 // ============================================================================
 // EXACT MANHATTAN SIDEWALK & ZEBRA CROSSWALK GRAPH
@@ -612,10 +612,11 @@ export class NPCManager {
       const winnable = chemRoll > 17;
       const wantsThreesome = cfg.wantsThreesome ?? (winnable && Math.random() < 0.22);
       const upForThreesome = cfg.upForThreesome ?? (winnable && (wantsThreesome || Math.random() < 0.55));
-      // ~30% of winnable NPCs are superficial / materialistic (ask for store gifts & usually flake on dates!)
+      // ~30% of winnable NPCs are superficial / materialistic (lead you to a store for a gender-specific item & usually flake on dates!)
       const isSuperficial = cfg.isSuperficial ?? (winnable && !cfg.isBartender && Math.random() < 0.30);
+      const genderGiftPool = GIFTS_BY_GENDER[gender] || GIFTS_BY_GENDER.woman;
       const desiredGiftId = isSuperficial
-        ? SUPERFICIAL_GIFT_IDS[(idCounter + Math.floor(Math.random() * SUPERFICIAL_GIFT_IDS.length)) % SUPERFICIAL_GIFT_IDS.length]
+        ? genderGiftPool[(idCounter + Math.floor(Math.random() * genderGiftPool.length)) % genderGiftPool.length]
         : null;
 
       // Natural NYC walking pace: brisk commuters, normal strollers, & slower drunk walkers
@@ -1033,7 +1034,64 @@ export class NPCManager {
     return best ? new THREE.Vector3(best.x, 0.22, best.z) : goalPos;
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null) {
+  // Start an NPC leading the player to a specific store & item they want!
+  startLeadingToStore(npc, gift) {
+    const store = this.world.buildings.find((b) => b.storeTheme === gift.storeTheme || b.id === gift.buildingId);
+    if (!store) return false;
+    npc.mood = "leading_to_store";
+    npc.targetStore = store;
+    npc.targetGift = gift;
+    npc.storeLeadArrived = false;
+    npc.storeAskTriggered = false;
+    npc.leadStuckTime = 0;
+    npc.routeQueue = [];
+    npc.barkText = `Follow me to ${gift.storeName}! Wait til you see this ${gift.icon} ${gift.name}! 🛍️`;
+    npc.barkType = "flirt";
+    npc.barkTimer = 5.5;
+    return true;
+  }
+
+  // Clean multi-building / doorway / corner-rounding router for an NPC leading the player to a store item!
+  _computeLeadToStoreTarget(npc, store) {
+    const npcLoc = this.world.getLocationAt(npc.pos);
+    const nb = npcLoc.building;
+    // Open spot right in front of the store's counter / item display (clear of furniture in all 5 stores!)
+    const itemSpot = new THREE.Vector3(store.cx - 2.4, store.floor1Y, store.cz + 0.6);
+
+    // Already inside the target store -> walk straight to the item display spot!
+    if (nb && nb.id === store.id) {
+      if (npcLoc.floor !== "ground") {
+        return this._routeStairs(npc, nb, npcLoc.floor, false);
+      }
+      return itemSpot;
+    }
+
+    // Inside some OTHER building -> exit through its street door first!
+    if (nb && nb.id !== store.id) {
+      if (npcLoc.floor !== "ground") {
+        return this._routeStairs(npc, nb, npcLoc.floor, false);
+      }
+      const outDoor = this._getDoorPoint(nb, false);
+      const inDoor = this._getDoorPoint(nb, true);
+      if (Math.hypot(npc.pos.x - inDoor.x, npc.pos.z - inDoor.z) > 2.0 && Math.hypot(npc.pos.x - nb.doorPos.x, npc.pos.z - nb.doorPos.z) > 2.2) {
+        return inDoor;
+      }
+      return outDoor;
+    }
+
+    // Outside on Manhattan streets -> navigate cleanly around corners to the store's front door!
+    const outDoor = this._getDoorPoint(store, false);
+    const inDoor = this._getDoorPoint(store, true);
+    if (Math.hypot(npc.pos.x - store.doorPos.x, npc.pos.z - store.doorPos.z) > 2.6) {
+      if (this._segmentHitsAnyBuilding(npc.pos.x, npc.pos.z, outDoor.x, outDoor.z, 0.35)) {
+        return this._pickBestCornerToward(npc.pos, outDoor);
+      }
+      return outDoor;
+    }
+    return inDoor;
+  }
+
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null, onNpcStoreAsk = null) {
     let followSlotCounter = 0;
 
     for (const npc of this.npcs) {
@@ -1227,11 +1285,12 @@ export class NPCManager {
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
       const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks" || npc.mood === "spouse_follow";
+      const isLeadingStore = npc.mood === "leading_to_store";
       const isSpouseRage = npc.mood === "spouse_attack_npc" || npc.mood === "spouse_beating_player";
       const isWaiting = npc.mood === "waiting_threesome" || npc.mood === "cohab_partner" || npc.mood === "meetup_waiting";
       const isApproachingFlirt = npc.mood === "approaching_flirt";
 
-      if (!isVisible && !isFollowing && !isWaiting && !isApproachingFlirt && !isSpouseRage) {
+      if (!isVisible && !isFollowing && !isLeadingStore && !isWaiting && !isApproachingFlirt && !isSpouseRage) {
         continue;
       }
 
@@ -1339,6 +1398,85 @@ export class NPCManager {
           npc.barkText = ["Waiting right here for our 3rd! ♥♥", "Go find someone fun for us! ♥♥", "Bring back a 3rd and let's go upstairs! ♥♥"][Math.floor(Math.random() * 3)];
           npc.barkType = "flirt";
           npc.barkTimer = 5.2;
+        }
+      } else if (isLeadingStore) {
+        // NPC LEADING PLAYER TO THE STORE & ITEM THEY WANT, THEN INSTIGATING "CAN I HAVE IT?"!
+        const store = npc.targetStore;
+        const gift = npc.targetGift;
+        if (!store || !gift) {
+          npc.mood = "chill";
+        } else {
+          const npcLoc = this.world.getLocationAt(npc.pos);
+          const pLoc = this.world.getLocationAt(player.pos);
+          const inTargetStore = npcLoc.building && npcLoc.building.id === store.id && npcLoc.floor === "ground";
+          const playerInTargetStore = pLoc.building && pLoc.building.id === store.id && pLoc.floor === "ground";
+          const itemSpot = new THREE.Vector3(store.cx - 2.4, store.floor1Y, store.cz + 0.6);
+          const distItem = Math.hypot(itemSpot.x - npc.pos.x, itemSpot.z - npc.pos.z);
+
+          if (inTargetStore && distItem < 2.2) {
+            npc.storeLeadArrived = true;
+            npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+            if (playerInTargetStore && distPlayer < 4.8) {
+              if (!npc.storeAskTriggered && onNpcStoreAsk) {
+                if (onNpcStoreAsk(npc, gift)) {
+                  npc.storeAskTriggered = true;
+                }
+              }
+            } else if (npc.barkTimer <= 0) {
+              npc.barkText = `Over here inside ${gift.storeName}!! Come look at this ${gift.icon} ${gift.name}! 🛍️`;
+              npc.barkType = "flirt";
+              npc.barkTimer = 4.2;
+            }
+          } else {
+            // Wait & wave back if player falls too far behind on the walk over!
+            const tooFarFromPlayer = !inTargetStore && distPlayer > 11.5;
+            if (tooFarFromPlayer) {
+              npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+              if (npc.barkTimer <= 0) {
+                npc.barkText = `Hey, keep up! ${gift.storeName} is right this way! 🛍️`;
+                npc.barkType = "flirt";
+                npc.barkTimer = 4.0;
+              }
+            } else {
+              const goal = this._computeLeadToStoreTarget(npc, store);
+              const gx = goal.x - npc.pos.x;
+              const gz = goal.z - npc.pos.z;
+              const gDist = Math.hypot(gx, gz);
+              if (gDist > 0.3) {
+                moveDirX = gx / gDist;
+                moveDirZ = gz / gDist;
+                if ((npc.leadStuckTime || 0) > 0.35) {
+                  const steerSign = npc.steerDir || 1;
+                  const ang = steerSign * 0.95;
+                  const c = Math.cos(ang);
+                  const s = Math.sin(ang);
+                  const sx = moveDirX * c - moveDirZ * s;
+                  const sz = moveDirX * s + moveDirZ * c;
+                  moveDirX = sx;
+                  moveDirZ = sz;
+                }
+                const onRoad = Math.abs(npc.pos.x) < 7.5 || Math.abs(npc.pos.z) < 7.5;
+                targetSpeed = onRoad ? 5.6 : 4.5;
+              }
+              // Clean doorway/corner nudge if ever wedged on a wall corner while leading
+              if ((npc.leadStuckTime || 0) > 2.2) {
+                npc.pos.set(goal.x, goal.y + 0.05, goal.z);
+                npc.vel.set(0, 0, 0);
+                npc.leadStuckTime = 0;
+                npc.steerDir = -(npc.steerDir || 1);
+                this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+              }
+              if (npc.barkTimer <= 0) {
+                npc.barkText = [
+                  `Come on, ${gift.storeName} is right over here! 🛍️`,
+                  `Wait til you see this ${gift.icon} ${gift.name} ♥`,
+                  `Follow me—almost at ${gift.storeName}! 🛍️`
+                ][Math.floor(Math.random() * 3)];
+                npc.barkType = "flirt";
+                npc.barkTimer = 5.0;
+              }
+            }
+          }
         }
       } else if (isFollowing) {
         const slotIdx = followSlotCounter++;
@@ -1677,7 +1815,7 @@ export class NPCManager {
       const actualMoved = Math.hypot(npc.pos.x - prevX, npc.pos.z - prevZ) / Math.max(0.001, dt);
       npc.speed = actualMoved < 0.18 ? 0 : Math.min(targetSpeed, actualMoved);
 
-      // Track stuck time for following NPCs
+      // Track stuck time for following or store-leading NPCs
       if (isFollowing) {
         if (targetSpeed > 0.5 && actualMoved < 0.45) {
           npc.followStuckTime = (npc.followStuckTime || 0) + dt;
@@ -1686,9 +1824,17 @@ export class NPCManager {
           npc.followStuckTime = Math.max(0, (npc.followStuckTime || 0) - dt * 2.5);
         }
       }
+      if (isLeadingStore) {
+        if (targetSpeed > 0.5 && actualMoved < 0.45) {
+          npc.leadStuckTime = (npc.leadStuckTime || 0) + dt;
+          if (!npc.steerDir) npc.steerDir = Math.random() > 0.5 ? 1 : -1;
+        } else {
+          npc.leadStuckTime = Math.max(0, (npc.leadStuckTime || 0) - dt * 2.5);
+        }
+      }
 
       // Stuck failsafe for free-walking NPCs: smoothly rejoin nearest clear sidewalk/indoor route!
-      if (targetSpeed > 0.5 && actualMoved < 0.35 && !isFollowing && npc.mood !== "hostile") {
+      if (targetSpeed > 0.5 && actualMoved < 0.35 && !isFollowing && !isLeadingStore && npc.mood !== "hostile") {
         npc.stuckTime = (npc.stuckTime || 0) + dt;
         if (npc.stuckTime > 0.7) {
           this._rejoinNetwork(npc);

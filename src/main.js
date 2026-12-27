@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=48";
+import { ManhattanWorld } from "./world.js?v=50";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
-import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=47";
-import { SocialSystem } from "./social.js?v=46";
-import { SoundFX } from "./audio.js?v=48";
-import { HookupMinigame } from "./minigame.js?v=43";
-import { CourtingSystem } from "./courting.js?v=46";
+import { TrafficSystem } from "./traffic.js?v=50";
+import { NPCManager } from "./npcs.js?v=49";
+import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
+import { SoundFX } from "./audio.js?v=50";
+import { HookupMinigame } from "./minigame.js?v=50";
+import { CourtingSystem } from "./courting.js?v=49";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -326,6 +326,8 @@ const player = {
   speed: 0,
   drunk: 0,               // 0..1
   gifts: [],              // Purchased Midtown store gifts!
+  storePurchaseDay: 0,    // Tracks the Day # of the player's 1/day store purchase!
+  leadingStoreNpc: null,  // Superficial NPC currently leading player to a store item!
   action: "none",         // none | punch_left | punch_right | kick | duck | dodge | stumble_fall | get_up | ragdoll
   actionTime: 0,
   actionDur: 0.35,
@@ -709,6 +711,16 @@ function updateDateBanner() {
     return;
   }
 
+  if (player.leadingStoreNpc && player.leadingStoreNpc.mood === "leading_to_store" && player.leadingStoreNpc.targetGift) {
+    const lNpc = player.leadingStoreNpc;
+    const g = lNpc.targetGift;
+    dom.dateBannerText.textContent = lNpc.storeLeadArrived
+      ? `🛍️ ${lNpc.name} is inside ${g.storeName} showing you ${g.icon} ${g.name}! Walk right up to them!`
+      : `🛍️ Follow ${lNpc.name} to ${g.storeName} for ${g.icon} ${g.name}! (Gold dot on map)`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
   if (player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks") {
     const b = player.drinkingBuddy;
     const inBar = player.location?.building?.kind === "bar" ? player.location.building : null;
@@ -922,9 +934,38 @@ const courting = new CourtingSystem(dom, sfx, {
   },
   onRejectNpc: (npc) => {
     if (player.followingDate === npc) player.followingDate = null;
+    if (player.leadingStoreNpc === npc) player.leadingStoreNpc = null;
     if (player.threesomeWaiter === npc) player.threesomeWaiter = null;
     if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
     if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
+    updateDateBanner();
+  },
+  canAffordStorePurchase: () => (player.storePurchaseDay || 0) < currentDay,
+  onSpendDailyStorePurchase: (gift) => {
+    player.storePurchaseDay = currentDay;
+    stats.giftsBought = (stats.giftsBought || 0) + 1;
+    if (dom.statGifts) dom.statGifts.textContent = String((player.gifts?.length || 0) + (stats.giftsBought || 0));
+    saveGame(true);
+  },
+  onStartShoppingLead: (npc, gift) => {
+    if (player.leadingStoreNpc && player.leadingStoreNpc !== npc) {
+      player.leadingStoreNpc.mood = "chill";
+    }
+    if (player.followingDate === npc) player.followingDate = null;
+    player.leadingStoreNpc = npc;
+    npcManager.startLeadingToStore(npc, gift);
+    updateDateBanner();
+    showToast(`🛍️ Follow ${npc.name} to ${gift.storeName} to see the ${gift.icon} ${gift.name}!`);
+  },
+  onEndShoppingLead: (npc) => {
+    if (npc && npc.mood === "leading_to_store") {
+      npc.mood = "chill";
+      npc.targetStore = null;
+      npc.targetGift = null;
+      npc.storeLeadArrived = false;
+      npc.storeAskTriggered = false;
+    }
+    if (player.leadingStoreNpc === npc) player.leadingStoreNpc = null;
     updateDateBanner();
   },
   onNpcPassOut: (npc, drink) => {
@@ -964,12 +1005,18 @@ const social = new SocialSystem(dom, sfx, {
     document.exitPointerLock?.();
     minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
   },
+  canAffordStorePurchase: () => (player.storePurchaseDay || 0) < currentDay,
   onBuyGift: (item) => {
+    if ((player.storePurchaseDay || 0) >= currentDay) {
+      showToast("💸 You already bought 1 store item today — can't afford another until tomorrow!");
+      return;
+    }
     if (!player.gifts.includes(item.id)) {
       player.gifts.push(item.id);
-      if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
+      player.storePurchaseDay = currentDay;
+      if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length + (stats.giftsBought || 0));
       saveGame(true);
-      showToast(`🛍️ Bought ${item.icon} ${item.name}! Gift it while flirting to boost chemistry!`);
+      showToast(`🛍️ Bought ${item.icon} ${item.name}! (Daily 1/day store purchase used)`);
     }
   },
   onStartBuddyDrinks: (buddyNpc) => {
@@ -1196,7 +1243,8 @@ function saveGame(silent = true) {
         camYaw,
         camPitch,
         drunk: Math.round(player.drunk * 100) / 100,
-        gifts: [...(player.gifts || [])]
+        gifts: [...(player.gifts || [])],
+        storePurchaseDay: player.storePurchaseDay || 0
       },
       stats: { ...stats },
       worldState: { currentDay, timeMoodIdx },
@@ -1269,6 +1317,8 @@ function loadSavedGame(data) {
   player.vel.set(0, 0, 0);
   player.drunk = data.player?.drunk ?? 0;
   player.gifts = Array.isArray(data.player?.gifts) ? [...data.player.gifts] : [];
+  player.storePurchaseDay = data.player?.storePurchaseDay || 0;
+  player.leadingStoreNpc = null;
   player.action = "none";
   player.isRagdoll = false;
   player.followingDate = null;
@@ -1307,7 +1357,14 @@ function loadSavedGame(data) {
     n.relStage = st.relStage || "casual";
     n.exHighestPhase = st.exHighestPhase || 0;
     n.isSuperficial = !!st.isSuperficial;
-    n.desiredGiftId = st.desiredGiftId || null;
+    // Keep desiredGiftId strictly gender-specific even when loading older saves!
+    const loadedGift = st.desiredGiftId ? ALL_GIFTS_BY_ID[st.desiredGiftId] : null;
+    if (n.isSuperficial && (!loadedGift || loadedGift.targetGender !== n.gender)) {
+      const pool = GIFTS_BY_GENDER[n.gender] || GIFTS_BY_GENDER.woman;
+      n.desiredGiftId = pool[Math.floor(Math.random() * pool.length)];
+    } else {
+      n.desiredGiftId = st.desiredGiftId || null;
+    }
     n.askedForGift = !!st.askedForGift;
     n.giftReceived = !!st.giftReceived;
     n.passedOutDay = st.passedOutDay || 0;
@@ -1386,6 +1443,8 @@ function startFreshNewGame() {
   player.vel.set(0, 0, 0);
   player.drunk = 0;
   player.gifts = [];
+  player.storePurchaseDay = 0;
+  player.leadingStoreNpc = null;
   player.action = "none";
   player.isRagdoll = false;
   player.followingDate = null;
@@ -1939,7 +1998,7 @@ function launchPlayerRagdoll(vx, vy, vz, bannerLabel) {
 }
 
 function handlePlayerHitByCar(car) {
-  sfx.playCarSmash();
+  sfx.playCarSmash(!!car.isTaxi);
   const carDir = car.vel.clone().normalize();
   launchPlayerRagdoll(
     carDir.x * 15.0 + (Math.random() - 0.5) * 3,
@@ -2075,6 +2134,11 @@ function renderMinimap() {
       mmCtx.lineWidth = 2.0;
       mmCtx.strokeRect(toM(b.minX) - 1, toM(b.minZ) - 1, b.W * scale + 2, b.D * scale + 2);
     }
+    if (player.leadingStoreNpc?.mood === "leading_to_store" && player.leadingStoreNpc.targetStore?.id === b.id) {
+      mmCtx.strokeStyle = "#ffd028";
+      mmCtx.lineWidth = 2.2;
+      mmCtx.strokeRect(toM(b.minX) - 1, toM(b.minZ) - 1, b.W * scale + 2, b.D * scale + 2);
+    }
   }
 
   // Moving taxis & cars (only show alive cars)
@@ -2084,15 +2148,16 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight spouse/waiting partner in gold, active following dates in pink, buddy in amber, passed-out in muted purple!)
+  // NPCs (highlight spouse/waiting/store-leading partner in gold, active following dates in pink, buddy in amber, passed-out in muted purple!)
   for (const npc of npcManager.npcs) {
     const isSpouse = npc.relStage === "married";
     const isWaiter = npc.mood === "waiting_threesome";
+    const isStoreLead = npc.mood === "leading_to_store";
     const isBuddy = npc.mood === "buddy_drinks";
     const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
     const isOut = npc.action === "passed_out";
-    mmCtx.fillStyle = isOut ? "#8a78a8" : (isWaiter || isSpouse) ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = (isWaiter || isSpouse) ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
+    mmCtx.fillStyle = isOut ? "#8a78a8" : (isWaiter || isSpouse || isStoreLead) ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = (isWaiter || isSpouse || isStoreLead) ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();
@@ -2167,31 +2232,25 @@ function updatePlayer(dt, rawDt) {
     return;
   }
 
-  // 1a. DRUNK BLACKOUT: crumple to ground -> fade to black -> wake up in a 2F Apartment bed!
+  // 1a. DRUNK BLACKOUT: crumple to ground -> fade to black -> wake up right on the floor where you passed out!
   if (player.action === "blackout") {
     player.blackoutTimer += rawDt;
     player.actionTime += dt;
     player.vel.set(0, 0, 0);
 
     if (player.blackoutPhase === "crumple") {
-      // Collapse onto the ground while screen fades smoothly to black (0 -> 1.85s)
+      // Collapse onto the ground while screen fades smoothly to black (0 -> 1.95s)
       const fadeIn = Math.min(1, Math.max(0, (player.blackoutTimer - 0.35) / 1.35));
       dom.blackoutOverlay.style.opacity = String(fadeIn);
       if (player.blackoutTimer >= 1.95) {
-        // Screen is completely black -> move player into a random 2F Apartment Queen Bed!
-        const apts = world.buildings.filter((b) => b.kind === "apartment");
-        const apt = apts[Math.floor(Math.random() * apts.length)] || world.buildings[0];
-        const bedX = apt.cx - 6.5;
-        const bedZ = apt.cz - 4.8;
-        player.pos.set(bedX - 0.52, apt.floor2Y + 0.80, bedZ + 0.65);
-        player.yaw = 0;
-        player.bedExitPos = new THREE.Vector3(bedX + 2.15, apt.floor2Y + 0.05, bedZ + 0.4);
-        player.drunk = 0.28; // wake up groggy/hungover
+        // Screen is completely black -> stay RIGHT ON THE FLOOR where you passed out!
+        player.drunk = 0.24; // wake up groggy/hungover
         player.blackoutPhase = "wake";
         player.blackoutTimer = 0;
         applyTimeMood(2, false); // Next morning Bright Day!
         advanceToNextDay(false);
-        dom.blackoutText.textContent = `THE NEXT MORNING — DAY ${currentDay} (${apt.name.toUpperCase()})`;
+        const locName = player.location?.name ? player.location.name.toUpperCase() : "MANHATTAN FLOOR";
+        dom.blackoutText.textContent = `THE NEXT MORNING — DAY ${currentDay} (FLOOR · ${locName})`;
       }
       player.rig.root.position.copy(player.pos);
       player.rig.root.rotation.y = player.yaw;
@@ -2201,33 +2260,30 @@ function updatePlayer(dt, rawDt) {
       });
       return;
     } else {
-      // Hold black briefly (0.8s), then fade back in showing you waking up in bed!
+      // Hold black briefly (0.8s), then fade back in showing you waking up right on the floor!
       const fadeOut = player.blackoutTimer < 0.8 ? 1 : Math.max(0, 1 - (player.blackoutTimer - 0.8) / 1.1);
       dom.blackoutOverlay.style.opacity = String(fadeOut);
       if (player.blackoutTimer >= 1.95) {
         dom.blackoutOverlay.classList.add("hidden");
         dom.blackoutOverlay.style.opacity = "0";
         player.blackoutPhase = "none";
-        // Rest 2 seconds waking up in the bed before getting out!
-        player.action = "in_bed";
+        player.action = "get_up";
         player.actionTime = 0;
-        player.actionDur = 2.0;
-        player.bedRestTimer = 2.0;
-        player.bedPartner = null;
-        showToast("🤕 Ugh... how did I end up in this apartment bed?!");
+        player.actionDur = 1.65;
+        showToast(`🤕 Ughh... you woke up hungover right on the floor where you passed out! (Day ${currentDay})`);
       }
       player.rig.root.position.copy(player.pos);
       player.rig.root.rotation.y = player.yaw;
       animateCharacterRig(player.rig, dt, {
         speed: 0, drunk: player.drunk, grounded: true,
-        action: "in_bed", actionTime: player.actionTime, actionDur: 2.0
+        action: "passed_out", actionTime: player.actionTime, actionDur: 1.0
       });
       return;
     }
   }
 
   // 1b. STAYING IN BED FOR 3 SECONDS WITH FLOATING HEARTS (NPC stays 20s!)
-  if (player.action === "in_bed" || (player.action === "blackout" && player.blackoutPhase === "wake")) {
+  if (player.action === "in_bed") {
     player.bedRestTimer -= rawDt;
     player.actionTime += dt;
     player.vel.set(0, 0, 0);
@@ -2439,7 +2495,7 @@ function updateCamera(rawDt) {
     return;
   }
 
-  if (player.action === "in_bed" || (player.action === "blackout" && player.blackoutPhase === "wake")) {
+  if (player.action === "in_bed") {
     // Cozy angled 2F apartment camera framing you (and your partner!) lying cleanly on the Queen Bed!
     _camPivot.set(player.pos.x + 0.52, player.pos.y + 0.2, player.pos.z - 0.75);
     _camIdeal.set(player.pos.x + 2.85, player.pos.y + 2.05, player.pos.z + 1.55);
@@ -2502,16 +2558,17 @@ function updateHud() {
   const b = player.location.building;
   if (b && player.location.floor !== "roof") {
     const isHomeLoft = b.isPlayerHome && player.location.floor === "apartment";
-    const ly = player.location.floor === "apartment" ? b.floor2Y + 3.3 : b.floor1Y + 3.6;
-    interiorLight.position.set(b.cx - 1.5, ly, isHomeLoft ? b.cz + 2.0 : b.cz);
+    const isAnyApt = player.location.floor === "apartment";
+    const ly = isAnyApt ? b.floor2Y + 3.3 : b.floor1Y + 3.6;
+    interiorLight.position.set(isAnyApt ? b.cx - 3.0 : b.cx - 1.5, ly, isHomeLoft ? b.cz + 2.0 : isAnyApt ? b.cz + 1.0 : b.cz);
     interiorLight.color.setHex(
-      b.barId === "velvet" ? 0xff9ae8
+      isAnyApt ? 0xffe9c4
+        : b.barId === "velvet" ? 0xff9ae8
         : b.barId === "omalleys" ? 0xffc873
         : b.storeTheme === "cafe" ? 0xffe0ad
-        : isHomeLoft ? 0xffe9c2
         : 0xfff0d6
     );
-    interiorLight.intensity = isHomeLoft ? 32 : (b.kind === "bar" || b.storeTheme === "cafe") ? 28 : 22;
+    interiorLight.intensity = isHomeLoft ? 32 : (isAnyApt || b.kind === "bar" || b.storeTheme === "cafe") ? 28 : 22;
   } else {
     interiorLight.intensity = 0;
   }
@@ -2725,6 +2782,14 @@ function loop(now) {
         } else if (evtType === "calmed_down") {
           relationship.onSpouseCalmDownAfterCheating(actor.spouseForceCollapse);
         }
+      },
+      (storeNpc, gift) => {
+        // NPC finished leading player into the store & instigates "Can I have it?" dialog!
+        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed";
+        if (busy) return false;
+        document.exitPointerLock?.();
+        courting.openStoreRequest(storeNpc, gift);
+        return true;
       }
     );
 

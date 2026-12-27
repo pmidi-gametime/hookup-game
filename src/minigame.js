@@ -277,10 +277,10 @@ export class HookupMinigame {
             : "SLIDING OUT... ONE LAST TIME FOR THE FINALE!";
           s.feedbackTimer = 1.4;
         } else {
-          // 3RD TIME'S THE CHARM — CREAMY MAYO SQUIRT FINALE!!
+          // 3RD TIME'S THE CHARM — SPICY MAYO SQUIRT FINALE!!
           s.phase = "mayo";
           s.phaseTimer = 0;
-          s.feedback = "SPLASH!! EXTRA MAYO — 3 / 3 PERFECT FIT! ★";
+          s.feedback = "🌶️ SPICY MAYO!! — 3 / 3 PERFECT FIT! ★";
           s.feedbackTimer = 2.4;
           this._spawnMayoSplatters();
           this.sfx.playSquirt();
@@ -498,6 +498,57 @@ export class HookupMinigame {
         ctx.beginPath();
         ctx.arc(sp.x - sp.r * 0.26, sp.y - sp.r * 0.26, sp.r * 0.24 * grow, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // Stylized "Spicy Mayo!" splash typography popping right over the mayo-splattered screen!
+      const titleT = Math.max(0, s.phaseTimer - 0.16);
+      if (titleT > 0) {
+        const pop = Math.min(1, titleT * 5.2);
+        const overshoot = pop < 0.7 ? (pop / 0.7) * 1.14 : (1.14 - ((pop - 0.7) / 0.3) * 0.14);
+        const wobble = Math.sin(s.phaseTimer * 7.5) * 0.025;
+        ctx.save();
+        ctx.translate(W / 2, H / 2 - 4);
+        ctx.rotate(-0.11 + wobble);
+        ctx.scale(overshoot, overshoot);
+
+        // Stylized bold brush/script display font
+        ctx.font = 'italic 900 64px "Brush Script MT", "Marker Felt", "Comic Sans MS", "Trebuchet MS", cursive, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+
+        // Deep chili-red drop shadow & thick outer outline
+        ctx.shadowColor = "rgba(56, 8, 8, 0.88)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        ctx.strokeStyle = "#8f1111";
+        ctx.lineWidth = 14;
+        ctx.strokeText("Spicy Mayo!", 0, 0);
+
+        // Fiery habanero-orange inner stroke
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = "#ff5c1a";
+        ctx.lineWidth = 6.5;
+        ctx.strokeText("Spicy Mayo!", 0, 0);
+
+        // Creamy golden-mayo gradient fill
+        const grad = ctx.createLinearGradient(0, -34, 0, 34);
+        grad.addColorStop(0, "#fffef6");
+        grad.addColorStop(0.55, "#ffebb3");
+        grad.addColorStop(1, "#ffae3d");
+        ctx.fillStyle = grad;
+        ctx.fillText("Spicy Mayo!", 0, 0);
+
+        // Playful chili & sparkle accents framing the lettering
+        ctx.font = "900 28px sans-serif";
+        ctx.fillStyle = "#ff3b30";
+        ctx.fillText("🌶️", -178, -24);
+        ctx.fillText("🌶️", 174, 22);
+        ctx.fillStyle = "#fff24c";
+        ctx.fillText("✦", 162, -34);
+        ctx.fillText("✦", -166, 30);
         ctx.restore();
       }
     }

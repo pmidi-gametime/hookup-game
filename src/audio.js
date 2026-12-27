@@ -222,27 +222,29 @@ export class SoundFX {
     src.start(t);
   }
 
-  playCarSmash() {
+  playCarSmash(isTaxi = false) {
     const ctx = this.ensure();
     if (!ctx) return;
     const t = ctx.currentTime;
 
-    // NYC double horn + metallic crunch + deep slow-mo bass drop
-    [340, 425].forEach((freq) => {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.setValueAtTime(freq, t);
-      o.frequency.exponentialRampToValueAtTime(freq * 0.65, t + 0.45);
-      const lp = ctx.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 1100;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.14, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
-      o.connect(lp).connect(g).connect(ctx.destination);
-      o.start(t);
-      o.stop(t + 0.5);
-    });
+    // NYC double taxi horn ONLY when player is hit by a taxi!
+    if (isTaxi) {
+      [340, 425].forEach((freq) => {
+        const o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(freq, t);
+        o.frequency.exponentialRampToValueAtTime(freq * 0.65, t + 0.45);
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 1100;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+        o.connect(lp).connect(g).connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 0.5);
+      });
+    }
 
     const boom = ctx.createOscillator();
     boom.type = "sine";

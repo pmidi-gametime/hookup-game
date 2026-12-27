@@ -306,17 +306,9 @@ export class TrafficSystem {
       car.group.position.copy(car.pos);
       for (const w of car.wheels) w.rotation.x += step * 2.8;
 
-      // Honk warning if player is right ahead on the road
+      // Player proximity vector (taxi horn ONLY fires when player is actually hit by a taxi!)
       const pdx = player.pos.x - car.pos.x;
       const pdz = player.pos.z - car.pos.z;
-      const pDist = Math.hypot(pdx, pdz);
-      if (player.pos.y < 1.5 && pDist < 11 && pDist > 3.2 && car.hornCooldown <= 0) {
-        const dot = (pdx * car.vel.x + pdz * car.vel.z) / (pDist * car.speed);
-        if (dot > 0.72) {
-          car.hornCooldown = 2.6;
-          sfx.playHorn();
-        }
-      }
 
       // PLAYER HIT DETECTION
       if (car.hitCooldown <= 0 && !player.isRagdoll && player.action !== "get_up" && player.pos.y < 1.85) {
