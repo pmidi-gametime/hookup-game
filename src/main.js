@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=30";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=31";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=33";
+import { NPCManager } from "./npcs.js?v=36";
 import { SocialSystem } from "./social.js?v=30";
 import { SoundFX } from "./audio.js?v=32";
 import { HookupMinigame } from "./minigame.js?v=35";
-import { CourtingSystem } from "./courting.js?v=34";
+import { CourtingSystem } from "./courting.js?v=36";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -221,8 +221,25 @@ const TIME_MOODS = [
   { name: "BRIGHT DAY", bg: 0x74b3f0, fog: 0x92c7f5, fogDens: 0.0024, hemiSky: 0xe6f4ff, hemiGnd: 0x767580, hemiInt: 1.55, sunCol: 0xfff5dc, sunInt: 2.0, exp: 1.18 }
 ];
 let timeMoodIdx = 1; // Default to MIDNIGHT (Night Time)!
+let currentDay = 1;
 
-function applyTimeMood(idx) {
+function advanceToNextDay(announce = true) {
+  currentDay++;
+  const m = TIME_MOODS[timeMoodIdx];
+  dom.timePill.textContent = `[T] ${m.name} · DAY ${currentDay}`;
+  const woken = npcManager ? npcManager.wakePassedOutNpcs(currentDay) : [];
+  if (announce) {
+    if (woken.length > 0) {
+      const names = woken.map((n) => n.name).join(", ");
+      showToast(`☀️ Good morning — Day ${currentDay}! ${names} finally woke up hungover!`);
+    } else {
+      showToast(`☀️ Good morning — Day ${currentDay} in Manhattan!`);
+    }
+  }
+}
+
+function applyTimeMood(idx, allowDayAdvance = false) {
+  const prevIdx = timeMoodIdx;
   timeMoodIdx = ((idx % TIME_MOODS.length) + TIME_MOODS.length) % TIME_MOODS.length;
   const m = TIME_MOODS[timeMoodIdx];
   scene.background.setHex(m.bg);
@@ -234,9 +251,13 @@ function applyTimeMood(idx) {
   sunLight.color.setHex(m.sunCol);
   sunLight.intensity = m.sunInt;
   renderer.toneMappingExposure = m.exp;
-  dom.timePill.textContent = `[T] ${m.name}`;
+  dom.timePill.textContent = `[T] ${m.name} · DAY ${currentDay}`;
+  // Cycling into BRIGHT DAY starts the next morning & wakes any passed-out NPCs!
+  if (allowDayAdvance && timeMoodIdx === 2 && prevIdx !== 2) {
+    advanceToNextDay(true);
+  }
 }
-applyTimeMood(1);
+applyTimeMood(1, false);
 
 // ---------------- BUILD WORLD, TRAFFIC, NPCS & AUDIO ----------------
 const sfx = new SoundFX();
@@ -706,6 +727,17 @@ const courting = new CourtingSystem(dom, sfx, {
     if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
     updateDateBanner();
   },
+  onNpcPassOut: (npc, drink) => {
+    npcManager.passOutNpc(npc, currentDay);
+    if (player.followingDate === npc) player.followingDate = null;
+    if (player.threesomeWaiter === npc) player.threesomeWaiter = null;
+    if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
+    if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
+    updateDateBanner();
+    sfx.playBoing();
+    showToast(`🥴 Too many drinks! ${npc.name} passed out on the floor until Day ${currentDay + 1}! (Press [T] to cycle to Bright Day)`);
+    if (gameStarted && !isPaused) safePointerLock();
+  },
   onStartFight: (npc) => beginDialogBrawl(npc),
   onClose: () => {
     if (gameStarted && !isPaused) safePointerLock();
@@ -796,8 +828,11 @@ window.addEventListener("keydown", (e) => {
   keys[e.code] = true;
 
   if (e.code === "KeyT") {
-    applyTimeMood(timeMoodIdx + 1);
-    showToast(`🌆 Lighting: ${TIME_MOODS[timeMoodIdx].name}`);
+    const wasDay = currentDay;
+    applyTimeMood(timeMoodIdx + 1, true);
+    if (currentDay === wasDay) {
+      showToast(`🌆 Lighting: ${TIME_MOODS[timeMoodIdx].name} · Day ${currentDay}`);
+    }
   } else if (e.code === "KeyE") {
     triggerInteract();
   } else if (e.code === "Space") {
@@ -896,7 +931,7 @@ dom.resumeBtn.addEventListener("click", () => setPaused(false));
 dom.sensSlider.addEventListener("input", () => { mouseSensitivity = Number(dom.sensSlider.value); });
 dom.invertYToggle.addEventListener("change", () => { invertY = dom.invertYToggle.checked; });
 dom.muteToggle.addEventListener("change", () => { sfx.setMuted(dom.muteToggle.checked); });
-dom.cycleTimeBtn.addEventListener("click", () => applyTimeMood(timeMoodIdx + 1));
+dom.cycleTimeBtn.addEventListener("click", () => applyTimeMood(timeMoodIdx + 1, true));
 dom.soberUpBtn.addEventListener("click", () => {
   player.drunk = 0;
   showToast("☕ Fresh Midtown espresso — 100% sober!");
@@ -1032,7 +1067,7 @@ function resolvePlayerMeleeHit() {
 
   let hitAny = false;
   for (const npc of npcManager.npcs) {
-    if (npc.action === "ragdoll") continue;
+    if (npc.action === "ragdoll" || npc.action === "passed_out") continue;
     const dx = npc.pos.x - player.pos.x;
     const dy = (npc.pos.y + 0.9) - (player.pos.y + 0.9);
     const dz = npc.pos.z - player.pos.z;
@@ -1121,17 +1156,25 @@ function findBestInteraction() {
     }
   }
 
-  // 3. Nearest non-ragdoll NPC to talk / flirt / insult
+  // 3. Nearest non-ragdoll NPC to talk / flirt / insult (or unresponsive passed-out NPC!)
   for (const npc of npcManager.npcs) {
     if (npc.action === "ragdoll" || npc.isBartender) continue;
     const d = player.pos.distanceTo(npc.pos);
     if (d < bestDist) {
       bestDist = d;
-      best = {
-        type: "npc",
-        npc,
-        label: `Talk to ${npc.name}${npc.gender !== player.gender && npc.barId ? " ♥" : ""}`
-      };
+      if (npc.action === "passed_out") {
+        best = {
+          type: "passed_out_npc",
+          npc,
+          label: `💤 ${npc.name} is passed out on the floor (unresponsive til Day ${(npc.passedOutDay || currentDay) + 1})`
+        };
+      } else {
+        best = {
+          type: "npc",
+          npc,
+          label: `Talk to ${npc.name}${npc.gender !== player.gender && npc.barId ? " ♥" : ""}`
+        };
+      }
     }
   }
 
@@ -1141,6 +1184,13 @@ function findBestInteraction() {
 function triggerInteract() {
   const target = findBestInteraction();
   if (!target) return;
+
+  if (target.type === "passed_out_npc") {
+    sfx.playBoing();
+    showToast(`💤 ${target.npc.name} is passed out cold on the floor — unresponsive until Day ${(target.npc.passedOutDay || currentDay) + 1}! (Press [T] to advance to morning)`);
+    return;
+  }
+
   document.exitPointerLock?.();
 
   if (target.type === "hookup") {
@@ -1323,12 +1373,13 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight waiting threesome partner in gold, active following dates in pink!)
+  // NPCs (highlight waiting threesome partner in gold, active following dates in pink, passed-out in muted purple!)
   for (const npc of npcManager.npcs) {
     const isWaiter = npc.mood === "waiting_threesome";
     const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
-    mmCtx.fillStyle = isWaiter ? "#ffd028" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = isWaiter ? 4.0 : isDate ? 3.2 : 1.5;
+    const isOut = npc.action === "passed_out";
+    mmCtx.fillStyle = isOut ? "#8a78a8" : isWaiter ? "#ffd028" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = isWaiter ? 4.0 : isDate ? 3.2 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();
@@ -1425,7 +1476,9 @@ function updatePlayer(dt, rawDt) {
         player.drunk = 0.28; // wake up groggy/hungover
         player.blackoutPhase = "wake";
         player.blackoutTimer = 0;
-        dom.blackoutText.textContent = `A FEW BLURRY HOURS LATER... (${apt.name.toUpperCase()})`;
+        applyTimeMood(2, false); // Next morning Bright Day!
+        advanceToNextDay(false);
+        dom.blackoutText.textContent = `THE NEXT MORNING — DAY ${currentDay} (${apt.name.toUpperCase()})`;
       }
       player.rig.root.position.copy(player.pos);
       player.rig.root.rotation.y = player.yaw;

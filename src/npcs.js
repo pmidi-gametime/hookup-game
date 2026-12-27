@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=31";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (NYC Sidewalk Foot-Traffic Network, Crosswalks,
@@ -674,6 +674,7 @@ export class NPCManager {
         barkText: "",
         barkTimer: 1 + Math.random() * 5,
         barkType: "normal",
+        passedOutDay: 0,
         hookedUp: false,
         rig
       };
@@ -784,6 +785,43 @@ export class NPCManager {
       });
       npc.laneOffset = laneOff;
     }
+  }
+
+  // Over-served partner passes out flat on the floor until the next day!
+  passOutNpc(npc, dayNum) {
+    npc.action = "passed_out";
+    npc.actionTime = 0;
+    npc.actionDur = 999999;
+    npc.passedOutDay = dayNum;
+    npc.mood = "passed_out";
+    npc.drunk = 1.0;
+    npc.speed = 0;
+    npc.vel.set(0, 0, 0);
+    npc.routeQueue = [];
+    npc.barkText = "Whoa... room's... spinning... *THUD* 💤";
+    npc.barkType = "drunk";
+    npc.barkTimer = 5.5;
+  }
+
+  // Wake any passed-out NPCs once the next day arrives!
+  wakePassedOutNpcs(newDay) {
+    const woken = [];
+    for (const npc of this.npcs) {
+      if (npc.action === "passed_out" && newDay > (npc.passedOutDay || 0)) {
+        npc.action = "get_up";
+        npc.actionTime = 0;
+        npc.actionDur = 1.85;
+        npc.mood = "chill";
+        npc.drunk = 0.18;
+        npc.drinksBought = 0;
+        npc.passedOutDay = 0;
+        npc.barkText = "Ughh... my head... did I pass out on the bar floor?!";
+        npc.barkType = "drunk";
+        npc.barkTimer = 6.0;
+        woken.push(npc);
+      }
+    }
+    return woken;
   }
 
   // Launch an NPC across the Manhattan cityscape with exaggerated hit power!
@@ -1015,6 +1053,34 @@ export class NPCManager {
         animateCharacterRig(npc.rig, dt, {
           speed: 0, drunk: npc.drunk, grounded: true,
           action: "in_bed", actionTime: npc.actionTime, actionDur: npc.actionDur
+        });
+        continue;
+      }
+
+      // 1c. PASSED OUT ON THE FLOOR — COMPLETELY UNRESPONSIVE UNTIL THE NEXT DAY!
+      if (npc.action === "passed_out") {
+        npc.actionTime += dt;
+        npc.speed = 0;
+        npc.vel.set(0, 0, 0);
+        const distSqP = (player.pos.x - npc.pos.x) ** 2 + (player.pos.z - npc.pos.z) ** 2;
+        const vis = distSqP < 48 * 48;
+        if (npc.rig.root.visible !== vis) npc.rig.root.visible = vis;
+        if (vis && npc.barkTimer <= 0 && distSqP < 12 * 12) {
+          const snores = [
+            "💤 *Zzz...*",
+            "💤 *snore... no more shots...*",
+            "💤 *out cold til tomorrow...*",
+            "💤 *mumble... water...*"
+          ];
+          npc.barkText = snores[Math.floor(Math.random() * snores.length)];
+          npc.barkType = "drunk";
+          npc.barkTimer = 4.8 + Math.random() * 2.5;
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, {
+          speed: 0, drunk: 1.0, grounded: true,
+          action: "passed_out", actionTime: npc.actionTime, actionDur: 1.0
         });
         continue;
       }

@@ -264,6 +264,27 @@ export function animateCharacterRig(rig, dt, state) {
     return;
   }
 
+  // 1c. PASSED OUT COLD ON THE FLOOR (over-served at bar — unresponsive until tomorrow!)
+  if (action === "passed_out") {
+    const fall = Math.min(1, actionTime / 0.65);
+    const ease = 1 - Math.pow(1 - fall, 2.2);
+    const snore = Math.sin(t * 1.45) * 0.035 * ease;
+    rig.body.position.set(0, 0.16 * ease, 0);
+    rig.body.rotation.set(ease * (Math.PI / 2 - 0.06), 0, ease * 0.18);
+    rig.hips.position.set(0, THREE.MathUtils.lerp(0.90, 0.24, ease), 0);
+    rig.torso.rotation.set(snore, 0, 0.08 * ease);
+    rig.head.rotation.set(-0.15 * ease, 0.45 * ease, 0.25 * ease);
+    lSh.set(-1.35 * ease, 0, 0.85 * ease + snore);
+    rSh.set(-0.65 * ease, 0, -0.95 * ease - snore);
+    lEl.set(-0.45 * ease, 0, 0);
+    rEl.set(-0.55 * ease, 0, 0);
+    lHp.set(-0.15 * ease, 0, 0.24 * ease);
+    rHp.set(0.12 * ease, 0, -0.22 * ease);
+    lKn.set(0.35 * ease, 0, 0);
+    rKn.set(0.18 * ease, 0, 0);
+    return;
+  }
+
   // Compute target pose values, then smoothly damp every joint toward target!
   let bodyY = 0, bodyRx = 0;
   let hipX = 0, hipY = 0.90;

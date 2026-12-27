@@ -914,8 +914,28 @@ export class CourtingSystem {
   // Automatically reopens the conversation right after bartender pours your date's drink!
   openAfterBartenderDrink(npc, barId, drink, isFavorite) {
     const prof = getSpectrumProfile(npc.chemistry);
+
+    // Non-alcoholic sober-up drinks (Club Soda / Diner Coffee) actually reduce their buzz!
+    if (drink.buzz < 0) {
+      npc.drunk = Math.max(0, npc.drunk + drink.buzz);
+      npc.vibe = Math.min(100, npc.vibe + 8);
+      this.npcExpr = "cool";
+      this.playerExpr = "cool";
+      this.open(npc, `Ooh, smart move—that ${drink.name} definitely saved me from spinning out! Feeling much sharper now.`);
+      return;
+    }
+
     npc.drunk = Math.min(1, npc.drunk + Math.max(0.18, drink.buzz * 1.15));
     npc.drinksBought = (npc.drinksBought || 0) + 1;
+
+    // TOO MANY DRINKS -> PARTNER PASSES OUT COLD ON THE BAR FLOOR UNTIL TOMORROW!!
+    if (npc.drunk >= 0.96) {
+      this.close(true);
+      if (this.cb.onNpcPassOut) {
+        this.cb.onNpcPassOut(npc, drink);
+      }
+      return;
+    }
 
     if (prof.tier === "not_into_you") {
       this.npcExpr = "cold";
@@ -933,9 +953,14 @@ export class CourtingSystem {
     this.npcExpr = npc.vibe >= 72 ? "smitten" : "tipsy";
     this.playerExpr = "blush";
 
-    const speech = isFavorite
-      ? `WAIT—you actually remembered I love a ${drink.name}?! *sip* Okay, I'm seriously impressed... ♥`
-      : `Mmm, cheers! That ${drink.name} hits just right... *hic* So where were we? ♥`;
+    let speech;
+    if (npc.drunk >= 0.74) {
+      speech = `Whoa... *hic* that ${drink.name} hit HARD—the whole bar is spinning! One more drink and I'm passing out on this floor... ♥`;
+    } else if (isFavorite) {
+      speech = `WAIT—you actually remembered I love a ${drink.name}?! *sip* Okay, I'm seriously impressed... ♥`;
+    } else {
+      speech = `Mmm, cheers! That ${drink.name} hits just right... *hic* So where were we? ♥`;
+    }
 
     this.open(npc, speech);
   }
