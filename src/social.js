@@ -25,29 +25,19 @@ export const BAR_MENUS = {
   }
 };
 
-const FLIRT_LINES_PLAYER = [
-  "Is it hot in here, or did Midtown just get way more interesting?",
-  "Forget everyone else in this bar—you're the only one worth talking to.",
-  "You, me, a rooftop view, and terrible judgment. What do you say?",
-  "I just dodged three yellow cabs to come say hi to you."
+const CHAT_LINES_PLAYER = [
+  "Wild night in Midtown, huh? Almost got clipped by a yellow cab.",
+  "Grabbed a slice at Joe's earlier—still the best spot on the block.",
+  "Think the bartender at O'Malley's pours heavier than The Velvet Tap?",
+  "Ever tried jumping across the rooftops around here? View's insane."
 ];
 
-const FLIRT_REPLIES_HIGH = [
-  "Oh, smooth talker... keep that up and I'm ditching my friends for you ♥",
-  "Okay, you actually got me blushing. Buy me one more or are we getting out of here?",
-  "You've got dangerous charm. Tell me you live nearby ♥",
-  "Haha, bold move—and honestly? It's working."
-];
-
-const FLIRT_REPLIES_MID = [
-  "Not bad! A little cheesy, but I like the confidence.",
-  "Buy me a drink first and we'll see where the night goes.",
-  "Smooth—for someone who looks ready to start a bar fight."
-];
-
-const FLIRT_REPLIES_SAME_OR_COLD = [
-  "Haha, appreciate the compliment! Good luck tonight, champ.",
-  "Flattered, honestly, though I'm mostly here for the drinks and drama."
+const CHAT_REPLIES = [
+  "Haha tell me about it! Those yellow cabs treat red lights like suggestions.",
+  "No kidding! If you're looking for a stiff drink, O'Malley's never misses.",
+  "Midtown's undefeated after midnight—just watch out for the hotheads on 5th Ave!",
+  "Facts! Grab a round at the bar and watch the drama unfold.",
+  "Right? Saw somebody get launched halfway across the avenue ten minutes ago!"
 ];
 
 const INSULT_LINES_PLAYER = [
@@ -229,57 +219,38 @@ export class SocialSystem {
 
     const choices = [];
 
-    // 1. Flirt / Sweet-Talk
+    // Same-gender casual banter only (no flirting!)
+    // 1. Shoot the Breeze / Friendly Chat
     choices.push({
-      label: player.drunk > 0.45 ? "Sloppy Flirt ♥ (Tipsy Charm)" : "Flirt / Sweet-Talk ♥",
-      cls: "flirt",
+      label: "Shoot the Breeze 🗽",
+      cls: "",
       onClick: () => {
-        const bonus = isOpp ? (18 + Math.round(player.drunk * 12) + Math.round(npc.drunk * 10)) : 8;
-        npc.vibe = Math.min(100, npc.vibe + bonus);
+        npc.vibe = Math.min(100, npc.vibe + 10);
         if (npc.mood === "hostile" && npc.vibe > 35) npc.mood = "chill";
         this.sfx.playChime(true);
-        const line = FLIRT_LINES_PLAYER[Math.floor(Math.random() * FLIRT_LINES_PLAYER.length)];
-        const reply = !isOpp
-          ? FLIRT_REPLIES_SAME_OR_COLD[Math.floor(Math.random() * FLIRT_REPLIES_SAME_OR_COLD.length)]
-          : npc.vibe >= 70
-            ? FLIRT_REPLIES_HIGH[Math.floor(Math.random() * FLIRT_REPLIES_HIGH.length)]
-            : FLIRT_REPLIES_MID[Math.floor(Math.random() * FLIRT_REPLIES_MID.length)];
+        const line = CHAT_LINES_PLAYER[Math.floor(Math.random() * CHAT_LINES_PLAYER.length)];
+        const reply = CHAT_REPLIES[Math.floor(Math.random() * CHAT_REPLIES.length)];
         this._renderDialogue(npc, `${reply}  (You: "${line}")`);
       }
     });
 
-    // 2. Buy Them a Drink (in Bars or anywhere!)
+    // 2. Buy Them a Round (friendly bar drink!)
     if (npc.barId || player.location?.building?.kind === "bar") {
       choices.push({
-        label: "Buy Them a Round 🍸",
-        cls: "flirt",
+        label: "Buy Them a Round 🍺",
+        cls: "",
         onClick: () => {
           npc.drunk = Math.min(1, npc.drunk + 0.22);
-          npc.vibe = Math.min(100, npc.vibe + (isOpp ? 22 : 14));
+          npc.vibe = Math.min(100, npc.vibe + 14);
           this.sfx.playDrink();
           this._renderDialogue(npc, npc.drunk > 0.72
-            ? "Whoa, *hic* you're trying to get me spinning! I love it... ♥"
-            : "Cheers! You definitely know how to keep the night rolling.");
+            ? "Whoa, *hic* trying to drink me under the table?! Cheers, pal!"
+            : "Appreciate it! Always good to drink with a real New Yorker.");
         }
       });
     }
 
-    // 3. Invite to Nearby Apartment (unlocked for opposite-gender NPCs with high vibe!)
-    if (isOpp && npc.vibe >= 68 && npc.mood !== "following") {
-      choices.push({
-        label: "Invite to Nearby Apartment ♥",
-        cls: "hookup",
-        onClick: () => {
-          npc.mood = "following";
-          this.sfx.playChime(true);
-          this.cb.onStartFollow(npc);
-          this.closeAll();
-          this.cb.onToast(`♥ ${npc.name} is coming with you! Lead them upstairs into any Apartment!`);
-        }
-      });
-    }
-
-    // 4. Swap Insults (Roast Battle!)
+    // 3. Swap Insults (Roast Battle!)
     choices.push({
       label: "Swap Insults 🔥",
       cls: "insult",
