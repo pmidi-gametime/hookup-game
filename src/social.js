@@ -237,7 +237,7 @@ export class SocialSystem {
         const isFav = activeDateNpc.askedDrinkPref && activeDateNpc.favDrinks?.[barId] === drink.id;
         const btn = document.createElement("button");
         btn.className = `drink-item ${isFav ? "fav-drink" : ""}`;
-        const pct = Math.round(drink.buzz * 115);
+        const pct = Math.round(Math.max(0.14, Math.min(0.26, drink.buzz * 0.68)) * 100);
         btn.innerHTML = `
           <div>
             <div class="drink-name">${drink.name} ${isFav ? `<span class="fav-tag">★ ${activeDateNpc.name.toUpperCase()}'S FAVORITE!</span>` : ""}</div>
@@ -369,13 +369,16 @@ export class SocialSystem {
     this.activeNpc = buddyNpc;
     this.activeBarId = barId;
 
-    // Buddy slams the same drink!
-    buddyNpc.drunk = Math.min(1, buddyNpc.drunk + Math.max(0.18, drink.buzz * 1.15));
+    // Buddy slams the same drink! (Always takes 3-5 drinks before passing out!)
+    buddyNpc.drinksBought = (buddyNpc.drinksBought || 0) + 1;
+    const limit = buddyNpc.drinkLimit || (buddyNpc.drinkLimit = 3 + Math.floor(Math.random() * 3));
+    const buzzGain = Math.max(0.14, Math.min(0.26, drink.buzz * 0.68));
     buddyNpc.vibe = Math.min(100, buddyNpc.vibe + 10);
     this.sfx.playGulp();
 
-    // DID YOUR BUDDY PASS OUT?!
-    if (buddyNpc.drunk >= 0.96) {
+    // DID YOUR BUDDY PASS OUT?! (Only after 3-5 drinks!)
+    if (buddyNpc.drinksBought >= limit) {
+      buddyNpc.drunk = 1.0;
       this.activeNpc = null;
       this.activeBarId = null;
       this.dom.dialogueModal.classList.add("hidden");
@@ -385,13 +388,15 @@ export class SocialSystem {
       return;
     }
 
+    buddyNpc.drunk = Math.min(0.92, buddyNpc.drunk + buzzGain);
+
     // Both still standing — show live buzz scoreboard & instant Next Round buttons!
     const myPct = Math.round(player.drunk * 100);
     const buddyPct = Math.round(buddyNpc.drunk * 100);
     const isW = player.gender === "woman";
     const pal = isW ? "sis" : "bro";
     let smackTalk = "";
-    if (buddyNpc.drunk >= 0.74) {
+    if (buddyNpc.drinksBought >= limit - 1) {
       smackTalk = `*GLUG GLUG* WHOA—*hic* that ${drink.name} almost folded me, ${pal}... room's spinning crazy! One more and I'm on the floor...`;
     } else if (pourMeta && (pourMeta.spilledPct || 0) >= 0.45) {
       smackTalk = `*GLUG!* Hahaha you spilled half yours on your shirt, ${pal}!! Watch how a real New Yorker drinks! Next round? 🍻`;

@@ -1,4 +1,4 @@
-import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=45";
+import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=46";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -743,9 +743,21 @@ export class CourtingSystem {
     this.playerExpr = "cool";
 
     let line = customSpeech;
+    const player = this.cb.getPlayer();
+    const inBed = npc.action === "in_bed";
+    const inApt = player.location?.floor === "apartment";
     if (!line) {
-      if (npc.mood === "apt_date") {
-        line = "I'm all yours ♥ Lead me up the stairs into any 2F Apartment!";
+      if (inBed) {
+        const bedLines = [
+          "Whoa... still catching my breath here ♥ You already looking at me like that again?!",
+          "Mmm, best round in Manhattan... give me two seconds or you already wanna go again? ♥",
+          "Don't smile at me like that—I barely caught my breath ♥"
+        ];
+        line = bedLines[Math.floor(Math.random() * bedLines.length)];
+      } else if (npc.mood === "apt_date") {
+        line = inApt
+          ? "We're already upstairs in the apartment ♥ Ready to hop in bed?"
+          : "I'm all yours ♥ Lead me up the stairs into any 2F Apartment!";
       } else if (npc.mood === "waiting_threesome") {
         line = "I'm waiting right here ♥♥ Go court someone else who's down for a threesome and bring them back to me!";
       } else if (npc.mood === "threesome_recruit") {
@@ -925,17 +937,21 @@ export class CourtingSystem {
       return;
     }
 
-    npc.drunk = Math.min(1, npc.drunk + Math.max(0.18, drink.buzz * 1.15));
     npc.drinksBought = (npc.drinksBought || 0) + 1;
+    const limit = npc.drinkLimit || (npc.drinkLimit = 3 + Math.floor(Math.random() * 3)); // 3 to 5 drinks before passing out!
+    const buzzGain = Math.max(0.14, Math.min(0.26, drink.buzz * 0.68));
 
-    // TOO MANY DRINKS -> PARTNER PASSES OUT COLD ON THE BAR FLOOR UNTIL TOMORROW!!
-    if (npc.drunk >= 0.96) {
+    // TOO MANY DRINKS (3-5 drinks!) -> PARTNER PASSES OUT COLD ON THE BAR FLOOR UNTIL TOMORROW!!
+    if (npc.drinksBought >= limit) {
+      npc.drunk = 1.0;
       this.close(true);
       if (this.cb.onNpcPassOut) {
         this.cb.onNpcPassOut(npc, drink);
       }
       return;
     }
+
+    npc.drunk = Math.min(0.92, npc.drunk + buzzGain);
 
     if (prof.tier === "not_into_you") {
       this.npcExpr = "cold";
@@ -954,7 +970,7 @@ export class CourtingSystem {
     this.playerExpr = "blush";
 
     let speech;
-    if (npc.drunk >= 0.74) {
+    if (npc.drinksBought >= limit - 1) {
       speech = `Whoa... *hic* that ${drink.name} hit HARD—the whole bar is spinning! One more drink and I'm passing out on this floor... ♥`;
     } else if (isFavorite) {
       speech = `WAIT—you actually remembered I love a ${drink.name}?! *sip* Okay, I'm seriously impressed... ♥`;
@@ -1012,7 +1028,11 @@ export class CourtingSystem {
       : npc.vibe >= 72 ? "Won Over ♥"
       : prof.label;
 
-    const locTag = inBar ? inBar.name : "Street";
+    const locTag = npc.action === "in_bed"
+      ? "2F Apartment (In Bed)"
+      : player.location?.floor === "apartment"
+        ? "2F Apartment"
+        : inBar ? inBar.name : "Street";
     const supTag = (npc.isSuperficial && !npc.giftReceived && !this.confrontationMode) ? " · 🛍️ High-Maintenance" : "";
     this.dom.courtNpcSub.textContent = this.confrontationMode
       ? `${locTag} · NYC Hothead · Picking a Fight!`
@@ -1136,23 +1156,37 @@ export class CourtingSystem {
           }
         });
       } else {
-        // CASE B: Standard apartment invite — if this NPC (~20%) ONLY does threesomes, they send you to recruit a 3rd!
-        const aptLines = prof.tier === "fireworks"
+        // CASE B: Already in bed (post-coitus) vs already upstairs in 2F apt vs street/bar invite!
+        const playerNow = this.cb.getPlayer();
+        const inBedNow = npc.action === "in_bed";
+        const inAptNow = playerNow.location?.floor === "apartment";
+
+        const aptLines = inBedNow
           ? [
-            "Forget the bar—come back to an apartment with me right now.",
-            "Skip the small talk—let's go upstairs to a nearby apartment ♥"
+            "Wanna go another round? ♥",
+            "Caught your breath yet? Let's go round two! ♥"
           ]
-          : [
-            "Let's get out of here—come upstairs to my apartment.",
-            "Ditch this crowd with me—there's an apartment right upstairs ♥"
-          ];
+          : inAptNow
+            ? [
+              "We're already upstairs—come get in bed with me ♥",
+              "Bed's right here—ready for a good time? ♥"
+            ]
+            : prof.tier === "fireworks"
+              ? [
+                "Forget the bar—come back to an apartment with me right now.",
+                "Skip the small talk—let's go upstairs to a nearby apartment ♥"
+              ]
+              : [
+                "Let's get out of here—come upstairs to my apartment.",
+                "Ditch this crowd with me—there's an apartment right upstairs ♥"
+              ];
         const aptLine = aptLines[Math.floor(Math.random() * aptLines.length)];
         choices.push({
           label: `♥ "${aptLine}"`,
           cls: "hookup",
           onClick: () => {
             this._speakThenAdvance(aptLine, () => {
-              if (npc.wantsThreesome) {
+              if (npc.wantsThreesome && !inBedNow) {
                 npc.mood = "waiting_threesome";
                 this.npcExpr = "smitten";
                 this.sfx.playChime(true);
@@ -1171,6 +1205,21 @@ export class CourtingSystem {
                   this.cb.onToast(`♥♥ ${npc.name} is waiting! Court another person into a threesome and bring them back!`);
                 });
                 this.dom.courtChoices.appendChild(huntBtn);
+              } else if (inBedNow || inAptNow) {
+                // Already upstairs / already in bed -> jump straight into another round!
+                this.npcExpr = "smitten";
+                this.sfx.playChime(true);
+                this._renderState("npc", inBedNow ? "Ooh, you're insatiable ♥ Come back here!" : "Thought you'd never ask ♥ Get over here!", false);
+                this.dom.courtChoices.innerHTML = "";
+                const roundBtn = document.createElement("button");
+                roundBtn.className = "dlg-choice-btn hookup";
+                roundBtn.textContent = inBedNow ? "1. 🛏️ Go Another Round! ♥ →" : "1. 🛏️ Hop Into Bed! ♥ →";
+                roundBtn.addEventListener("click", () => {
+                  const target = npc;
+                  this.close(true);
+                  this.cb.onStartImmediateBedRound?.(target);
+                });
+                this.dom.courtChoices.appendChild(roundBtn);
               } else {
                 npc.mood = "apt_date";
                 this.npcExpr = "smitten";

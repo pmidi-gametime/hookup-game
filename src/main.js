@@ -2,12 +2,12 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=45";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=45";
-import { SocialSystem } from "./social.js?v=45";
+import { NPCManager } from "./npcs.js?v=46";
+import { SocialSystem } from "./social.js?v=46";
 import { SoundFX } from "./audio.js?v=43";
 import { HookupMinigame } from "./minigame.js?v=43";
-import { CourtingSystem } from "./courting.js?v=45";
-import { RelationshipSystem } from "./relationship.js?v=45";
+import { CourtingSystem } from "./courting.js?v=46";
+import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -878,6 +878,11 @@ const courting = new CourtingSystem(dom, sfx, {
   },
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
+  onStartImmediateBedRound: (npc) => {
+    pendingHookupTarget = [npc];
+    document.exitPointerLock?.();
+    minigame.start(player.gender, npc.name, player.location?.building?.name || "2F Apartment");
+  },
   onStartThreesomeWait: (npc) => {
     if (player.threesomeWaiter && player.threesomeWaiter !== npc) {
       player.threesomeWaiter.mood = "chill";

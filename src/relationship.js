@@ -1,4 +1,4 @@
-import { drawCharacterHeadshot } from "./courting.js?v=45";
+import { drawCharacterHeadshot } from "./courting.js?v=46";
 
 // ============================================================================
 // HOOKUP — Serious Relationship Progression (Phases 1 -> 2 -> 3 Marriage Boss!)

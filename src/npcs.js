@@ -657,6 +657,7 @@ export class NPCManager {
         },
         askedDrinkPref: false,
         drinksBought: 0,
+        drinkLimit: 3 + Math.floor(Math.random() * 3), // Takes 3 to 5 bought drinks before passing out!
         flirtStep: 0,
         isHeckler: !!cfg.isHeckler,
         heckledPlayer: false,
