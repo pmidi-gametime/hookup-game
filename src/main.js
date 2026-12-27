@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=30";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=31";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=31";
+import { NPCManager } from "./npcs.js?v=33";
 import { SocialSystem } from "./social.js?v=30";
 import { SoundFX } from "./audio.js?v=32";
 import { HookupMinigame } from "./minigame.js?v=32";
@@ -1874,7 +1874,8 @@ function loop(now) {
         document.exitPointerLock?.();
         courting.openApproachedFlirt(admirerNpc);
         return true;
-      }
+      },
+      traffic.cars
     );
 
     // Check if player brought the threesome recruit back to the waiting 1st NPC -> ASSEMBLE 3-WAY!
