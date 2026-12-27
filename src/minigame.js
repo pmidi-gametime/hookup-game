@@ -82,7 +82,7 @@ export class HookupMinigame {
     this.active = true;
 
     this.dom.minigameTitle.textContent = "🍾🍾 DOUBLE CHAMPAGNE POP (3-WAY!)";
-    this.dom.minigameHint.textContent = "Shake BOTH bottles into the gold POP ZONE at once! Move MOUSE UP/DOWN (Left) + Tap [SPACE] (Right)!";
+    this.dom.minigameHint.textContent = "Keep BOTH bars in the gold ZONE for 6 seconds! Pump MOUSE UP/DOWN (Left) + Tap [SPACE] (Right)!";
     this._initChampagneState();
 
     this.dom.minigameOverlay.classList.remove("hidden");
@@ -1331,6 +1331,8 @@ export class HookupMinigame {
 
   // ==================== MINIGAME 4: DOUBLE CHAMPAGNE POP (3-WAY!) ====================
   _initChampagneState() {
+    // Randomize hold duration cleanly between 5.5s and 7.5s (5-8 seconds range!)
+    const holdGoal = 5.5 + Math.floor(Math.random() * 5) * 0.5;
     this.state = {
       phase: "shake", // shake | popped | done
       t: 0,
@@ -1340,12 +1342,14 @@ export class HookupMinigame {
       rightShake: 0,
       lastMouseY: null,
       bothReadyTimer: 0,
+      holdGoal,
+      lastHoldTickSec: 0,
       popTimer: 0,
       corkL: { x: 0, y: 0, vx: -70, vy: -520, rot: 0 },
       corkR: { x: 0, y: 0, vx: 70, vy: -540, rot: 0 },
       foamSplatters: [],
       confetti: [],
-      feedback: "SHAKE BOTH BOTTLES TOGETHER — MOUSE UP/DOWN + TAP [SPACE]!",
+      feedback: `KEEP BOTH IN THE GOLD ZONE FOR ${holdGoal.toFixed(1)}s — MOUSE ↕ + [SPACE]!`,
       feedbackColor: "#ffb838"
     };
   }
@@ -1411,18 +1415,24 @@ export class HookupMinigame {
     s.rightShake = Math.max(0, s.rightShake - dt * 5.5);
 
     if (s.phase === "shake") {
-      // Gentle natural pressure decay so you gotta juggle BOTH bottles at once!
-      s.leftPressure = Math.max(0, s.leftPressure - 0.13 * dt);
-      s.rightPressure = Math.max(0, s.rightPressure - 0.13 * dt);
+      // Natural pressure decay so you must actively juggle BOTH bottles throughout the 5-8s hold!
+      s.leftPressure = Math.max(0, s.leftPressure - 0.16 * dt);
+      s.rightPressure = Math.max(0, s.rightPressure - 0.16 * dt);
 
       const leftHot = s.leftPressure >= 0.78;
       const rightHot = s.rightPressure >= 0.78;
 
       if (leftHot && rightHot) {
         s.bothReadyTimer += dt;
-        s.feedback = "🔥 BOTH IN THE ZONE — KEEP SHAKING!! POPPING!!";
+        const leftSec = Math.max(0, s.holdGoal - s.bothReadyTimer);
+        const curWholeSec = Math.floor(s.bothReadyTimer);
+        if (curWholeSec > s.lastHoldTickSec) {
+          s.lastHoldTickSec = curWholeSec;
+          this.sfx.playBeatPop(8 + curWholeSec);
+        }
+        s.feedback = `🔥 HOLD BOTH FULL!! ${leftSec.toFixed(1)}s TO POP!!`;
         s.feedbackColor = "#43f07d";
-        if (s.bothReadyTimer >= 0.42) {
+        if (s.bothReadyTimer >= s.holdGoal) {
           s.phase = "popped";
           s.popTimer = 0;
           s.corkL = { x: W * 0.30, y: H * 0.30, vx: -85, vy: -520, rot: 0 };
@@ -1435,15 +1445,17 @@ export class HookupMinigame {
           setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 380);
         }
       } else {
-        s.bothReadyTimer = Math.max(0, s.bothReadyTimer - dt * 2);
+        // Gentle bleed if one bottle drops out of the zone (keeps tension high without punishing resets!)
+        s.bothReadyTimer = Math.max(0, s.bothReadyTimer - dt * 0.45);
+        s.lastHoldTickSec = Math.floor(s.bothReadyTimer);
         if (leftHot && !rightHot) {
-          s.feedback = "LEFT READY! TAP [SPACE] FAST FOR RIGHT BOTTLE!";
+          s.feedback = "LEFT FULL! TAP [SPACE] FAST FOR RIGHT BOTTLE!";
           s.feedbackColor = "#48e5ff";
         } else if (!leftHot && rightHot) {
-          s.feedback = "RIGHT READY! PUMP MOUSE UP/DOWN FOR LEFT BOTTLE!";
+          s.feedback = "RIGHT FULL! PUMP MOUSE UP/DOWN FOR LEFT BOTTLE!";
           s.feedbackColor = "#ff4fd8";
         } else {
-          s.feedback = "FILL BOTH GOLD ZONES — MOUSE ↕ + TAP [SPACE]!";
+          s.feedback = `HOLD BOTH IN GOLD ZONE (${s.bothReadyTimer.toFixed(1)}s / ${s.holdGoal.toFixed(1)}s)`;
           s.feedbackColor = "#ffb838";
         }
       }
@@ -1560,6 +1572,36 @@ export class HookupMinigame {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
+    // Top Center 5-8s Dual-Hold Progress Bar!
+    const holdPct = Math.min(1, s.bothReadyTimer / Math.max(0.1, s.holdGoal));
+    const bothHot = s.leftPressure >= 0.78 && s.rightPressure >= 0.78;
+    const hbW = W - 180;
+    const hbX = (W - hbW) / 2;
+    ctx.save();
+    ctx.font = "900 12px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = bothHot ? "#43f07d" : "#ffd447";
+    ctx.fillText(
+      `HOLD BOTH FULL: ${Math.min(s.holdGoal, s.bothReadyTimer).toFixed(1)}s / ${s.holdGoal.toFixed(1)}s`,
+      W / 2,
+      20
+    );
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.beginPath();
+    ctx.roundRect(hbX, 26, hbW, 12, 6);
+    ctx.fill();
+    const barGrad = ctx.createLinearGradient(hbX, 0, hbX + hbW, 0);
+    barGrad.addColorStop(0, "#ff4fd8");
+    barGrad.addColorStop(0.5, "#ffd447");
+    barGrad.addColorStop(1, "#43f07d");
+    ctx.fillStyle = barGrad;
+    if (holdPct > 0.005) {
+      ctx.beginPath();
+      ctx.roundRect(hbX, 26, Math.max(8, hbW * holdPct), 12, 6);
+      ctx.fill();
+    }
+    ctx.restore();
+
     // Draw Twin Pressure Gauges (outer left & outer right)
     const drawGauge = (gx, pressure, title, color) => {
       const gy = 56;
@@ -1585,7 +1627,7 @@ export class HookupMinigame {
       ctx.font = "900 11px Inter, Arial, sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = hot ? "#43f07d" : "#ffd447";
-      ctx.fillText(hot ? "POP!!" : "ZONE", gx + gw / 2, gy - 10);
+      ctx.fillText(hot ? "HOLD!" : "ZONE", gx + gw / 2, gy - 10);
       ctx.fillStyle = "#e0e6f8";
       ctx.fillText(title, gx + gw / 2, gy + gh + 18);
     };
@@ -1595,15 +1637,36 @@ export class HookupMinigame {
 
     // Draw Both Shaking Champagne Bottles!
     const popped = s.phase === "popped" || s.phase === "done";
-    this._drawChampagneBottle(W * 0.31, H * 0.54, s.leftPressure, s.leftShake, popped, "MOUSE ↕", "#ff4fd8");
-    this._drawChampagneBottle(W * 0.69, H * 0.54, s.rightPressure, s.rightShake, popped, "[SPACE]", "#48e5ff");
+    this._drawChampagneBottle(W * 0.31, H * 0.56, s.leftPressure, s.leftShake, popped, "MOUSE ↕", "#ff4fd8");
+    this._drawChampagneBottle(W * 0.69, H * 0.56, s.rightPressure, s.rightShake, popped, "[SPACE]", "#48e5ff");
 
-    // Center "♥♥ 3-WAY" pulse emblem
+    // Center "♥♥" & live circular hold-countdown ring!
     ctx.save();
-    ctx.font = "900 28px Arial, sans-serif";
+    const ringX = W / 2;
+    const ringY = H * 0.48;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(ringX, ringY, 34, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (holdPct > 0.005) {
+      ctx.strokeStyle = bothHot ? "#43f07d" : "#ffd447";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(ringX, ringY, 34, -Math.PI / 2, -Math.PI / 2 + holdPct * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.font = "900 22px Arial, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = (s.leftPressure >= 0.78 && s.rightPressure >= 0.78) ? "#43f07d" : "#ff4fd8";
-    ctx.fillText("♥♥", W / 2, H * 0.48);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = bothHot ? "#43f07d" : "#ff4fd8";
+    ctx.fillText("♥♥", ringX, ringY - 6);
+    ctx.font = "900 12px Inter, Arial, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(popped ? "POP!" : `${Math.max(0, s.holdGoal - s.bothReadyTimer).toFixed(1)}s`, ringX, ringY + 14);
     ctx.restore();
 
     // Flying Corks + Champagne Spray + Pink Hearts & Gold Confetti on Double Pop!
