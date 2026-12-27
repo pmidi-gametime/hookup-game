@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=40";
+import { ManhattanWorld } from "./world.js?v=43";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=41";
-import { SocialSystem } from "./social.js?v=41";
-import { SoundFX } from "./audio.js?v=32";
-import { HookupMinigame } from "./minigame.js?v=42";
+import { NPCManager } from "./npcs.js?v=43";
+import { SocialSystem } from "./social.js?v=43";
+import { SoundFX } from "./audio.js?v=43";
+import { HookupMinigame } from "./minigame.js?v=43";
 import { CourtingSystem } from "./courting.js?v=39";
 import { RelationshipSystem } from "./relationship.js?v=39";
 
@@ -603,7 +603,11 @@ const minigame = new HookupMinigame(
           if (gameStarted && !isPaused) safePointerLock();
           return;
         }
-        if (skipped) {
+        if (drink.buzz < 0) {
+          showToast(player.drunk <= 0.02
+            ? `☕ Fresh ${drink.name}! 100% sober and sharp!`
+            : `☕ Downed ${drink.name} — buzz dropped to ${Math.round(player.drunk * 100)}%!`);
+        } else if (skipped) {
           showToast(`🍸 Downed ${drink.name}!`);
         } else if (meta.cleanPour) {
           showToast(`★ Clean pour! Downed every drop of ${drink.name}!`);
@@ -1169,6 +1173,7 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     const velvet = world.buildings.find((b) => b.barId === "velvet");
     const omalleys = world.buildings.find((b) => b.barId === "omalleys");
     const bodega = world.buildings.find((b) => b.id === "nw_bodega");
+    const vinyl = world.buildings.find((b) => b.id === "sw_vinyl");
     const mercer = world.buildings.find((b) => b.id === "nw_mercer_apts");
 
     player.vel.set(0, 0, 0);
@@ -1184,6 +1189,7 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     else if (dest === "omalleys" && omalleys) { player.pos.set(omalleys.cx, omalleys.floor1Y + 0.1, omalleys.cz - 4.5); camYaw = Math.PI; player.yaw = 0; }
     else if (dest === "rooftop" && velvet) { player.pos.copy(velvet.roofSpawn); camYaw = -2.4; camPitch = 0.2; player.yaw = 0.7; }
     else if (dest === "apartment" && mercer) { player.pos.copy(mercer.playerSpawnPos || mercer.aptPos); camYaw = Math.PI; player.yaw = 0; }
+    else if (dest === "vinyl" && vinyl) { player.pos.set(vinyl.cx, vinyl.floor1Y + 0.1, vinyl.cz - 5.5); camYaw = Math.PI; player.yaw = 0; }
     else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx, bodega.floor1Y + 0.1, bodega.cz); camYaw = 0; }
 
     if (player.aptPartners.length) {
@@ -1352,6 +1358,16 @@ function findBestInteraction() {
               : inter.label
         };
       }
+    } else if (inter.type === "cafe_barista") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          type: "cafe_barista",
+          inter,
+          label: inter.label
+        };
+      }
     } else if (inter.type === "apartment_bed" && inter.isPlayerHome && player.location?.floor === "apartment") {
       const d = player.pos.distanceTo(inter.pos);
       if (d < 2.6 && d < bestDist) {
@@ -1459,6 +1475,8 @@ function triggerInteract() {
       ? player.followingDate
       : null;
     social.openBarMenu(target.inter.barId, dateNearby, buddyNearby);
+  } else if (target.type === "cafe_barista") {
+    social.openBarMenu("bleeker_cafe");
   } else if (target.type === "npc") {
     // Check if this NPC is our active Phase 1/2/3 partner or an Ex offering to get back together!
     if (relationship.tryInteractWithNpc(target.npc)) return;
@@ -2033,7 +2051,10 @@ function updateCamera(rawDt) {
 function updateHud() {
   player.location = world.getLocationAt(player.pos);
   dom.locationName.textContent = player.location.name.toUpperCase();
-  dom.locationSub.textContent = player.location.sub;
+  const isVinylCafe = player.location.building?.id === "sw_vinyl" && player.location.floor === "ground";
+  dom.locationSub.textContent = isVinylCafe
+    ? "☕ Artisanal Coffee (Sober Up) · ♪ Spinning Live Vinyl!"
+    : player.location.sub;
   updateDateBanner();
 
   // Move single dynamic interior light inside whichever building the player is currently in!
@@ -2043,9 +2064,13 @@ function updateHud() {
     const ly = player.location.floor === "apartment" ? b.floor2Y + 3.3 : b.floor1Y + 3.6;
     interiorLight.position.set(b.cx - 1.5, ly, isHomeLoft ? b.cz + 2.0 : b.cz);
     interiorLight.color.setHex(
-      b.barId === "velvet" ? 0xff92e8 : b.barId === "omalleys" ? 0xffc66e : isHomeLoft ? 0xffe9c2 : 0xfff0d6
+      b.barId === "velvet" ? 0xff9ae8
+        : b.barId === "omalleys" ? 0xffc873
+        : b.storeTheme === "cafe" ? 0xffe0ad
+        : isHomeLoft ? 0xffe9c2
+        : 0xfff0d6
     );
-    interiorLight.intensity = isHomeLoft ? 32 : 22;
+    interiorLight.intensity = isHomeLoft ? 32 : (b.kind === "bar" || b.storeTheme === "cafe") ? 28 : 22;
   } else {
     interiorLight.intensity = 0;
   }
@@ -2242,7 +2267,22 @@ function loop(now) {
 
     const doorActors = gameStarted ? [player, ...npcManager.npcs] : npcManager.npcs;
     world.updateDoors(simDt, doorActors, gameStarted ? sfx : null);
+    world.updateVinylSpin(simDt);
     updateBedHearts(rawDt);
+
+    // Loop custom jazz-blues music inside Bleeker Vinyl & Cafe (with soft doorway bleed outside!)
+    if (gameStarted) {
+      const vinylB = world.buildings.find((x) => x.id === "sw_vinyl");
+      const inVinyl = player.location?.building?.id === "sw_vinyl" && player.location.floor === "ground";
+      let musicVol = 0;
+      if (inVinyl) {
+        musicVol = 0.58;
+      } else if (vinylB && player.pos.y < 2.0) {
+        const dDoor = player.pos.distanceTo(vinylB.doorPos);
+        if (dDoor < 6.5) musicVol = 0.16 * (1 - dDoor / 6.5);
+      }
+      sfx.updateCafeMusic(rawDt, musicVol);
+    }
 
     if (gameStarted) {
       updateHud();

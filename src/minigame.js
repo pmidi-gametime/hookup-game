@@ -12,7 +12,11 @@ const DRINK_VISUALS = {
   stout: { color: "#2b1912", foam: "#f5ebd6", label: "O'Malley's Stout" },
   boilermaker: { color: "#e09c26", foam: "#fff2cc", label: "Midtown Boilermaker" },
   rocket_fuel: { color: "#43f07d", foam: "#ccffdc", label: "Mystery Top-Shelf" },
-  coffee: { color: "#3d2214", foam: "#c79e79", label: "Diner Coffee" }
+  coffee: { color: "#3d2214", foam: "#c79e79", label: "Diner Coffee" },
+  espresso: { color: "#2b160c", foam: "#d49b63", label: "Double Espresso" },
+  cold_brew: { color: "#331a0e", foam: "#e8d2b5", label: "Nitro Cold Brew" },
+  cortado: { color: "#8c5b37", foam: "#f7ede0", label: "Oat Milk Cortado" },
+  red_eye: { color: "#1c0d07", foam: "#c2864e", label: "Instant Sober Red Eye" }
 };
 
 function hexToCss(num) {

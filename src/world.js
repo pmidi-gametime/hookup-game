@@ -361,6 +361,7 @@ export class ManhattanWorld {
     this.buildings = [];
     this.playerApt = null;
     this.dirtyDishesGroup = null;
+    this.vinylRecordMesh = null;
     this.interactables = [];
     this.facadeMats = {};
     this._matCache = new Map();
@@ -850,45 +851,169 @@ export class ManhattanWorld {
   _furnishBarInterior(b) {
     const isVelvet = b.barId === "velvet";
     const y0 = b.floor1Y;
-    const barMat = this._lambert(isVelvet ? 0x4d1a34 : 0x6b4024);
-    const topMat = isVelvet ? this.matGold : this.matWoodMid;
+    const matBrass = this._lambert(0xe5bd57, 0x5c4312, 0.25);
+    const matWalnut = this._lambert(0x4a2a1b);
+    const matMarble = this._lambert(0xedf2fa);
+    const matWarmGlow = this._basic(0xffe9b5);
     const accent = isVelvet ? 0xff4fd8 : 0x43f07d;
 
     const bx = b.cx - 6.5;
     const bz = b.cz - 0.5;
-    this.addBox(1.4, 1.15, 11.5, bx, y0 + 0.575, bz, barMat, true, "counter");
-    this.addBox(1.65, 0.12, 11.8, bx, y0 + 1.18, bz, topMat, false, "decor");
-
-    this.addBox(0.7, 2.8, 10.5, b.cx - 10.0, y0 + 1.5, bz, this.matWoodDark, true, "shelf");
-    this._pushStatic(new THREE.BoxGeometry(0.14, 0.22, 10.2), this._basic(accent), b.cx - 9.6, y0 + 2.9, bz);
-
-    // Overhead glowing ceiling light fixtures
-    this._pushStatic(new THREE.BoxGeometry(6.5, 0.14, 0.8), this._basic(isVelvet ? 0xffb3f0 : 0xffe4a8), b.cx - 1.5, y0 + 4.1, b.cz);
-
-    const bottleColors = [0xff4fd8, 0x48e5ff, 0xffb838, 0x43f07d, 0xff5a5a];
-    for (let i = 0; i < 12; i++) {
-      const bm = this._lambert(bottleColors[i % bottleColors.length], bottleColors[i % bottleColors.length], 0.45);
-      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.08, 0.38, 5), bm, b.cx - 9.8, y0 + (i % 2 === 0 ? 1.55 : 2.25), bz - 4.4 + i * 0.8);
-    }
-
-    for (let i = 0; i < 6; i++) {
-      const sz = bz - 4.4 + i * 1.75;
-      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.15, 0.72, 6), this.matMetal, bx + 1.25, y0 + 0.36, sz);
-      this._pushStatic(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 8), isVelvet ? this.matRed : this.matWoodMid, bx + 1.25, y0 + 0.76, sz);
-    }
 
     if (isVelvet) {
-      [-3.2, 2.2].forEach((offZ) => {
-        this.addBox(2.2, 0.85, 1.4, b.cx + 1.0, y0 + 0.425, b.cz + offZ, this.matRed, true, "furniture");
-        this.addBox(1.5, 0.78, 1.2, b.cx + 1.0, y0 + 0.39, b.cz + offZ + 1.6, this.matWoodDark, true, "furniture");
+      // === THE VELVET TAP — UPSCALE NEON MANHATTAN COCKTAIL LOUNGE ===
+      const matVelvetRug = new THREE.MeshLambertMaterial({ map: createLoftRugTexture() });
+      const matLoungeArt = new THREE.MeshBasicMaterial({ map: createSkylineArtTexture("#ff4fd8") });
+      const matNeonSign = new THREE.MeshBasicMaterial({ map: createSignTexture("VELVET COCKTAILS", "#1e0726", "#ffb8f4", "#ff33cc") });
+      const matPlush = this._lambert(0x7a1647);
+      const matBarFront = this._lambert(0x3a0f2b);
+      const matPinkGlow = this._basic(0xff7be5);
+
+      // Rich Art-Deco lounge carpet under seating + velvet bar front with brass footrail & marble top!
+      this._pushStatic(new THREE.PlaneGeometry(9.6, 13.5), matVelvetRug, b.cx + 0.6, y0 + 0.06, b.cz + 1.2, -Math.PI / 2, 0, 0);
+      this.addBox(1.4, 1.15, 11.5, bx, y0 + 0.575, bz, matBarFront, true, "counter");
+      this.addBox(1.68, 0.12, 11.8, bx, y0 + 1.18, bz, matMarble, false, "decor");
+      this._pushStatic(new THREE.BoxGeometry(0.08, 0.08, 11.4), matBrass, bx + 0.82, y0 + 0.20, bz); // brass footrail
+      this._pushStatic(new THREE.BoxGeometry(0.06, 0.06, 11.6), matPinkGlow, bx + 0.80, y0 + 1.10, bz); // under-bar pink LED!
+
+      // Backlit 3-tier brass & neon liquor display wall + glowing VELVET COCKTAILS sign!
+      this.addBox(0.7, 3.0, 10.6, b.cx - 10.0, y0 + 1.5, bz, matWalnut, true, "shelf");
+      [1.35, 2.05, 2.75].forEach((sy) => {
+        this._pushStatic(new THREE.BoxGeometry(0.12, 0.06, 10.2), matPinkGlow, b.cx - 9.62, y0 + sy, bz);
       });
-      this._pushStatic(new THREE.PlaneGeometry(5.5, 5.5), this._basic(0x52174c), b.cx - 1.0, y0 + 0.065, b.cz + 1.5, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.BoxGeometry(0.14, 0.85, 4.4), matNeonSign, b.cx - 10.12, y0 + 3.45, bz);
+      const bottleColors = [0xff4fd8, 0x48e5ff, 0xffb838, 0x43f07d, 0xff5a5a, 0xc97bff];
+      for (let i = 0; i < 24; i++) {
+        const tier = i % 3;
+        const col = Math.floor(i / 3);
+        const bm = this._lambert(bottleColors[i % bottleColors.length], bottleColors[i % bottleColors.length], 0.5);
+        this._pushStatic(new THREE.CylinderGeometry(0.055, 0.075, 0.36, 5), bm, b.cx - 9.75, y0 + 1.55 + tier * 0.70, bz - 4.2 + col * 1.18);
+      }
+
+      // Plush gold-trimmed velvet bar stools with backrests + cocktail shakers on counter
+      for (let i = 0; i < 6; i++) {
+        const sz = bz - 4.4 + i * 1.75;
+        this._pushStatic(new THREE.CylinderGeometry(0.055, 0.16, 0.72, 6), matBrass, bx + 1.25, y0 + 0.36, sz);
+        this._pushStatic(new THREE.CylinderGeometry(0.30, 0.28, 0.14, 8), matPlush, bx + 1.25, y0 + 0.76, sz);
+        this._pushStatic(new THREE.BoxGeometry(0.08, 0.34, 0.42), matPlush, bx + 1.52, y0 + 0.96, sz);
+      }
+      for (const gz of [-3.2, 0.4, 3.0]) {
+        this._pushStatic(new THREE.CylinderGeometry(0.12, 0.03, 0.16, 7), this._basic(0x99f0ff), bx + 0.25, y0 + 1.38, bz + gz);
+        this._pushStatic(new THREE.CylinderGeometry(0.02, 0.08, 0.14, 6), matBrass, bx + 0.25, y0 + 1.28, bz + gz);
+      }
+
+      // Upgraded VIP Velvet Booths (exact same collision boxes -> NPCs never get stuck!)
+      [-3.2, 2.2].forEach((offZ) => {
+        this.addBox(2.2, 0.85, 1.4, b.cx + 1.0, y0 + 0.425, b.cz + offZ, matPlush, true, "furniture");
+        this._pushStatic(new THREE.BoxGeometry(2.25, 0.55, 0.26), matPlush, b.cx + 1.0, y0 + 1.05, b.cz + offZ - 0.58);
+        this._pushStatic(new THREE.BoxGeometry(2.28, 0.07, 0.28), matBrass, b.cx + 1.0, y0 + 1.34, b.cz + offZ - 0.58);
+        this.addBox(1.5, 0.78, 1.2, b.cx + 1.0, y0 + 0.39, b.cz + offZ + 1.6, matWalnut, true, "furniture");
+        this._pushStatic(new THREE.BoxGeometry(1.56, 0.07, 1.26), matMarble, b.cx + 1.0, y0 + 0.80, b.cz + offZ + 1.6);
+        // Glowing candle votive + pink martini glass on each VIP table
+        this._pushStatic(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 6), matWarmGlow, b.cx + 1.0, y0 + 0.91, b.cz + offZ + 1.6);
+        this._pushStatic(new THREE.CylinderGeometry(0.11, 0.03, 0.14, 6), matPinkGlow, b.cx + 0.55, y0 + 0.95, b.cz + offZ + 1.5);
+      });
+
+      // 3 Hanging Brass & Pink Art-Deco Chandeliers + ceiling neon cove!
+      for (const [cxOff, czOff] of [[-5.6, -2.5], [-5.6, 2.5], [1.0, 0.5]]) {
+        this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 5), matBrass, b.cx + cxOff, y0 + 3.82, b.cz + czOff);
+        this._pushStatic(new THREE.CylinderGeometry(0.68, 0.68, 0.06, 10), matBrass, b.cx + cxOff, y0 + 3.44, b.cz + czOff);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2;
+          this._pushStatic(new THREE.SphereGeometry(0.09, 6, 6), matPinkGlow, b.cx + cxOff + Math.cos(ang) * 0.64, y0 + 3.48, b.cz + czOff + Math.sin(ang) * 0.64);
+        }
+      }
+      this._pushStatic(new THREE.BoxGeometry(12.0, 0.08, 0.12), matPinkGlow, b.cx - 1.5, y0 + 4.08, b.cz - 10.1);
+
+      // Sleek DJ Booth & Dual Speakers in SE corner (well clear of door & walkways!)
+      this.addBox(2.2, 1.15, 1.4, b.cx + 8.0, y0 + 0.575, b.cz + 7.8, matBarFront, true, "furniture");
+      this._pushStatic(new THREE.BoxGeometry(1.9, 0.45, 0.08), this._basic(0x48e5ff), b.cx + 8.0, y0 + 0.72, b.cz + 7.06);
+      this._pushStatic(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 8), this._lambert(0x181a24), b.cx + 7.55, y0 + 1.18, b.cz + 7.8);
+      this._pushStatic(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 8), this._lambert(0x181a24), b.cx + 8.45, y0 + 1.18, b.cz + 7.8);
+      this.addBox(0.75, 1.85, 0.75, b.cx + 9.6, y0 + 0.925, b.cz + 8.8, this._lambert(0x191d2b), true, "furniture");
+      this._pushStatic(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 8), matBrass, b.cx + 9.2, y0 + 1.25, b.cz + 8.8, 0, 0, Math.PI / 2);
+
+      // Framed neon skyline lounge art on north wall
+      this._pushStatic(new THREE.BoxGeometry(3.8, 1.8, 0.10), matBrass, b.cx - 1.2, y0 + 2.3, b.cz - 10.16);
+      this._pushStatic(new THREE.BoxGeometry(3.5, 1.55, 0.08), matLoungeArt, b.cx - 1.2, y0 + 2.3, b.cz - 10.10);
     } else {
+      // === O'MALLEY'S DIVE — HISTORIC MIDTOWN IRISH CORNER PUB ===
+      const matPubWood = new THREE.MeshLambertMaterial({ map: createHardwoodTexture() });
+      const matPubSign = new THREE.MeshBasicMaterial({ map: createSignTexture("COLD PINTS · O'MALLEY'S", "#072112", "#a8ffc4", "#2be86e") });
+      const matSportsTV = new THREE.MeshBasicMaterial({ map: createSignTexture("NYG 24  ·  LIVE", "#0d3818", "#fff5a8", "#32e875") });
+      const matMahogany = this._lambert(0x522916);
+      const matGreenGlass = this._lambert(0x16803d, 0x0d5929, 0.45);
+
+      // Warm scuffed hardwood pub floor (inset inside walls, avoids z-fighting!)
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPubWood, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+
+      // Classic heavy mahogany bar counter + brass footrail + 3 gleaming brass draft beer tap towers!
+      this.addBox(1.4, 1.15, 11.5, bx, y0 + 0.575, bz, matMahogany, true, "counter");
+      this.addBox(1.70, 0.14, 11.8, bx, y0 + 1.18, bz, this.matWoodMid, false, "decor");
+      this._pushStatic(new THREE.BoxGeometry(0.08, 0.08, 11.4), matBrass, bx + 0.82, y0 + 0.20, bz);
+      [-2.8, 0.0, 2.8].forEach((tz, ti) => {
+        this._pushStatic(new THREE.CylinderGeometry(0.09, 0.12, 0.52, 7), matBrass, bx + 0.15, y0 + 1.48, bz + tz);
+        const handleCol = [0x43f07d, 0xffb838, 0xe03444][ti];
+        this._pushStatic(new THREE.CylinderGeometry(0.035, 0.025, 0.26, 6), this._lambert(handleCol), bx + 0.30, y0 + 1.66, bz + tz, 0, 0, -0.35);
+      });
+
+      // Backlit mahogany Irish pub shelf + 24 liquor bottles + glowing COLD PINTS neon sign + corner Sports TV!
+      this.addBox(0.7, 3.0, 10.6, b.cx - 10.0, y0 + 1.5, bz, matMahogany, true, "shelf");
+      this._pushStatic(new THREE.BoxGeometry(0.14, 0.16, 10.2), this._basic(0x43f07d), b.cx - 9.6, y0 + 2.95, bz);
+      this._pushStatic(new THREE.BoxGeometry(0.14, 0.82, 4.6), matPubSign, b.cx - 10.12, y0 + 3.48, bz);
+      const bottleColors = [0x43f07d, 0xffb838, 0xd4731e, 0x8f3a1e, 0xffd26b];
+      for (let i = 0; i < 20; i++) {
+        const tier = i % 2;
+        const col = Math.floor(i / 2);
+        const bm = this._lambert(bottleColors[i % bottleColors.length], bottleColors[i % bottleColors.length], 0.3);
+        this._pushStatic(new THREE.CylinderGeometry(0.055, 0.075, 0.36, 5), bm, b.cx - 9.75, y0 + 1.55 + tier * 0.72, bz - 4.2 + col * 0.94);
+      }
+      // Corner Sports TV mounted high on south-west wall
+      this._pushStatic(new THREE.BoxGeometry(2.2, 1.3, 0.14), this._lambert(0x161922), b.cx - 7.5, y0 + 3.1, b.cz + 9.95);
+      this._pushStatic(new THREE.BoxGeometry(2.0, 1.1, 0.08), matSportsTV, b.cx - 7.5, y0 + 3.1, b.cz + 9.86);
+
+      // Classic wooden Irish pub bar stools
+      for (let i = 0; i < 6; i++) {
+        const sz = bz - 4.4 + i * 1.75;
+        this._pushStatic(new THREE.CylinderGeometry(0.06, 0.16, 0.72, 6), matWalnut, bx + 1.25, y0 + 0.36, sz);
+        this._pushStatic(new THREE.CylinderGeometry(0.29, 0.29, 0.12, 8), this.matWoodMid, bx + 1.25, y0 + 0.76, sz);
+      }
+
+      // Regulation Pool Table (exact same collider -> NPCs walk smoothly around it!) + Billiard Balls + Green Stained-Glass Lamp!
       const px = b.cx + 0.8;
       const pz = b.cz + 2.2;
-      this.addBox(3.0, 0.85, 1.8, px, y0 + 0.425, pz, this.matWoodDark, true, "furniture");
-      this._pushStatic(new THREE.BoxGeometry(2.65, 0.08, 1.45), this._lambert(0x1b964c, 0x0a3b1e, 0.2), px, y0 + 0.88, pz);
-      this.addBox(1.1, 1.9, 0.9, b.cx + 2.5, y0 + 0.95, b.cz - 7.8, this._lambert(0xffaa22, 0xff6600, 0.5), true, "furniture");
+      this.addBox(3.0, 0.85, 1.8, px, y0 + 0.425, pz, matMahogany, true, "furniture");
+      this._pushStatic(new THREE.BoxGeometry(2.68, 0.08, 1.48), this._lambert(0x189448, 0x0a3b1e, 0.22), px, y0 + 0.88, pz);
+      // Rack of colored billiard balls + cue ball
+      const ballCols = [0xffffff, 0xffd028, 0x2665d6, 0xe03444, 0x1a1c24, 0xff7b28, 0x8f2be0];
+      [[-0.7, 0], [0.4, 0], [0.55, 0.1], [0.55, -0.1], [0.7, 0.2], [0.7, 0], [0.7, -0.2]].forEach(([bxo, bzo], bi) => {
+        this._pushStatic(new THREE.SphereGeometry(0.055, 6, 6), this._lambert(ballCols[bi]), px + bxo, y0 + 0.96, pz + bzo);
+      });
+      // Classic hanging green stained-glass billiard lamp over pool table!
+      this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), matBrass, px - 0.7, y0 + 3.65, pz);
+      this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), matBrass, px + 0.7, y0 + 3.65, pz);
+      this._pushStatic(new THREE.BoxGeometry(2.3, 0.34, 0.65), matGreenGlass, px, y0 + 2.98, pz);
+      this._pushStatic(new THREE.BoxGeometry(2.1, 0.08, 0.45), matWarmGlow, px, y0 + 2.80, pz);
+
+      // Retro Wurlitzer Jukebox with glowing neon arch (same collider!)
+      this.addBox(1.1, 1.9, 0.9, b.cx + 2.5, y0 + 0.95, b.cz - 7.8, this._lambert(0x7a3418), true, "furniture");
+      this._pushStatic(new THREE.BoxGeometry(0.95, 1.4, 0.08), this._basic(0xffb838), b.cx + 2.5, y0 + 1.05, b.cz - 7.32);
+      this._pushStatic(new THREE.BoxGeometry(0.72, 0.55, 0.08), this._basic(0x48e5ff), b.cx + 2.5, y0 + 1.35, b.cz - 7.28);
+
+      // Pub Dartboard on south wall + 2 cozy whiskey-barrel high-top tables along SE wall!
+      this._pushStatic(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12), this._lambert(0x161820), b.cx - 2.0, y0 + 1.95, b.cz + 10.12, Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12), this.matRed, b.cx - 2.0, y0 + 1.95, b.cz + 10.10, Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.CylinderGeometry(0.16, 0.16, 0.10, 10), this._lambert(0x28b85a), b.cx - 2.0, y0 + 1.95, b.cz + 10.08, Math.PI / 2, 0, 0);
+      for (const bzOff of [4.8, 8.0]) {
+        this.addBox(1.1, 1.02, 1.1, b.cx + 8.0, y0 + 0.51, b.cz + bzOff, matWalnut, true, "furniture");
+        this._pushStatic(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 10), this.matWoodMid, b.cx + 8.0, y0 + 1.04, b.cz + bzOff);
+        this._pushStatic(new THREE.CylinderGeometry(0.08, 0.06, 0.22, 6), this._basic(0xffcf59), b.cx + 8.18, y0 + 1.18, b.cz + bzOff - 0.12); // frosty pint!
+      }
+      // Warm Edison pub bulb string across ceiling
+      for (let ex = -5.5; ex <= 6.5; ex += 2.4) {
+        this._pushStatic(new THREE.SphereGeometry(0.11, 6, 6), matWarmGlow, b.cx + ex, y0 + 3.92, b.cz - 1.5);
+        this._pushStatic(new THREE.SphereGeometry(0.11, 6, 6), matWarmGlow, b.cx + ex, y0 + 3.92, b.cz + 4.5);
+      }
     }
 
     this.interactables.push({
@@ -903,6 +1028,10 @@ export class ManhattanWorld {
   }
 
   _furnishStoreInterior(b) {
+    if (b.storeTheme === "cafe") {
+      this._furnishVinylCafeInterior(b);
+      return;
+    }
     const y0 = b.floor1Y;
     this.addBox(1.3, 1.05, 5.5, b.cx - 6.8, y0 + 0.525, b.cz, this.matWoodMid, true, "counter");
     const shelfColors = {
@@ -914,6 +1043,137 @@ export class ManhattanWorld {
       this.addBox(1.1, 1.85, 6.2, b.cx + ox, y0 + 0.925, b.cz + 2.2, smat, true, "shelf");
     });
     this._pushStatic(new THREE.BoxGeometry(5.5, 0.12, 0.7), this._basic(0xf0f6ff), b.cx - 1.5, y0 + 4.1, b.cz);
+  }
+
+  // === BLEEKER VINYL & CAFE — Artisanal Espresso Bar, Flip-Through Vinyl Crates & Spinning Hi-Fi Turntable! ===
+  _furnishVinylCafeInterior(b) {
+    const y0 = b.floor1Y;
+    const matCafeWood = new THREE.MeshLambertMaterial({ map: createHardwoodTexture() });
+    const matCafeRug = new THREE.MeshLambertMaterial({ map: createLoftRugTexture() });
+    const matMenuBoard = new THREE.MeshBasicMaterial({ map: createSignTexture("ESPRESSO · COLD BREW · VINYL", "#121714", "#ffe8b0", "#ffb838") });
+    const matWalnut = this._lambert(0x52311f);
+    const matMarble = this._lambert(0xf2efe6);
+    const matBrass = this._lambert(0xe5bd57, 0x5c4312, 0.25);
+    const matSteel = this._lambert(0xc2ccdc);
+    const matWarmGlow = this._basic(0xffe7ae);
+    const matPlant = this._lambert(0x2da859);
+
+    // Warm espresso hardwood floor + cozy Persian listening rug in SE lounge corner
+    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matCafeWood, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(6.0, 5.4), matCafeRug, b.cx + 6.8, y0 + 0.075, b.cz + 6.4, -Math.PI / 2, 0, 0);
+
+    // 1. ARTISANAL ESPRESSO & PASTRY BAR (keeps exact store counter footprint -> NPC aisles stay 100% clear!)
+    const cxBar = b.cx - 6.8;
+    this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, matWalnut, true, "counter");
+    this.addBox(1.42, 0.10, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+    // Gleaming 2-Group Commercial Chrome Espresso Machine!
+    this._pushStatic(new THREE.BoxGeometry(0.65, 0.56, 1.25), matSteel, cxBar - 0.1, y0 + 1.40, b.cz - 1.35);
+    this._pushStatic(new THREE.BoxGeometry(0.68, 0.10, 1.28), matBrass, cxBar - 0.1, y0 + 1.68, b.cz - 1.35);
+    // Glass Pastry Display Case stocked with croissants & donuts!
+    this._pushStatic(new THREE.BoxGeometry(0.75, 0.52, 1.45), this.matGlass, cxBar + 0.05, y0 + 1.38, b.cz + 1.45);
+    [0xe0a243, 0xff7be0, 0x6e3a20, 0xe8b050].forEach((pc, pi) => {
+      this._pushStatic(new THREE.SphereGeometry(0.12, 7, 6), this._lambert(pc), cxBar + 0.05, y0 + 1.24, b.cz + 1.0 + pi * 0.30);
+    });
+    // Back espresso shelving + Chalkboard Menu Sign + hanging Edison pendants!
+    this.addBox(0.65, 2.6, 6.2, b.cx - 10.0, y0 + 1.3, b.cz, matWalnut, true, "shelf");
+    this._pushStatic(new THREE.BoxGeometry(0.12, 0.95, 5.2), matMenuBoard, b.cx - 10.12, y0 + 3.25, b.cz);
+    for (const pz of [-1.8, 0.0, 1.8]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 5), matBrass, cxBar + 0.2, y0 + 3.65, b.cz + pz);
+      this._pushStatic(new THREE.SphereGeometry(0.18, 7, 7), matWarmGlow, cxBar + 0.2, y0 + 3.02, b.cz + pz);
+    }
+
+    // 2. AUTHENTIC FLIP-THROUGH VINYL RECORD BINS (exact same shelf footprint dx = -2.5 & +1.2!)
+    const albumCols = [0xff4fd8, 0xffb838, 0x48e5ff, 0x43f07d, 0xe03c4b, 0x9b59ff, 0xf2e8cf, 0xff7b28];
+    [-2.5, 1.2].forEach((ox, rackIdx) => {
+      this.addBox(1.1, 1.05, 6.2, b.cx + ox, y0 + 0.525, b.cz + 2.2, matWalnut, true, "shelf");
+      this._pushStatic(new THREE.BoxGeometry(1.16, 0.06, 6.26), matBrass, b.cx + ox, y0 + 1.06, b.cz + 2.2);
+      // Dozens of colorful vinyl LP album sleeves standing upright in the flip bins!
+      for (let r = 0; r < 14; r++) {
+        const ac = albumCols[(r + rackIdx * 3) % albumCols.length];
+        this._pushStatic(
+          new THREE.BoxGeometry(0.84, 0.42, 0.09),
+          this._lambert(ac),
+          b.cx + ox,
+          y0 + 1.24,
+          b.cz - 0.5 + r * 0.41,
+          0.16,
+          0,
+          0
+        );
+      }
+      // Overhead glowing brass record-aisle track light
+      this._pushStatic(new THREE.BoxGeometry(0.18, 0.08, 5.4), matWarmGlow, b.cx + ox, y0 + 3.85, b.cz + 2.2);
+    });
+
+    // 3. HI-FI SPINNING VINYL TURNTABLE LISTENING STATION (East wall, clear of stairs & aisles!)
+    const ttX = b.cx + 8.6;
+    const ttZ = b.cz + 2.8;
+    this.addBox(1.3, 0.96, 2.6, ttX, y0 + 0.48, ttZ, matWalnut, true, "furniture");
+    // Turntable plinth + brass tonearm + glowing tube amp!
+    this._pushStatic(new THREE.BoxGeometry(0.75, 0.12, 0.85), this._lambert(0x222633), ttX, y0 + 1.02, ttZ - 0.45);
+    this._pushStatic(new THREE.BoxGeometry(0.05, 0.04, 0.42), matBrass, ttX + 0.24, y0 + 1.12, ttZ - 0.45, 0, -0.35, 0);
+    // Tube amplifier with warm glowing vacuum tubes
+    this._pushStatic(new THREE.BoxGeometry(0.65, 0.26, 0.72), this._lambert(0x1b1e28), ttX, y0 + 1.10, ttZ + 0.55);
+    for (const tz of [0.38, 0.55, 0.72]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 6), this._basic(0xff9c38), ttX - 0.12, y0 + 1.30, ttZ + tz);
+    }
+    // Twin vintage walnut Hi-Fi studio speakers flanking the turntable!
+    for (const spZ of [-1.75, 1.75]) {
+      this.addBox(0.8, 1.55, 0.8, ttX, y0 + 0.775, ttZ + spZ, matWalnut, true, "furniture");
+      this._pushStatic(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10), matBrass, ttX - 0.42, y0 + 1.10, ttZ + spZ, 0, 0, Math.PI / 2);
+      this._pushStatic(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 10), this._lambert(0x141720), ttX - 0.42, y0 + 0.55, ttZ + spZ, 0, 0, Math.PI / 2);
+    }
+
+    // Dynamic Spinning 3D Vinyl Record Mesh on the turntable!
+    const vinylGroup = new THREE.Group();
+    vinylGroup.position.set(ttX - 0.04, y0 + 1.10, ttZ - 0.45);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.025, 18), this._lambert(0x11131a));
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), this.matRed);
+    const marker = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.032, 0.02), matBrass);
+    marker.position.x = 0.14;
+    vinylGroup.add(disc, label, marker);
+    this.scene.add(vinylGroup);
+    this.vinylRecordMesh = vinylGroup;
+
+    // 4. COZY CAFE BISTRO TABLES, POTTED PLANTS & FRAMED VINYL ALBUM ART WALL!
+    for (const tzOff of [6.4, 8.8]) {
+      const tx = b.cx + 6.4;
+      const tz = b.cz + tzOff;
+      this.addBox(1.15, 0.08, 1.15, tx, y0 + 0.78, tz, matMarble, true, "furniture");
+      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.22, 0.76, 8), matBrass, tx, y0 + 0.38, tz);
+      this._pushStatic(new THREE.CylinderGeometry(0.08, 0.06, 0.14, 7), this.matWhite, tx - 0.18, y0 + 0.89, tz); // ceramic mug
+      this._pushStatic(new THREE.BoxGeometry(0.55, 0.08, 0.55), matWalnut, tx - 0.9, y0 + 0.45, tz);
+      this._pushStatic(new THREE.BoxGeometry(0.55, 0.08, 0.55), matWalnut, tx + 0.9, y0 + 0.45, tz);
+    }
+    // Framed vinyl album sleeve gallery along south wall!
+    for (let a = 0; a < 6; a++) {
+      const ax = b.cx - 6.8 + a * 2.4;
+      this._pushStatic(new THREE.BoxGeometry(1.15, 1.15, 0.08), matBrass, ax, y0 + 2.35, b.cz + 10.14);
+      this._pushStatic(new THREE.BoxGeometry(0.98, 0.98, 0.08), this._lambert(albumCols[a % albumCols.length]), ax, y0 + 2.35, b.cz + 10.09);
+      this._pushStatic(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12), this._lambert(0x141722), ax + 0.22, y0 + 2.35, b.cz + 10.05, Math.PI / 2, 0, 0);
+    }
+    // Lush cafe plants in corners
+    for (const [px, pz] of [[-9.0, 8.8], [9.0, 9.0]]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.30, 0.22, 0.52, 7), matMarble, b.cx + px, y0 + 0.26, b.cz + pz);
+      this._pushStatic(new THREE.DodecahedronGeometry(0.62, 0), matPlant, b.cx + px, y0 + 1.05, b.cz + pz);
+    }
+
+    // Cafe Barista Interactable (Buy artisanal coffee to sober up!)
+    this.interactables.push({
+      id: "barista_bleeker",
+      type: "cafe_barista",
+      barId: "bleeker_cafe",
+      barName: b.name,
+      pos: new THREE.Vector3(cxBar + 1.5, y0 + 1.0, b.cz),
+      bartenderPos: new THREE.Vector3(cxBar - 1.2, y0, b.cz),
+      label: `☕ Order Coffee & Sober Up (${b.name})`
+    });
+  }
+
+  updateVinylSpin(dt) {
+    if (this.vinylRecordMesh) {
+      this.vinylRecordMesh.rotation.y += dt * 1.85;
+    }
   }
 
   _furnishLobbyInterior(b) {

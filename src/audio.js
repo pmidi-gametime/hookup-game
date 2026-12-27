@@ -5,6 +5,37 @@ export class SoundFX {
     this.muted = false;
     this.lastStep = 0;
     this.ambienceStarted = false;
+    this.cafeAudio = null;
+    this.cafeVol = 0;
+  }
+
+  _initCafeMusic() {
+    if (this.cafeAudio) return this.cafeAudio;
+    const a = new Audio("assets/music/vinyl_cafe_loop.mp3");
+    a.loop = true;
+    a.preload = "auto";
+    a.volume = 0;
+    this.cafeAudio = a;
+    return a;
+  }
+
+  // Smooth spatial fade-in/out for the custom looping jazz-blues vinyl track inside Bleeker Vinyl & Cafe!
+  updateCafeMusic(dt, targetVol) {
+    const goal = this.muted ? 0 : Math.max(0, Math.min(1, targetVol));
+    if (goal <= 0.005 && !this.cafeAudio) return;
+    const a = this._initCafeMusic();
+
+    if (goal > 0.01 && a.paused) {
+      a.play().catch(() => {});
+    }
+    this.cafeVol += (goal - this.cafeVol) * Math.min(1, dt * 3.5);
+    if (this.cafeVol < 0.004 && goal <= 0.005) {
+      this.cafeVol = 0;
+      a.volume = 0;
+      if (!a.paused) a.pause();
+    } else {
+      a.volume = Math.max(0, Math.min(1, this.cafeVol));
+    }
   }
 
   ensure() {
@@ -22,6 +53,10 @@ export class SoundFX {
 
   setMuted(m) {
     this.muted = !!m;
+    if (this.muted && this.cafeAudio && !this.cafeAudio.paused) {
+      this.cafeAudio.volume = 0;
+      this.cafeAudio.pause();
+    }
   }
 
   noiseBuffer(ctx, duration = 0.25) {

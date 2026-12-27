@@ -22,6 +22,16 @@ export const BAR_MENUS = {
       { id: "rocket_fuel", name: "Seamus's Mystery Top-Shelf", desc: "Tastes like jet fuel. Instant stumbling guaranteed.", buzz: 0.44 },
       { id: "coffee", name: "Burnt Diner Coffee", desc: "Sobers you up a notch.", buzz: -0.35 }
     ]
+  },
+  bleeker_cafe: {
+    title: "BLEEKER VINYL & CAFE",
+    subtitle: "Fresh Manhattan espresso & live spinning vinyl · Order a coffee to sober up!",
+    drinks: [
+      { id: "espresso", name: "Double Midtown Espresso", desc: "Rich dark crema shot. Clears your head fast.", buzz: -0.45 },
+      { id: "cold_brew", name: "Bleeker Nitro Cold Brew", desc: "Velvety chilled brew. Serious hangover killer.", buzz: -0.65 },
+      { id: "cortado", name: "Oat Milk Cortado", desc: "Smooth Greenwich Village classic.", buzz: -0.30 },
+      { id: "red_eye", name: "The 'Instant Sober' Red Eye", desc: "Drip coffee + double espresso. Straight back to 0% buzz!", buzz: -1.0 }
+    ]
   }
 };
 

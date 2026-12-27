@@ -686,7 +686,7 @@ export class NPCManager {
       return npc;
     };
 
-    // 1. BARTENDERS in both bars (The Velvet Tap & O'Malley's Dive)
+    // 1. BARTENDERS in both bars + BARISTA in Bleeker Vinyl & Cafe!
     for (const inter of this.world.interactables) {
       if (inter.type === "bartender") {
         addNpc({
@@ -698,6 +698,17 @@ export class NPCManager {
           pos: inter.bartenderPos.clone(),
           yaw: Math.PI / 2,
           drunk: 0.05
+        });
+      } else if (inter.type === "cafe_barista") {
+        addNpc({
+          name: "Milo (Barista)",
+          gender: "man",
+          role: `${inter.barName} Barista & Vinyl DJ`,
+          barId: inter.barId,
+          isBartender: true,
+          pos: inter.bartenderPos.clone(),
+          yaw: Math.PI / 2,
+          drunk: 0.0
         });
       }
     }
