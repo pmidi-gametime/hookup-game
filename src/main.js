@@ -1,0 +1,1594 @@
+import * as THREE from "three";
+import { ManhattanWorld } from "./world.js?v=19";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=19";
+import { TrafficSystem } from "./traffic.js?v=19";
+import { NPCManager } from "./npcs.js?v=19";
+import { SocialSystem } from "./social.js?v=19";
+import { SoundFX } from "./audio.js?v=19";
+import { HookupMinigame } from "./minigame.js?v=19";
+import { CourtingSystem } from "./courting.js?v=21";
+
+// ============================================================================
+// HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
+// ============================================================================
+
+const dom = {
+  canvas: document.getElementById("gameCanvas"),
+  bubbleLayer: document.getElementById("bubbleLayer"),
+  impactLayer: document.getElementById("impactLayer"),
+  slowMoBanner: document.getElementById("slowMoBanner"),
+  slowMoTitle: document.getElementById("slowMoTitle"),
+  slowMoSub: document.getElementById("slowMoSub"),
+  hookupOverlay: document.getElementById("hookupOverlay"),
+  hookupTitle: document.getElementById("hookupTitle"),
+  hookupText: document.getElementById("hookupText"),
+  hookupBonus: document.getElementById("hookupBonus"),
+  hookupContinueBtn: document.getElementById("hookupContinueBtn"),
+  minigameOverlay: document.getElementById("minigameOverlay"),
+  minigameTitle: document.getElementById("minigameTitle"),
+  minigameHint: document.getElementById("minigameHint"),
+  minigameCanvas: document.getElementById("minigameCanvas"),
+  minigameSkipBtn: document.getElementById("minigameSkipBtn"),
+  testMinigameBtn: document.getElementById("testMinigameBtn"),
+  testDrinkBtn: document.getElementById("testDrinkBtn"),
+  titleScreen: document.getElementById("titleScreen"),
+  pickManBtn: document.getElementById("pickManBtn"),
+  pickWomanBtn: document.getElementById("pickWomanBtn"),
+  startGameBtn: document.getElementById("startGameBtn"),
+  hud: document.getElementById("hud"),
+  locationName: document.getElementById("locationName"),
+  locationSub: document.getElementById("locationSub"),
+  dateBanner: document.getElementById("dateBanner"),
+  dateBannerText: document.getElementById("dateBannerText"),
+  statLaunches: document.getElementById("statLaunches"),
+  statBestDist: document.getElementById("statBestDist"),
+  statHookups: document.getElementById("statHookups"),
+  buzzLabel: document.getElementById("buzzLabel"),
+  buzzFill: document.getElementById("buzzFill"),
+  fpsPill: document.getElementById("fpsPill"),
+  timePill: document.getElementById("timePill"),
+  promptPill: document.getElementById("promptPill"),
+  promptText: document.getElementById("promptText"),
+  minimapCanvas: document.getElementById("minimapCanvas"),
+  dialogueModal: document.getElementById("dialogueModal"),
+  dlgName: document.getElementById("dlgName"),
+  dlgRole: document.getElementById("dlgRole"),
+  dlgVibeFill: document.getElementById("dlgVibeFill"),
+  dlgDrunkFill: document.getElementById("dlgDrunkFill"),
+  dlgText: document.getElementById("dlgText"),
+  dlgChoices: document.getElementById("dlgChoices"),
+  courtingModal: document.getElementById("courtingModal"),
+  courtPlayerBox: document.getElementById("courtPlayerBox"),
+  courtNpcBox: document.getElementById("courtNpcBox"),
+  courtPlayerCanvas: document.getElementById("courtPlayerCanvas"),
+  courtNpcCanvas: document.getElementById("courtNpcCanvas"),
+  courtPlayerName: document.getElementById("courtPlayerName"),
+  courtNpcName: document.getElementById("courtNpcName"),
+  courtNpcSub: document.getElementById("courtNpcSub"),
+  courtOddsBadge: document.getElementById("courtOddsBadge"),
+  courtVibeFill: document.getElementById("courtVibeFill"),
+  courtDrunkFill: document.getElementById("courtDrunkFill"),
+  courtSpeakerTag: document.getElementById("courtSpeakerTag"),
+  courtSpeech: document.getElementById("courtSpeech"),
+  courtChoices: document.getElementById("courtChoices"),
+  courtQuickFightBtn: document.getElementById("courtQuickFightBtn"),
+  courtQuickCloseBtn: document.getElementById("courtQuickCloseBtn"),
+  barModal: document.getElementById("barModal"),
+  barModalTitle: document.getElementById("barModalTitle"),
+  barModalSub: document.getElementById("barModalSub"),
+  drinkList: document.getElementById("drinkList"),
+  closeBarModalBtn: document.getElementById("closeBarModalBtn"),
+  pauseModal: document.getElementById("pauseModal"),
+  resumeBtn: document.getElementById("resumeBtn"),
+  sensSlider: document.getElementById("sensSlider"),
+  invertYToggle: document.getElementById("invertYToggle"),
+  muteToggle: document.getElementById("muteToggle"),
+  cycleTimeBtn: document.getElementById("cycleTimeBtn"),
+  soberUpBtn: document.getElementById("soberUpBtn"),
+  backTitleBtn: document.getElementById("backTitleBtn"),
+  toastStack: document.getElementById("toastStack"),
+  chips: {
+    lmb: document.getElementById("chipLmb"),
+    rmb: document.getElementById("chipRmb"),
+    kick: document.getElementById("chipKick"),
+    duck: document.getElementById("chipDuck"),
+    dodge: document.getElementById("chipDodge"),
+    jump: document.getElementById("chipJump")
+  }
+};
+
+// ---------------- THREE.JS RENDERER & POST-PROCESS DRUNK WARBLE ----------------
+const renderer = new THREE.WebGLRenderer({ canvas: dom.canvas, antialias: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x262d52);
+scene.fog = new THREE.FogExp2(0x262d52, 0.0038);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.35, 260);
+
+// Offscreen render target (only used when Drunk Warble, Slow-Mo, or Hit Flash is active!)
+let renderTarget = new THREE.WebGLRenderTarget(
+  Math.max(320, Math.floor(window.innerWidth * 0.8)),
+  Math.max(200, Math.floor(window.innerHeight * 0.8)),
+  { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
+);
+
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postUniforms = {
+  tDiffuse: { value: renderTarget.texture },
+  uTime: { value: 0 },
+  uDrunk: { value: 0 },
+  uSlowMo: { value: 0 },
+  uFlash: { value: 0 }
+};
+
+const postMat = new THREE.ShaderMaterial({
+  uniforms: postUniforms,
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = vec4(position.xy, 0.0, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uDrunk;
+    uniform float uSlowMo;
+    uniform float uFlash;
+    varying vec2 vUv;
+
+    void main() {
+      vec2 uv = vUv;
+      // Drunk screen warble: wavy sinusoidal underwater/liquor distortion + subtle tilt sway
+      if (uDrunk > 0.01) {
+        float w = uDrunk * uDrunk * 0.022 + uDrunk * 0.009;
+        uv.x += sin(uv.y * 8.5 + uTime * 3.1) * w;
+        uv.y += cos(uv.x * 6.5 + uTime * 2.4) * (w * 0.72);
+        // Subtle zoom breathe
+        vec2 centered = uv - 0.5;
+        float zoom = 1.0 - sin(uTime * 1.8) * 0.025 * uDrunk;
+        uv = clamp(centered * zoom + 0.5, 0.002, 0.998);
+      }
+
+      vec3 col = texture2D(tDiffuse, uv).rgb;
+
+      // Double-vision ghosting & RGB chromatic split when heavily intoxicated
+      if (uDrunk > 0.18) {
+        float split = (uDrunk - 0.15) * 0.012;
+        float r = texture2D(tDiffuse, clamp(uv + vec2(split, 0.0), 0.002, 0.998)).r;
+        float b = texture2D(tDiffuse, clamp(uv - vec2(split, 0.0), 0.002, 0.998)).b;
+        vec3 ghost = texture2D(tDiffuse, clamp(uv + vec2(sin(uTime * 1.9) * split * 2.2, cos(uTime * 1.5) * split), 0.002, 0.998)).rgb;
+        col = mix(col, vec3(r, col.g, b), 0.55);
+        col = mix(col, ghost, clamp((uDrunk - 0.35) * 0.38, 0.0, 0.28));
+      }
+
+      // Vignette (warm magenta-amber when drunk, dramatic gold-red during taxi slow-mo)
+      float d = distance(vUv, vec2(0.5));
+      if (uDrunk > 0.1) {
+        float vig = smoothstep(0.42, 0.88, d) * uDrunk * 0.35;
+        col = mix(col, vec3(0.28, 0.06, 0.25), vig);
+      }
+      if (uSlowMo > 0.01) {
+        float svig = smoothstep(0.35, 0.85, d) * uSlowMo * 0.55;
+        col = mix(col, vec3(0.45, 0.16, 0.05), svig);
+      }
+
+      // Crisp punch impact flash
+      col += vec3(1.0, 0.92, 0.75) * uFlash * 0.22;
+
+      // Convert linear render-target color back to sRGB so brightness NEVER dims when post-processing activates!
+      col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderTarget.setSize(
+    Math.max(320, Math.floor(window.innerWidth * 0.8)),
+    Math.max(200, Math.floor(window.innerHeight * 0.8))
+  );
+});
+
+// ---------------- LIGHTING & MANHATTAN ATMOSPHERE ----------------
+// Only 2 lightweight directional/hemisphere lights + 1 single dynamic interior PointLight (60 FPS!)
+const hemiLight = new THREE.HemisphereLight(0xc2d8ff, 0x5c4b70, 1.45);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffc68f, 1.35);
+sunLight.position.set(55, 85, 42);
+scene.add(sunLight);
+
+const interiorLight = new THREE.PointLight(0xff9ee8, 0, 26, 1.3);
+scene.add(interiorLight);
+
+// Lighting presets: Dusk Neon (default — vibrant twilight Manhattan!), Night, Sunny Day
+const TIME_MOODS = [
+  { name: "DUSK NEON", bg: 0x262d52, fog: 0x262d52, fogDens: 0.0038, hemiSky: 0xc2d8ff, hemiGnd: 0x5c4b70, hemiInt: 1.65, sunCol: 0xffc68f, sunInt: 1.85, exp: 1.28 },
+  { name: "MIDNIGHT", bg: 0x10162e, fog: 0x10162e, fogDens: 0.0048, hemiSky: 0x7694db, hemiGnd: 0x352b4a, hemiInt: 1.15, sunCol: 0x9bbaff, sunInt: 1.1, exp: 1.18 },
+  { name: "BRIGHT DAY", bg: 0x74b3f0, fog: 0x92c7f5, fogDens: 0.0024, hemiSky: 0xe6f4ff, hemiGnd: 0x767580, hemiInt: 1.55, sunCol: 0xfff5dc, sunInt: 2.0, exp: 1.18 }
+];
+let timeMoodIdx = 1; // Default to MIDNIGHT (Night Time)!
+
+function applyTimeMood(idx) {
+  timeMoodIdx = ((idx % TIME_MOODS.length) + TIME_MOODS.length) % TIME_MOODS.length;
+  const m = TIME_MOODS[timeMoodIdx];
+  scene.background.setHex(m.bg);
+  scene.fog.color.setHex(m.fog);
+  scene.fog.density = m.fogDens;
+  hemiLight.color.setHex(m.hemiSky);
+  hemiLight.groundColor.setHex(m.hemiGnd);
+  hemiLight.intensity = m.hemiInt;
+  sunLight.color.setHex(m.sunCol);
+  sunLight.intensity = m.sunInt;
+  renderer.toneMappingExposure = m.exp;
+  dom.timePill.textContent = `[T] ${m.name}`;
+}
+applyTimeMood(1);
+
+// ---------------- BUILD WORLD, TRAFFIC, NPCS & AUDIO ----------------
+const sfx = new SoundFX();
+const world = new ManhattanWorld(scene);
+const traffic = new TrafficSystem(scene);
+const npcManager = new NPCManager(scene, world);
+
+// ---------------- PLAYER STATE (ALWAYS 3RD-PERSON!) ----------------
+let selectedGender = "man";
+let gameStarted = false;
+let isPaused = false;
+let mouseSensitivity = 1.0;
+let invertY = true; // Default to Inverted Y-Axis!
+
+const stats = {
+  launches: 0,
+  bestDist: 0,
+  hookups: 0
+};
+
+const player = {
+  gender: "man",
+  pos: new THREE.Vector3(-9.6, 0.22, -8.8), // wide corner sidewalk right outside The Velvet Tap overlooking 5th & 42nd!
+  vel: new THREE.Vector3(),
+  yaw: 0.78,
+  grounded: true,
+  speed: 0,
+  drunk: 0,               // 0..1
+  action: "none",         // none | punch_left | punch_right | kick | duck | dodge | stumble_fall | get_up | ragdoll
+  actionTime: 0,
+  actionDur: 0.35,
+  hitDealtThisSwing: false,
+  wasDuckingTimer: 0,
+  dodgeInvuln: 0,
+  isRagdoll: false,       // true when launched by Car, NPC Punch, or Car Explosion!
+  ragdollTime: 0,
+  ragdollPeakY: 0,
+  slowMoTimer: 0,         // exact real-time seconds of slow-mo remaining (2.0s max!)
+  ragdollLabel: "TAXI SMASH!",
+  ragdollSpin: new THREE.Vector3(),
+  ragdollSpinVel: new THREE.Vector3(),
+  bedRestTimer: 0,
+  bedPartner: null,
+  bedExitPos: null,
+  followingDate: null,
+  location: null,
+  rig: null
+};
+
+function rebuildPlayerRig(gender) {
+  if (player.rig) {
+    scene.remove(player.rig.root);
+  }
+  player.gender = gender;
+  player.rig = createCharacterRig({
+    gender,
+    seed: gender === "woman" ? 404 : 707,
+    topColor: gender === "woman" ? 0xe0287c : 0x1e2c4a,
+    bottomColor: 0x191d28,
+    hairColor: gender === "woman" ? 0x3b2116 : 0x1c1818
+  });
+  player.rig.root.position.copy(player.pos);
+  scene.add(player.rig.root);
+}
+rebuildPlayerRig("man");
+
+// Camera state (smooth 3rd-person orbit + slow-mo car-smash tracking)
+// Initial camYaw = -2.35 looks diagonally SE across 5th & 42nd Crossroads, yellow cabs & O'Malley's Dive!
+let camYaw = -2.35;
+let camPitch = 0.22;
+let lastMouseX = null;
+let lastMouseY = null;
+
+function safePointerLock() {
+  try {
+    const res = dom.canvas.requestPointerLock?.();
+    if (res && typeof res.catch === "function") res.catch(() => {});
+  } catch (_) {}
+}
+let slowMoAlpha = 0;
+let timeScale = 1.0;
+let hitStopTimer = 0;
+let screenShake = 0;
+let flashAmount = 0;
+let titleOrbitAngle = 0;
+let hecklerCooldown = 6.0; // short grace period on start before first street heckler picks a fight!
+
+// ---------------- HELPERS: TOASTS & ARCADE IMPACT POPUPS ----------------
+function showToast(msg) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  dom.toastStack.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function spawnImpactPop(worldPos, text, color = "#fff24c") {
+  const p = worldPos.clone().project(camera);
+  if (p.z > 1) return;
+  const sx = (p.x * 0.5 + 0.5) * window.innerWidth;
+  const sy = (-p.y * 0.5 + 0.5) * window.innerHeight;
+  const el = document.createElement("div");
+  el.className = "impact-pop";
+  el.textContent = text;
+  el.style.left = `${sx}px`;
+  el.style.top = `${sy}px`;
+  el.style.color = color;
+  dom.impactLayer.appendChild(el);
+  setTimeout(() => el.remove(), 960);
+}
+
+function flashChip(key) {
+  const chip = dom.chips[key];
+  if (!chip) return;
+  chip.classList.add("active");
+  setTimeout(() => chip.classList.remove("active"), 180);
+}
+
+// ---------------- BED COMEDY MINIGAME & SOCIAL SYSTEM ----------------
+let pendingHookupTarget = null;
+
+function startPostHookupBedRest(partnerNpc, building) {
+  const b = building || player.location?.building || world.buildings.find((x) => x.kind === "apartment");
+  const bedX = b.cx - 6.5;
+  const bedZ = b.cz - 4.8;
+  const matY = b.floor2Y + 0.80;
+
+  // Position player & partner lying side-by-side on the 2F apartment Queen Bed for 20 seconds!
+  player.vel.set(0, 0, 0);
+  player.isRagdoll = false;
+  player.action = "in_bed";
+  player.actionTime = 0;
+  player.actionDur = 20.0;
+  player.bedRestTimer = 20.0;
+  player.bedPartner = partnerNpc || null;
+  player.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 0.4);
+  player.pos.set(bedX - 0.52, matY, bedZ + 0.65);
+  player.yaw = 0; // head rests dead-center on the north red pillow, feet toward south edge of mattress!
+  player.drunk = Math.max(0, player.drunk - 0.25);
+
+  if (partnerNpc) {
+    partnerNpc.vel.set(0, 0, 0);
+    partnerNpc.action = "in_bed";
+    partnerNpc.actionTime = 0;
+    partnerNpc.actionDur = 20.0;
+    partnerNpc.mood = "chill";
+    partnerNpc.hookedUp = true;
+    partnerNpc.vibe = 100;
+    partnerNpc.pos.set(bedX + 0.52, matY, bedZ + 0.65);
+    partnerNpc.yaw = 0;
+    partnerNpc.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 1.65);
+    partnerNpc.barkText = "Whoa... best night in Manhattan ♥";
+    partnerNpc.barkType = "flirt";
+    partnerNpc.barkTimer = 4.5;
+  }
+
+  stats.hookups++;
+  dom.statHookups.textContent = String(stats.hookups);
+  player.followingDate = null;
+  sfx.playChime(true);
+  showToast(`🛏️ Catching your breath in bed${partnerNpc ? ` with ${partnerNpc.name}` : ""} for 20 seconds... ♥`);
+  if (gameStarted && !isPaused) safePointerLock();
+}
+
+const minigame = new HookupMinigame(
+  dom,
+  sfx,
+  (partnerName, buildingName, skipped, meta) => {
+    if (meta?.mode === "drink") {
+      const drink = meta.drink;
+      if (drink) {
+        const eff = skipped ? 1.0 : (meta.efficiency ?? 1.0);
+        const appliedBuzz = drink.buzz * eff;
+        player.drunk = THREE.MathUtils.clamp(player.drunk + appliedBuzz, 0, 1);
+        if (skipped) {
+          showToast(`🍸 Downed ${drink.name}!`);
+        } else if (meta.cleanPour) {
+          showToast(`★ Clean pour! Downed every drop of ${drink.name}!`);
+        } else if ((meta.spilledPct || 0) < 0.55) {
+          showToast(`🍸 Sloppy chug of ${drink.name} — spilled ${Math.round((meta.spilledPct || 0) * 100)}%!`);
+        } else {
+          showToast(`💦 Spilled most of your ${drink.name} on your shirt!`);
+        }
+      }
+      if (gameStarted && !isPaused) safePointerLock();
+      return;
+    }
+
+    if (pendingHookupTarget) {
+      const partner = pendingHookupTarget;
+      pendingHookupTarget = null;
+      startPostHookupBedRest(partner, player.location?.building);
+    } else {
+      // Launched from Pause Menu Test button -> also demonstrate laying in the nearby apartment bed for 20s!
+      const testApt = world.buildings.find((b) => b.id === "nw_mercer_apts");
+      startPostHookupBedRest(null, testApt);
+    }
+  },
+  () => {
+    pendingHookupTarget = null;
+    if (gameStarted && !isPaused) safePointerLock();
+  }
+);
+
+function setActiveDate(npc, stage) {
+  if (player.followingDate && player.followingDate !== npc) {
+    player.followingDate.mood = "chill";
+  }
+  player.followingDate = npc;
+  npc.mood = stage; // "bar_date" | "apt_date"
+  updateDateBanner();
+}
+
+function updateDateBanner() {
+  if (player.action === "in_bed" && player.bedRestTimer > 0) {
+    const secs = Math.ceil(player.bedRestTimer);
+    const who = player.bedPartner ? ` with ${player.bedPartner.name}` : "";
+    dom.dateBannerText.textContent = `🛏️ Laying in bed${who}... getting up in ${secs}s ♥`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+  const d = player.followingDate;
+  if (!d || (d.mood !== "bar_date" && d.mood !== "apt_date")) {
+    dom.dateBanner.classList.add("hidden");
+    return;
+  }
+  const inBar = player.location?.building?.kind === "bar" ? player.location.building : null;
+  if (d.mood === "apt_date") {
+    dom.dateBannerText.textContent = `♥ ${d.name} is ready — lead them up the stairs into any 2F Apartment!`;
+  } else if (inBar) {
+    dom.dateBannerText.textContent = d.askedDrinkPref
+      ? `🍸 ${d.name} is in ${inBar.name}! Order their favorite drink from the bartender [E]!`
+      : `🍸 ${d.name} is in ${inBar.name}! Ask what they drink [E] or order at the bartender [E]!`;
+  } else {
+    dom.dateBannerText.textContent = `🍸 ${d.name} is following you — lead them into The Velvet Tap or O'Malley's Dive!`;
+  }
+  dom.dateBanner.classList.remove("hidden");
+}
+
+const courting = new CourtingSystem(dom, sfx, {
+  getPlayer: () => player,
+  isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
+  onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
+  onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
+  onStartFight: (npc) => {
+    npc.mood = "hostile";
+    if (player.followingDate === npc) {
+      player.followingDate = null;
+      updateDateBanner();
+    }
+    if (!npc.barkText || npc.barkTimer <= 0) {
+      npc.barkText = "OH IT'S ON NOW!!";
+      npc.barkType = "angry";
+      npc.barkTimer = 3.0;
+    }
+    showToast(`🥊 ${npc.name} snapped and is attacking you! Duck [C], Dodge [Q], or swing back!`);
+  },
+  onClose: () => {
+    if (gameStarted && !isPaused) safePointerLock();
+  },
+  onToast: (m) => showToast(m)
+});
+
+function anyUiModalOpen() {
+  return social.isOpen() || courting.isOpen() || minigame.isOpen();
+}
+
+const social = new SocialSystem(dom, sfx, {
+  getPlayer: () => player,
+  onDrink: (drink) => {
+    player.drunk = THREE.MathUtils.clamp(player.drunk + drink.buzz, 0, 1);
+  },
+  onStartDrinkPour: (drink) => {
+    document.exitPointerLock?.();
+    minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
+  },
+  onServeDateDrink: (dateNpc, barId, drink, isFav) => {
+    // Bartender serves the drink -> automatically reopens the Courting Headshot Popup!
+    courting.openAfterBartenderDrink(dateNpc, barId, drink, isFav);
+    updateDateBanner();
+  },
+  onStartFight: (npc) => {
+    npc.mood = "hostile";
+    npc.barkText = "OH IT'S ON NOW!!";
+    npc.barkType = "angry";
+    npc.barkTimer = 3.0;
+    showToast(`🥊 ${npc.name} squared up! Punch, kick, duck [C], or dodge [Q]!`);
+  },
+  onStartFollow: (npc) => {
+    if (player.followingDate && player.followingDate !== npc) {
+      player.followingDate.mood = "chill";
+    }
+    player.followingDate = npc;
+    dom.dateBannerText.textContent = `${npc.name} is following you — lead them up the stairs into any 2F Apartment!`;
+    dom.dateBanner.classList.remove("hidden");
+  },
+  onCloseModal: () => {
+    if (gameStarted && !isPaused) {
+      safePointerLock();
+    }
+  },
+  onToast: (m) => showToast(m),
+  onHookupComplete: () => {
+    stats.hookups++;
+    dom.statHookups.textContent = String(stats.hookups);
+    player.followingDate = null;
+    dom.dateBanner.classList.add("hidden");
+    player.drunk = Math.max(0, player.drunk - 0.25);
+  }
+});
+
+// ---------------- INPUT HANDLING ----------------
+const keys = {};
+
+window.addEventListener("keydown", (e) => {
+  if (!gameStarted) return;
+
+  if (minigame.isOpen()) return;
+
+  if (courting.isOpen()) {
+    if (e.code === "Escape") {
+      courting.close();
+    } else if (e.key >= "1" && e.key <= "6") {
+      courting.handleNumberKey(Number(e.key));
+    }
+    return;
+  }
+
+  if (e.code === "Escape") {
+    if (social.isOpen()) {
+      social.closeAll();
+    } else if (isPaused) {
+      setPaused(false);
+    } else {
+      setPaused(true);
+    }
+    return;
+  }
+
+  // Dialogue numeric shortcuts (1-5)
+  if (social.isOpen()) {
+    if (e.key >= "1" && e.key <= "6") {
+      social.handleNumberKey(Number(e.key));
+    }
+    return;
+  }
+
+  if (isPaused) return;
+  keys[e.code] = true;
+
+  if (e.code === "KeyT") {
+    applyTimeMood(timeMoodIdx + 1);
+    showToast(`🌆 Lighting: ${TIME_MOODS[timeMoodIdx].name}`);
+  } else if (e.code === "KeyE") {
+    triggerInteract();
+  } else if (e.code === "Space") {
+    e.preventDefault();
+    tryPlayerJump();
+  } else if (e.code === "KeyJ") {
+    tryPlayerAttack("punch_left");
+  } else if (e.code === "KeyK") {
+    tryPlayerAttack("punch_right");
+  } else if (e.code === "KeyF" || e.code === "KeyL") {
+    tryPlayerAttack("kick");
+  } else if (e.code === "KeyQ") {
+    tryPlayerDodge();
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+dom.canvas.addEventListener("mousedown", (e) => {
+  if (!gameStarted || isPaused || anyUiModalOpen()) return;
+  if (document.pointerLockElement !== dom.canvas) {
+    safePointerLock();
+  }
+  if (e.button === 0) tryPlayerAttack("punch_left");
+  else if (e.button === 2) tryPlayerAttack("punch_right");
+  else if (e.button === 1) {
+    e.preventDefault();
+    tryPlayerAttack("kick");
+  }
+});
+
+dom.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+window.addEventListener("mousemove", (e) => {
+  if (!gameStarted || isPaused || anyUiModalOpen()) {
+    lastMouseX = null;
+    lastMouseY = null;
+    return;
+  }
+  const sens = 0.0026 * mouseSensitivity;
+  const ySign = invertY ? -1 : 1;
+  if (document.pointerLockElement === dom.canvas) {
+    camYaw -= e.movementX * sens;
+    camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * sens * ySign, -0.35, 1.05);
+  } else {
+    // Seamless unlocked free mouse-look fallback (just like Myma & Sparrow)
+    if (lastMouseX !== null) {
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      if (Math.abs(dx) < 120 && Math.abs(dy) < 120) {
+        camYaw -= dx * sens;
+        camPitch = THREE.MathUtils.clamp(camPitch + dy * sens * ySign, -0.35, 1.05);
+      }
+    }
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  }
+});
+
+window.addEventListener("blur", () => { lastMouseX = null; lastMouseY = null; });
+document.addEventListener("mouseleave", () => { lastMouseX = null; lastMouseY = null; });
+
+// ---------------- TITLE SCREEN & PAUSE MENU UI ----------------
+function selectGender(g) {
+  selectedGender = g;
+  dom.pickManBtn.classList.toggle("selected", g === "man");
+  dom.pickWomanBtn.classList.toggle("selected", g === "woman");
+  rebuildPlayerRig(g);
+}
+
+dom.pickManBtn.addEventListener("click", () => selectGender("man"));
+dom.pickWomanBtn.addEventListener("click", () => selectGender("woman"));
+
+dom.startGameBtn.addEventListener("click", () => {
+  sfx.ensure();
+  gameStarted = true;
+  dom.titleScreen.classList.add("hidden");
+  dom.hud.classList.remove("hidden");
+  safePointerLock();
+  showToast("🗽 Welcome to Midtown! Visit The Velvet Tap or O'Malley's Dive—or throw hands!");
+});
+
+function setPaused(p) {
+  isPaused = p;
+  dom.pauseModal.classList.toggle("hidden", !p);
+  if (p) {
+    document.exitPointerLock?.();
+  } else {
+    safePointerLock();
+  }
+}
+
+dom.resumeBtn.addEventListener("click", () => setPaused(false));
+dom.sensSlider.addEventListener("input", () => { mouseSensitivity = Number(dom.sensSlider.value); });
+dom.invertYToggle.addEventListener("change", () => { invertY = dom.invertYToggle.checked; });
+dom.muteToggle.addEventListener("change", () => { sfx.setMuted(dom.muteToggle.checked); });
+dom.cycleTimeBtn.addEventListener("click", () => applyTimeMood(timeMoodIdx + 1));
+dom.soberUpBtn.addEventListener("click", () => {
+  player.drunk = 0;
+  showToast("☕ Fresh Midtown espresso — 100% sober!");
+  setPaused(false);
+});
+dom.backTitleBtn.addEventListener("click", () => {
+  isPaused = false;
+  gameStarted = false;
+  dom.pauseModal.classList.add("hidden");
+  dom.hud.classList.add("hidden");
+  dom.titleScreen.classList.remove("hidden");
+  document.exitPointerLock?.();
+});
+
+dom.testMinigameBtn.addEventListener("click", () => {
+  pendingHookupTarget = null;
+  setPaused(false);
+  document.exitPointerLock?.();
+  minigame.start(player.gender, "Midtown Date", "Test Apartment");
+});
+
+dom.testDrinkBtn.addEventListener("click", () => {
+  pendingHookupTarget = null;
+  setPaused(false);
+  document.exitPointerLock?.();
+  minigame.startDrinkPour(
+    { id: "old_fashioned", name: "Smoked Midtown Old Fashioned", buzz: 0.28 },
+    player.rig.appearance,
+    player.drunk
+  );
+});
+
+// Quick Teleport Buttons in Pause Menu
+document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const dest = btn.dataset.warp;
+    const velvet = world.buildings.find((b) => b.barId === "velvet");
+    const omalleys = world.buildings.find((b) => b.barId === "omalleys");
+    const bodega = world.buildings.find((b) => b.id === "nw_bodega");
+    const mercer = world.buildings.find((b) => b.id === "nw_mercer_apts");
+
+    player.vel.set(0, 0, 0);
+    player.isRagdoll = false;
+    player.slowMoTimer = 0;
+    player.bedRestTimer = 0;
+    player.bedPartner = null;
+    dom.slowMoBanner.classList.add("hidden");
+    player.action = "none";
+
+    if (dest === "center") { player.pos.set(-9.6, 0.25, -8.8); camYaw = -2.35; player.yaw = 0.78; }
+    else if (dest === "velvet" && velvet) { player.pos.set(velvet.cx, velvet.floor1Y + 0.1, velvet.cz + 4.5); camYaw = 0; player.yaw = Math.PI; }
+    else if (dest === "omalleys" && omalleys) { player.pos.set(omalleys.cx, omalleys.floor1Y + 0.1, omalleys.cz - 4.5); camYaw = Math.PI; player.yaw = 0; }
+    else if (dest === "rooftop" && velvet) { player.pos.copy(velvet.roofSpawn); camYaw = -2.4; camPitch = 0.2; player.yaw = 0.7; }
+    else if (dest === "apartment" && mercer) { player.pos.copy(mercer.aptPos); camYaw = 0.4; }
+    else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx, bodega.floor1Y + 0.1, bodega.cz); camYaw = 0; }
+
+    if (player.followingDate) {
+      player.followingDate.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+    }
+    setPaused(false);
+  });
+});
+
+// ---------------- PLAYER ACTIONS: JUMP, PUNCH, KICK, DUCK, DODGE ----------------
+function tryPlayerJump() {
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (!player.grounded) return;
+  player.vel.y = 10.6; // Generous arcade rooftop-jumping arc!
+  player.grounded = false;
+  sfx.playWhoosh(1.25);
+  flashChip("jump");
+}
+
+function tryPlayerAttack(move) {
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (player.action === "punch_left" || player.action === "punch_right" || player.action === "kick") return;
+
+  player.action = move;
+  player.actionTime = 0;
+  player.actionDur = move === "kick" ? 0.42 : 0.30;
+  player.hitDealtThisSwing = false;
+
+  // Face camera forward direction when throwing blows
+  const forwardX = -Math.sin(camYaw);
+  const forwardZ = -Math.cos(camYaw);
+  player.yaw = Math.atan2(forwardX, forwardZ);
+
+  // Small forward lunge step into punches/kicks
+  const lunge = move === "kick" ? 5.5 : 3.2;
+  player.vel.x += forwardX * lunge;
+  player.vel.z += forwardZ * lunge;
+
+  sfx.playWhoosh(move === "kick" ? 0.72 : 1.05);
+  flashChip(move === "punch_left" ? "lmb" : move === "punch_right" ? "rmb" : "kick");
+}
+
+function tryPlayerDodge() {
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (player.action === "dodge") return;
+
+  player.action = "dodge";
+  player.actionTime = 0;
+  player.actionDur = 0.28;
+  player.dodgeInvuln = 0.42;
+
+  // Dodge along held lateral key, or crisp right sidestep by default
+  const rightX = Math.cos(camYaw);
+  const rightZ = -Math.sin(camYaw);
+  const dir = keys["KeyA"] ? -1 : 1;
+  player.vel.x = rightX * dir * 13.5;
+  player.vel.z = rightZ * dir * 13.5;
+  sfx.playWhoosh(1.4);
+  flashChip("dodge");
+}
+
+// Exaggerated Manhattan Fist-Fight Hitbox Check (NO HEALTH BARS — pure sky-launching physics!)
+function resolvePlayerMeleeHit() {
+  if (player.hitDealtThisSwing) return;
+  const reach = player.action === "kick" ? 2.55 : 2.15;
+  const fwdX = Math.sin(player.yaw);
+  const fwdZ = Math.cos(player.yaw);
+
+  let hitAny = false;
+  for (const npc of npcManager.npcs) {
+    if (npc.action === "ragdoll") continue;
+    const dx = npc.pos.x - player.pos.x;
+    const dy = (npc.pos.y + 0.9) - (player.pos.y + 0.9);
+    const dz = npc.pos.z - player.pos.z;
+    if (Math.abs(dy) > 1.7) continue;
+    const dist = Math.hypot(dx, dz);
+    if (dist > reach) continue;
+    const dot = (dx * fwdX + dz * fwdZ) / (dist || 1);
+    if (dot < 0.22 && dist > 0.85) continue;
+
+    hitAny = true;
+    const isDuckUppercut = player.wasDuckingTimer > 0;
+    const isKick = player.action === "kick";
+    const isRight = player.action === "punch_right";
+
+    // Punchy Manhattan launch power (globally tuned for fun street-to-street arcs!)
+    const drunkBoost = 1 + player.drunk * 0.2;
+    let horizPower = isKick ? 28 : isRight ? 21 : 16;
+    let upPower = isKick ? 14.5 : isRight ? 11.5 : 8.5;
+    let popLabel = isKick ? "BOOTED!!" : isRight ? "WHAM!!" : "BAM!!";
+    let popColor = "#fff24c";
+
+    if (isDuckUppercut) {
+      upPower = 19;
+      horizPower = 24;
+      popLabel = "UPPERCUT!!";
+      popColor = "#ff4fd8";
+    }
+
+    const dirX = dist > 0.2 ? (dx / dist) * 0.55 + fwdX * 0.45 : fwdX;
+    const dirZ = dist > 0.2 ? (dz / dist) * 0.55 + fwdZ * 0.45 : fwdZ;
+    const dLen = Math.hypot(dirX, dirZ) || 1;
+
+    npcManager.launchNpc(npc, dirX / dLen, dirZ / dLen, horizPower * drunkBoost, upPower * drunkBoost, sfx, true);
+    spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.6, npc.pos.z), popLabel, popColor);
+    stats.launches++;
+    dom.statLaunches.textContent = String(stats.launches);
+  }
+
+  if (hitAny) {
+    player.hitDealtThisSwing = true;
+    hitStopTimer = 0.055; // crisp arcade hit-stop!
+    screenShake = 0.38;
+    flashAmount = 0.85;
+  }
+}
+
+// ---------------- INTERACT ([E] TALK / ORDER DRINK / APARTMENT HOOKUP) ----------------
+function findBestInteraction() {
+  // 1. If date is ready for apartment (`apt_date`) and you're on ANY 2nd-floor apartment!
+  if (player.followingDate && player.followingDate.mood === "apt_date" && player.location?.floor === "apartment") {
+    const dDate = player.pos.distanceTo(player.followingDate.pos);
+    if (dDate < 11) {
+      return {
+        type: "hookup",
+        npc: player.followingDate,
+        buildingName: player.location.building.name,
+        label: `Go to Bed with ${player.followingDate.name} ♥`
+      };
+    }
+  }
+
+  // 2. Bartender drink order counter (shows special prompt if your bar_date is with you!)
+  let best = null;
+  let bestDist = 3.8;
+  for (const inter of world.interactables) {
+    if (inter.type !== "bartender") continue;
+    const d = player.pos.distanceTo(inter.pos);
+    if (d < bestDist) {
+      bestDist = d;
+      const withDate = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 14;
+      best = {
+        type: "bartender",
+        inter,
+        label: withDate ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})` : inter.label
+      };
+    }
+  }
+
+  // 3. Nearest non-ragdoll NPC to talk / flirt / insult
+  for (const npc of npcManager.npcs) {
+    if (npc.action === "ragdoll" || npc.isBartender) continue;
+    const d = player.pos.distanceTo(npc.pos);
+    if (d < bestDist) {
+      bestDist = d;
+      best = {
+        type: "npc",
+        npc,
+        label: `Talk to ${npc.name}${npc.gender !== player.gender && npc.barId ? " ♥" : ""}`
+      };
+    }
+  }
+
+  return best;
+}
+
+function triggerInteract() {
+  const target = findBestInteraction();
+  if (!target) return;
+  document.exitPointerLock?.();
+
+  if (target.type === "hookup") {
+    pendingHookupTarget = target.npc;
+    minigame.start(player.gender, target.npc.name, target.buildingName);
+  } else if (target.type === "bartender") {
+    const dateNearby = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 16
+      ? player.followingDate
+      : null;
+    social.openBarMenu(target.inter.barId, dateNearby);
+  } else if (target.type === "npc") {
+    if (target.npc.gender !== player.gender) {
+      courting.open(target.npc);
+    } else {
+      social.openDialogue(target.npc);
+    }
+  }
+}
+
+// ---------------- UNIFIED PLAYER RAGDOLL LAUNCH (Car Smash, NPC Payback, Explosion Shockwave) ----------------
+// Full-speed 100% normal time (slow-mo disabled!) with dramatic aerial follow cam all the way up & down!
+function launchPlayerRagdoll(vx, vy, vz, bannerLabel) {
+  player.isRagdoll = true;
+  player.ragdollTime = 0;
+  player.ragdollPeakY = player.pos.y;
+  player.ragdollLabel = bannerLabel;
+  player.action = "ragdoll";
+  player.actionTime = 0;
+  player.grounded = false;
+  player.vel.set(vx, vy, vz);
+  player.ragdollSpin.set(0, 0, 0);
+  player.ragdollSpinVel.set(
+    (Math.random() > 0.5 ? 1 : -1) * (7.5 + Math.random() * 3.5),
+    (Math.random() - 0.5) * 9,
+    (Math.random() - 0.5) * 9
+  );
+  player.slowMoTimer = 0;
+  timeScale = 1.0;
+  slowMoAlpha = 0;
+  screenShake = 0.42;
+}
+
+function handlePlayerHitByCar(car) {
+  sfx.playCarSmash();
+  const carDir = car.vel.clone().normalize();
+  launchPlayerRagdoll(
+    carDir.x * 15.0 + (Math.random() - 0.5) * 3,
+    17.5,
+    carDir.z * 15.0 + (Math.random() - 0.5) * 3,
+    car.isTaxi ? "TAXI SMASH!!" : "MIDTOWN EXPRESS!!"
+  );
+  spawnImpactPop(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), car.isTaxi ? "TAXI SMASH!!" : "CAR SMASH!!", "#ffb838");
+}
+
+function handleCarExplosion(center) {
+  const distToPlayer = player.pos.distanceTo(center);
+  if (gameStarted && distToPlayer < 75) {
+    sfx.playExplosion();
+    spawnImpactPop(new THREE.Vector3(center.x, 3.0, center.z), "💥 KABOOM!!", "#ff7722");
+  }
+  if (gameStarted && distToPlayer < 32) {
+    screenShake = Math.max(screenShake, 0.55 * (1 - distToPlayer / 32));
+    showToast("💥 Two cars collided & exploded!");
+  }
+
+  // Tighter, punchier shockwave radius & impact power
+  const BLAST_RADIUS = 12;
+  for (const npc of npcManager.npcs) {
+    const dx = npc.pos.x - center.x;
+    const dz = npc.pos.z - center.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < BLAST_RADIUS && Math.abs(npc.pos.y - center.y) < 8) {
+      const falloff = 1 - dist / BLAST_RADIUS;
+      const nx = dist > 0.1 ? dx / dist : Math.cos(Math.random() * 6.28);
+      const nz = dist > 0.1 ? dz / dist : Math.sin(Math.random() * 6.28);
+      npcManager.launchNpc(npc, nx, nz, 7 + falloff * 7, 5 + falloff * 4.5, null, false, false);
+    }
+  }
+
+  if (gameStarted && !social.isOpen() && !player.isRagdoll && distToPlayer < BLAST_RADIUS && Math.abs(player.pos.y - center.y) < 8) {
+    const dx = player.pos.x - center.x;
+    const dz = player.pos.z - center.z;
+    const d2 = Math.hypot(dx, dz) || 1;
+    const falloff = 1 - Math.min(1, distToPlayer / BLAST_RADIUS);
+    launchPlayerRagdoll(
+      (dx / d2) * (7.5 + falloff * 6.5),
+      5.5 + falloff * 4.0,
+      (dz / d2) * (7.5 + falloff * 6.5),
+      "SHOCKWAVE!!"
+    );
+  }
+}
+
+// ---------------- FLOATING NPC BUBBLES & MINIMAP ----------------
+const bubblePool = new Map();
+
+const _headProj = new THREE.Vector3();
+
+function updateSpeechBubbles() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  const candidates = [];
+  for (const npc of npcManager.npcs) {
+    if (!gameStarted || isPaused || !npc.barkText || npc.barkTimer <= 0) continue;
+    if (Math.abs(npc.pos.y - player.pos.y) > 2.4) continue;
+    const dx = npc.pos.x - player.pos.x;
+    const dz = npc.pos.z - player.pos.z;
+    const distSq = dx * dx + dz * dz;
+    if (distSq < 196) candidates.push({ npc, distSq });
+  }
+  candidates.sort((a, b) => a.distSq - b.distSq);
+  const visibleSet = new Set(candidates.slice(0, 3).map((c) => c.npc.id));
+
+  for (const npc of npcManager.npcs) {
+    let el = bubblePool.get(npc.id);
+    if (!visibleSet.has(npc.id)) {
+      if (el && el.style.display !== "none") el.style.display = "none";
+      continue;
+    }
+
+    _headProj.set(npc.pos.x, npc.pos.y + 2.18, npc.pos.z).project(camera);
+    if (_headProj.z > 1) {
+      if (el && el.style.display !== "none") el.style.display = "none";
+      continue;
+    }
+
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "npc-bubble";
+      dom.bubbleLayer.appendChild(el);
+      bubblePool.set(npc.id, el);
+    }
+
+    el.style.display = "block";
+    const text = `${npc.name}: ${npc.barkText}`;
+    if (el.textContent !== text) el.textContent = text;
+    const cls = `npc-bubble ${npc.barkType}`;
+    if (el.className !== cls) el.className = cls;
+    el.style.left = `${(_headProj.x * 0.5 + 0.5) * w}px`;
+    el.style.top = `${(-_headProj.y * 0.5 + 0.5) * h}px`;
+  }
+}
+
+const mmCtx = dom.minimapCanvas.getContext("2d");
+
+function renderMinimap() {
+  const S = 150;
+  const scale = S / 160; // maps [-80..+80] to [0..150]
+  const toM = (v) => v * scale + S / 2;
+
+  mmCtx.fillStyle = "#0e1220";
+  mmCtx.fillRect(0, 0, S, S);
+
+  // Draw roads
+  mmCtx.fillStyle = "#222736";
+  [-70, 0, 70].forEach((r) => {
+    mmCtx.fillRect(toM(r - 7), 0, 14 * scale, S);
+    mmCtx.fillRect(0, toM(r - 7), S, 14 * scale);
+  });
+
+  // Draw 16 enterable buildings color-coded by type
+  for (const b of world.buildings) {
+    mmCtx.fillStyle = b.barId === "velvet" ? "#ff4fd8"
+      : b.barId === "omalleys" ? "#43f07d"
+      : b.kind === "apartment" ? "#3b8fc2"
+      : "#a67b3c";
+    mmCtx.fillRect(toM(b.minX), toM(b.minZ), b.W * scale, b.D * scale);
+  }
+
+  // Moving taxis & cars (only show alive cars)
+  for (const car of traffic.cars) {
+    if (!car.alive) continue;
+    mmCtx.fillStyle = car.isTaxi ? "#ffd028" : "#8f9bb3";
+    mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
+  }
+
+  // NPCs (highlight active bar_date or apt_date in glowing pink!)
+  for (const npc of npcManager.npcs) {
+    const isDate = npc.mood === "bar_date" || npc.mood === "apt_date";
+    mmCtx.fillStyle = isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = isDate ? 3.2 : 1.5;
+    mmCtx.beginPath();
+    mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
+    mmCtx.fill();
+  }
+
+  // Player marker + facing cone
+  const px = toM(player.pos.x);
+  const pz = toM(player.pos.z);
+  mmCtx.fillStyle = "#48e5ff";
+  mmCtx.beginPath();
+  mmCtx.arc(px, pz, 3.6, 0, Math.PI * 2);
+  mmCtx.fill();
+  mmCtx.strokeStyle = "#ffffff";
+  mmCtx.lineWidth = 1.6;
+  mmCtx.beginPath();
+  mmCtx.moveTo(px, pz);
+  mmCtx.lineTo(px + Math.sin(player.yaw) * 8, pz + Math.cos(player.yaw) * 8);
+  mmCtx.stroke();
+}
+
+// ---------------- UPDATE PLAYER MOVEMENT & PHYSICS ----------------
+function updatePlayer(dt, rawDt) {
+  // Smooth buzz sobering over time
+  if (player.drunk > 0) {
+    player.drunk = Math.max(0, player.drunk - rawDt * 0.0045);
+  }
+  if (player.wasDuckingTimer > 0) player.wasDuckingTimer -= dt;
+  if (player.dodgeInvuln > 0) player.dodgeInvuln -= dt;
+
+  // Arrow-key camera look fallback
+  const arrowSens = 2.0 * rawDt;
+  if (keys["ArrowLeft"]) camYaw += arrowSens;
+  if (keys["ArrowRight"]) camYaw -= arrowSens;
+  if (keys["ArrowUp"]) camPitch = Math.max(-0.35, camPitch - arrowSens * 0.7);
+  if (keys["ArrowDown"]) camPitch = Math.min(1.05, camPitch + arrowSens * 0.7);
+
+  // Slow-mo disabled: keep full 100% normal speed at all times!
+  timeScale = 1.0;
+  slowMoAlpha = 0;
+
+  // 1. PLAYER AIRBORNE RAGDOLL LAUNCH (Car Smash, NPC Payback Punch, or Explosion Shockwave!)
+  if (player.isRagdoll) {
+    player.ragdollTime += rawDt;
+    player.actionTime += dt;
+    player.vel.y -= 21.0 * dt;
+    player.pos.addScaledVector(player.vel, dt);
+    player.ragdollSpin.addScaledVector(player.ragdollSpinVel, dt);
+    if (player.pos.y > player.ragdollPeakY) player.ragdollPeakY = player.pos.y;
+
+    const bounced = world.resolveRagdollBounce(player.pos, player.vel, 0.5);
+    if (bounced) {
+      player.ragdollSpinVel.multiplyScalar(0.6);
+      sfx.playBounce();
+    }
+
+    const horizSpd = Math.hypot(player.vel.x, player.vel.z);
+    if (player.actionTime > 0.55 && horizSpd < 1.5 && Math.abs(player.vel.y) < 1.1) {
+      player.isRagdoll = false;
+      player.action = "get_up";
+      player.actionTime = 0;
+      player.actionDur = 1.7;
+      player.vel.set(0, 0, 0);
+      showToast("🤕 Slowly getting back up...");
+    }
+
+    player.rig.root.position.copy(player.pos);
+    player.rig.root.rotation.y = player.yaw;
+    animateCharacterRig(player.rig, dt, {
+      speed: 0, drunk: player.drunk, grounded: false,
+      action: "ragdoll", actionTime: player.actionTime, actionDur: 3, ragdollSpin: player.ragdollSpin
+    });
+    return;
+  }
+
+  // 1b. STAYING IN BED FOR 20 SECONDS POST-HOOKUP!
+  if (player.action === "in_bed") {
+    player.bedRestTimer -= rawDt;
+    player.actionTime += dt;
+    player.vel.set(0, 0, 0);
+    if (player.bedRestTimer <= 0) {
+      player.bedRestTimer = 0;
+      player.bedPartner = null;
+      if (player.bedExitPos) player.pos.copy(player.bedExitPos);
+      player.action = "get_up";
+      player.actionTime = 0;
+      player.actionDur = 1.3;
+      showToast("✨ Refreshed & ready to hit Manhattan again!");
+    }
+    player.rig.root.position.copy(player.pos);
+    player.rig.root.rotation.y = player.yaw;
+    animateCharacterRig(player.rig, dt, {
+      speed: 0, drunk: player.drunk, grounded: true,
+      action: "in_bed", actionTime: player.actionTime, actionDur: player.actionDur
+    });
+    return;
+  }
+
+  // 2. SLOWLY GETTING BACK UP OR DRUNK STUMBLE FALL
+  if (player.action === "get_up" || player.action === "stumble_fall") {
+    player.actionTime += dt;
+    player.vel.x *= 0.85;
+    player.vel.z *= 0.85;
+    player.vel.y -= 24 * dt;
+    player.pos.addScaledVector(player.vel, dt);
+    player.grounded = world.resolveActorCollision(player.pos, player.vel, 0.42, 1.75);
+    if (player.actionTime >= player.actionDur) {
+      if (player.action === "stumble_fall") {
+        player.action = "get_up";
+        player.actionTime = 0;
+        player.actionDur = 1.6;
+      } else {
+        player.action = "none";
+        player.actionTime = 0;
+      }
+    }
+    player.rig.root.position.copy(player.pos);
+    player.rig.root.rotation.y = player.yaw;
+    animateCharacterRig(player.rig, dt, {
+      speed: 0, drunk: player.drunk, grounded: true,
+      action: player.action, actionTime: player.actionTime, actionDur: player.actionDur
+    });
+    return;
+  }
+
+  // 3. STANDARD MOVEMENT + DUCK + COMBAT SWINGS
+  const isDuckHeld = !!(keys["KeyC"] || keys["ControlLeft"] || keys["ControlRight"]);
+  if (isDuckHeld && (player.action === "none" || player.action === "duck")) {
+    player.action = "duck";
+    player.wasDuckingTimer = 0.48;
+    dom.chips.duck.classList.add("active");
+  } else {
+    dom.chips.duck.classList.remove("active");
+    if (player.action === "duck") player.action = "none";
+  }
+
+  // Advance timed combat / dodge action
+  if (player.action === "punch_left" || player.action === "punch_right" || player.action === "kick" || player.action === "dodge") {
+    player.actionTime += dt;
+    // Active hitbox window during punch/kick peak!
+    if ((player.action === "punch_left" || player.action === "punch_right" || player.action === "kick")
+      && player.actionTime > player.actionDur * 0.25 && player.actionTime < player.actionDur * 0.72) {
+      resolvePlayerMeleeHit();
+    }
+    if (player.actionTime >= player.actionDur) {
+      player.action = "none";
+      player.actionTime = 0;
+    }
+  }
+
+  // Input directional vector relative to camera yaw
+  let ix = 0;
+  let iz = 0;
+  if (!anyUiModalOpen()) {
+    if (keys["KeyW"]) iz += 1;
+    if (keys["KeyS"]) iz -= 1;
+    if (keys["KeyA"]) ix -= 1;
+    if (keys["KeyD"]) ix += 1;
+  }
+
+  const fwdX = -Math.sin(camYaw);
+  const fwdZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw);
+  const rightZ = -Math.sin(camYaw);
+
+  let moveX = fwdX * iz + rightX * ix;
+  let moveZ = fwdZ * iz + rightZ * ix;
+  const moveLen = Math.hypot(moveX, moveZ);
+
+  if (player.action !== "dodge") {
+    const sprinting = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
+    const baseSpeed = isDuckHeld ? 2.8 : sprinting ? 9.4 : 6.0;
+
+    if (moveLen > 0.01) {
+      moveX /= moveLen;
+      moveZ /= moveLen;
+
+      // Drunken steering sway when intoxicated!
+      if (player.drunk > 0.2) {
+        const sway = Math.sin(performance.now() * 0.0028) * player.drunk * 0.42;
+        const px = -moveZ;
+        const pz = moveX;
+        moveX += px * sway;
+        moveZ += pz * sway;
+        const nl = Math.hypot(moveX, moveZ) || 1;
+        moveX /= nl;
+        moveZ /= nl;
+      }
+
+      const accel = player.grounded ? 16 : 6.5;
+      player.vel.x += (moveX * baseSpeed - player.vel.x) * Math.min(1, dt * accel);
+      player.vel.z += (moveZ * baseSpeed - player.vel.z) * Math.min(1, dt * accel);
+
+      // Rotate character smoothly toward travel direction (unless mid-punch)
+      if (player.action === "none" || player.action === "duck") {
+        const targetYaw = Math.atan2(moveX, moveZ);
+        let diff = targetYaw - player.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        player.yaw += diff * Math.min(1, dt * 12);
+      }
+
+      if (player.grounded) {
+        sfx.playStep(!!player.location?.building);
+      }
+
+      // Rare hilarious drunken trip if sprinting while completely wasted!
+      if (player.drunk > 0.78 && sprinting && player.grounded && player.action === "none" && Math.random() < dt * 0.16) {
+        player.action = "stumble_fall";
+        player.actionTime = 0;
+        player.actionDur = 1.6;
+        showToast("🥴 Too many drinks — you tripped on the curb!");
+      }
+    } else if (player.grounded) {
+      player.vel.x *= Math.max(0, 1 - dt * 12);
+      player.vel.z *= Math.max(0, 1 - dt * 12);
+    }
+  } else {
+    player.vel.x *= Math.max(0, 1 - dt * 5);
+    player.vel.z *= Math.max(0, 1 - dt * 5);
+  }
+
+  // Gravity & 3D World Collision (smooth grounded probe prevents vertical micro-bounce!)
+  const prevPx = player.pos.x;
+  const prevPz = player.pos.z;
+  player.vel.y = player.grounded ? -0.25 : player.vel.y - 24.0 * dt;
+  player.pos.addScaledVector(player.vel, dt);
+  player.grounded = world.resolveActorCollision(player.pos, player.vel, 0.42, isDuckHeld ? 1.15 : 1.75);
+  const actualPlayerSpeed = Math.hypot(player.pos.x - prevPx, player.pos.z - prevPz) / Math.max(0.001, dt);
+  player.speed = actualPlayerSpeed < 0.15 ? 0 : Math.min(11, actualPlayerSpeed);
+
+  // Sync character 3D rig & procedural animation
+  player.rig.root.position.copy(player.pos);
+  player.rig.root.rotation.y = player.yaw;
+  animateCharacterRig(player.rig, dt, {
+    speed: player.speed,
+    drunk: player.drunk,
+    grounded: player.grounded,
+    action: player.action,
+    actionTime: player.actionTime,
+    actionDur: player.actionDur
+  });
+}
+
+// ---------------- 3RD-PERSON & SLOW-MO CAMERA UPDATE ----------------
+const smoothCamPos = new THREE.Vector3(-15, 4, -15);
+const smoothLookAt = new THREE.Vector3(-12, 1.5, -10);
+
+const _camPivot = new THREE.Vector3();
+const _camIdeal = new THREE.Vector3();
+const _camSafe = new THREE.Vector3();
+
+function updateCamera(rawDt) {
+  if (!gameStarted) {
+    titleOrbitAngle += rawDt * 0.18;
+    const rad = 46;
+    camera.position.set(Math.cos(titleOrbitAngle) * rad, 24 + Math.sin(titleOrbitAngle * 1.5) * 4, Math.sin(titleOrbitAngle) * rad);
+    camera.lookAt(0, 6, 0);
+    return;
+  }
+
+  if (player.isRagdoll) {
+    camYaw += rawDt * 0.65;
+    const dist = 7.0;
+    _camPivot.set(player.pos.x, player.pos.y + 0.9, player.pos.z);
+    _camIdeal.set(
+      _camPivot.x + Math.sin(camYaw) * dist,
+      Math.max(1.8, _camPivot.y + 2.2),
+      _camPivot.z + Math.cos(camYaw) * dist
+    );
+    world.raycastCamera(_camPivot, _camIdeal, _camSafe);
+    smoothCamPos.lerp(_camSafe, Math.min(1, rawDt * 10));
+    smoothLookAt.lerp(_camPivot, Math.min(1, rawDt * 14));
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
+    return;
+  }
+
+  if (player.action === "in_bed") {
+    // Cozy angled 2F apartment camera framing you (and your partner!) lying cleanly on the Queen Bed!
+    _camPivot.set(player.pos.x + 0.52, player.pos.y + 0.2, player.pos.z - 0.75);
+    _camIdeal.set(player.pos.x + 2.85, player.pos.y + 2.05, player.pos.z + 1.55);
+    world.raycastCamera(_camPivot, _camIdeal, _camSafe);
+    smoothCamPos.lerp(_camSafe, Math.min(1, rawDt * 6));
+    smoothLookAt.lerp(_camPivot, Math.min(1, rawDt * 8));
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
+    return;
+  }
+
+  _camPivot.set(
+    player.pos.x,
+    player.pos.y + (player.action === "duck" ? 1.15 : 1.58),
+    player.pos.z
+  );
+
+  const desiredDist = player.location?.building && player.location.floor !== "roof" ? 3.45 : 4.55;
+  const cosP = Math.cos(camPitch);
+  const sinP = Math.sin(camPitch);
+
+  _camIdeal.set(
+    _camPivot.x + Math.sin(camYaw) * cosP * desiredDist,
+    _camPivot.y + sinP * desiredDist + 0.35,
+    _camPivot.z + Math.cos(camYaw) * cosP * desiredDist
+  );
+
+  world.raycastCamera(_camPivot, _camIdeal, _camSafe);
+
+  if (screenShake > 0) {
+    _camSafe.x += (Math.random() - 0.5) * screenShake;
+    _camSafe.y += (Math.random() - 0.5) * screenShake;
+    screenShake = Math.max(0, screenShake - rawDt * 2.2);
+  }
+
+  smoothCamPos.lerp(_camSafe, Math.min(1, rawDt * 18));
+  smoothLookAt.lerp(_camPivot, Math.min(1, rawDt * 22));
+  camera.position.copy(smoothCamPos);
+  camera.lookAt(smoothLookAt);
+
+  if (player.drunk > 0.15) {
+    camera.rotation.z += Math.sin(performance.now() * 0.0021) * player.drunk * 0.085;
+  }
+}
+
+// ---------------- HUD UPDATE ----------------
+function updateHud() {
+  player.location = world.getLocationAt(player.pos);
+  dom.locationName.textContent = player.location.name.toUpperCase();
+  dom.locationSub.textContent = player.location.sub;
+  updateDateBanner();
+
+  // Move single dynamic interior light inside whichever building the player is currently in!
+  const b = player.location.building;
+  if (b && player.location.floor !== "roof") {
+    const ly = player.location.floor === "apartment" ? b.floor2Y + 3.4 : b.floor1Y + 3.6;
+    interiorLight.position.set(b.cx - 1.5, ly, b.cz);
+    interiorLight.color.setHex(
+      b.barId === "velvet" ? 0xff92e8 : b.barId === "omalleys" ? 0xffc66e : 0xfff0d6
+    );
+    interiorLight.intensity = 22;
+  } else {
+    interiorLight.intensity = 0;
+  }
+
+  // Intoxication / Buzz bar
+  const pct = Math.round(player.drunk * 100);
+  dom.buzzFill.style.width = `${pct}%`;
+  dom.buzzLabel.textContent = pct >= 80 ? "WASTED"
+    : pct >= 55 ? "HAMMERED"
+    : pct >= 30 ? "BUZZED"
+    : pct >= 10 ? "TIPSY"
+    : "SOBER";
+
+  // Context prompt pill
+  if (!anyUiModalOpen() && !isPaused && !player.isRagdoll && player.action !== "in_bed") {
+    const inter = findBestInteraction();
+    if (inter) {
+      dom.promptText.textContent = inter.label;
+      dom.promptPill.classList.remove("hidden");
+    } else {
+      dom.promptPill.classList.add("hidden");
+    }
+  } else {
+    dom.promptPill.classList.add("hidden");
+  }
+}
+
+// ---------------- MAIN ANIMATION LOOP ----------------
+let lastTime = performance.now();
+let frameCount = 0;
+let fpsFrames = 0;
+let fpsLastCheck = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  frameCount++;
+  fpsFrames++;
+  if (now - fpsLastCheck >= 500) {
+    const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
+    if (dom.fpsPill) dom.fpsPill.textContent = `${fps} FPS · ${renderer.info.render.calls} DC`;
+    fpsFrames = 0;
+    fpsLastCheck = now;
+  }
+
+  if (flashAmount > 0) flashAmount = Math.max(0, flashAmount - rawDt * 4.5);
+
+  let simDt = rawDt * timeScale;
+  if (hitStopTimer > 0) {
+    hitStopTimer -= rawDt;
+    simDt = rawDt * 0.05;
+  }
+
+  if (!isPaused && !minigame.isOpen()) {
+    if (gameStarted && !anyUiModalOpen() && hecklerCooldown > 0) {
+      hecklerCooldown -= rawDt;
+    }
+
+    traffic.update(
+      simDt,
+      player,
+      npcManager.npcs,
+      sfx,
+      (car) => {
+        if (gameStarted && !social.isOpen()) handlePlayerHitByCar(car);
+      },
+      (npc, car) => {
+        const dir = car.vel.clone().normalize();
+        npcManager.launchNpc(npc, dir.x, dir.z, 19, 12.5, sfx, false, false);
+        spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.5, npc.pos.z), "CAB SMASH!", "#ffb838");
+      },
+      (center) => handleCarExplosion(center)
+    );
+
+    if (gameStarted) {
+      updatePlayer(simDt, rawDt);
+    }
+
+    npcManager.update(
+      simDt,
+      player,
+      social.activeNpc || courting.activeNpc,
+      sfx,
+      (npc, dist) => {
+        if (dist > stats.bestDist) {
+          stats.bestDist = dist;
+          dom.statBestDist.textContent = `${dist}m`;
+        }
+        showToast(`🚀 Launched ${npc.name} ${dist}m across Manhattan!`);
+      },
+      (attacker) => {
+        if (!gameStarted || anyUiModalOpen() || player.isRagdoll) return;
+        if (player.action === "duck" || player.dodgeInvuln > 0) {
+          spawnImpactPop(new THREE.Vector3(player.pos.x, player.pos.y + 1.9, player.pos.z), "DODGED!", "#48e5ff");
+          sfx.playWhoosh(1.5);
+          return;
+        }
+        // NPC punches player -> full-speed ragdoll launch + ends NPC hostility!
+        const dx = player.pos.x - attacker.pos.x;
+        const dz = player.pos.z - attacker.pos.z;
+        const len = Math.hypot(dx, dz) || 1;
+        sfx.playPunchHit(true);
+        launchPlayerRagdoll(
+          (dx / len) * 17.5,
+          10.5,
+          (dz / len) * 17.5,
+          `${attacker.name.toUpperCase()} GOT YOU BACK!`
+        );
+        spawnImpactPop(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), "WHAM!!", "#ff4c65");
+
+        // Payback landed -> NPC calms down & stops chasing you!
+        attacker.mood = "chill";
+        attacker.vibe = Math.max(attacker.vibe, 35);
+        attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
+        attacker.barkType = "normal";
+        attacker.barkTimer = 3.5;
+      },
+      (hecklerNpc) => {
+        // Street heckler stops player & auto-pops an insult confrontation!
+        if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || hecklerCooldown > 0) {
+          return false;
+        }
+        hecklerCooldown = 20.0;
+        document.exitPointerLock?.();
+        courting.openConfrontation(hecklerNpc);
+        return true;
+      }
+    );
+
+    const doorActors = gameStarted ? [player, ...npcManager.npcs] : npcManager.npcs;
+    world.updateDoors(simDt, doorActors, sfx);
+
+    if (gameStarted) {
+      updateHud();
+      if (frameCount % 3 === 0) renderMinimap();
+    }
+  }
+
+  updateCamera(rawDt);
+  if (frameCount % 2 === 0) updateSpeechBubbles();
+
+  // Direct single-pass render when sober; switch to sRGB-corrected Drunk Warble shader only when intoxicated!
+  const drunkVal = gameStarted ? player.drunk : 0;
+  const needPost = drunkVal > 0.01;
+  if (needPost) {
+    postUniforms.uTime.value = now * 0.001;
+    postUniforms.uDrunk.value = drunkVal;
+    postUniforms.uSlowMo.value = 0;
+    postUniforms.uFlash.value = flashAmount;
+    renderer.setRenderTarget(renderTarget);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(postScene, postCam);
+  } else {
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+  }
+}
+
+requestAnimationFrame(loop);

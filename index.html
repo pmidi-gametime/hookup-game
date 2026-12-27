@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOOKUP — Manhattan 3rd-Person Social Brawler</title>
+  <link rel="stylesheet" href="styles.css?v=5" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Overhead NPC floating speech / flirt bubbles projected to screen -->
+  <div id="bubbleLayer" aria-hidden="true"></div>
+
+  <!-- Arcade hit & launch popups -->
+  <div id="impactLayer" aria-hidden="true"></div>
+
+  <!-- Slow-mo car smash banner -->
+  <div id="slowMoBanner" class="hidden">
+    <div class="slowmo-kicker">MIDTOWN EXPRESS</div>
+    <div id="slowMoTitle" class="slowmo-title">TAXI SMASH!</div>
+    <div id="slowMoSub" class="slowmo-sub">AIRTIME 0.0s · ALTITUDE 0m</div>
+  </div>
+
+  <!-- Apartment Bed Comedy Minigame Overlay -->
+  <div id="minigameOverlay" class="hidden">
+    <div class="minigame-card">
+      <div class="minigame-header">
+        <div>
+          <div id="minigameTitle" class="minigame-title">🌭 SPECIAL DELIVERY</div>
+          <div id="minigameHint" class="minigame-hint">Press [SPACE] or CLICK to time it!</div>
+        </div>
+        <button id="minigameSkipBtn" class="btn-secondary">Skip ▶</button>
+      </div>
+      <canvas id="minigameCanvas" width="540" height="360"></canvas>
+    </div>
+  </div>
+
+  <!-- Cheeky Apartment Hookup Montage Overlay -->
+  <div id="hookupOverlay" class="hidden">
+    <div class="hookup-card">
+      <div class="hookup-hearts">♥ ♥ ♥</div>
+      <div id="hookupTitle" class="hookup-title">MEANWHILE, UPSTAIRS...</div>
+      <div id="hookupText" class="hookup-text">The neon sign buzzes outside the window. The skyline keeps its secrets.</div>
+      <div id="hookupBonus" class="hookup-bonus">★ CONFIDENCE BOOST · +1 HOOKUP</div>
+      <button id="hookupContinueBtn" class="btn-primary">Head Back Out</button>
+    </div>
+  </div>
+
+  <!-- TITLE / CHARACTER SELECT SCREEN -->
+  <div id="titleScreen">
+    <div class="title-backdrop"></div>
+    <div class="title-panel">
+      <div class="title-eyebrow">4-BLOCK MANHATTAN · 3RD-PERSON OPEN SANDBOX</div>
+      <h1 class="game-title">HOOKUP</h1>
+      <p class="title-tagline">
+        Roam 4 enterable skyscraper blocks, jump rooftops, dodge yellow cabs, get hammered at
+        <strong>The Velvet Tap</strong> &amp; <strong>O'Malley's Dive</strong>, flirt your way to an apartment,
+        or launch anyone across 5th Avenue with zero health bars.
+      </p>
+
+      <div class="gender-heading">CHOOSE YOUR CHARACTER</div>
+      <div class="gender-grid">
+        <button id="pickManBtn" class="gender-card selected" data-gender="man">
+          <div class="gender-icon">🕺</div>
+          <div class="gender-name">PLAY AS MAN</div>
+          <div class="gender-desc">Women in both bars flirt &amp; hit on you. Full 3rd-person style.</div>
+        </button>
+        <button id="pickWomanBtn" class="gender-card" data-gender="woman">
+          <div class="gender-icon">💃</div>
+          <div class="gender-name">PLAY AS WOMAN</div>
+          <div class="gender-desc">Men in both bars flirt &amp; hit on you. Full 3rd-person style.</div>
+        </button>
+      </div>
+
+      <button id="startGameBtn" class="btn-start">▶ HIT THE STREETS</button>
+
+      <div class="title-controls-strip">
+        <span><b>WASD</b> Move</span>
+        <span><b>Mouse</b> Camera</span>
+        <span><b>Space</b> Jump</span>
+        <span><b>LMB / J</b> Left Punch</span>
+        <span><b>RMB / K</b> Right Punch</span>
+        <span><b>F</b> Kick</span>
+        <span><b>C / Ctrl</b> Duck</span>
+        <span><b>Q</b> Dodge</span>
+        <span><b>E</b> Talk / Drink / Doors</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Location & Active Date -->
+    <div class="hud-top-left">
+      <div class="location-pill">
+        <span class="loc-dot"></span>
+        <div>
+          <div id="locationName" class="loc-name">MIDTOWN CROSSROADS</div>
+          <div id="locationSub" class="loc-sub">5th Ave &amp; 42nd St · Ground Level</div>
+        </div>
+      </div>
+      <div id="dateBanner" class="date-banner hidden">
+        <span class="date-heart">♥</span>
+        <span id="dateBannerText">Chloe is following you — lead them into any Apartment!</span>
+      </div>
+      <div id="statsMini" class="stats-mini">
+        <span>🥊 Launches: <b id="statLaunches">0</b></span>
+        <span>📏 Best: <b id="statBestDist">0m</b></span>
+        <span>♥ Hookups: <b id="statHookups">0</b></span>
+      </div>
+    </div>
+
+    <!-- Top Right: Buzz Meter & Quick Hints -->
+    <div class="hud-top-right">
+      <div class="buzz-card">
+        <div class="buzz-header">
+          <span>🍸 BUZZ</span>
+          <span id="buzzLabel">SOBER</span>
+        </div>
+        <div class="buzz-track">
+          <div id="buzzFill" class="buzz-fill" style="width: 0%"></div>
+        </div>
+      </div>
+      <div class="quick-pills">
+        <span id="fpsPill" class="mini-pill">-- FPS</span>
+        <span id="timePill" class="mini-pill">[T] MIDNIGHT</span>
+        <span class="mini-pill">[Esc] Menu</span>
+      </div>
+    </div>
+
+    <!-- Bottom Center: Prompt Pill -->
+    <div id="promptPill" class="prompt-pill hidden">
+      <span class="prompt-key">E</span>
+      <span id="promptText">Talk to Stranger</span>
+    </div>
+
+    <!-- Bottom Left: Combat Moveset -->
+    <div class="combat-bar">
+      <div class="move-chip" id="chipLmb"><b>LMB</b> Left Jab</div>
+      <div class="move-chip" id="chipRmb"><b>RMB</b> Right Hook</div>
+      <div class="move-chip" id="chipKick"><b>F</b> Big Kick</div>
+      <div class="move-chip" id="chipDuck"><b>C</b> Duck</div>
+      <div class="move-chip" id="chipDodge"><b>Q</b> Dodge</div>
+      <div class="move-chip" id="chipJump"><b>Space</b> Jump</div>
+    </div>
+
+    <!-- Bottom Right: Mini Radar Compass -->
+    <div class="minimap-wrap">
+      <canvas id="minimapCanvas" width="150" height="150"></canvas>
+      <div class="minimap-legend">
+        <span style="color:#ff4fd8">■ Velvet</span>
+        <span style="color:#43f07d">■ O'Malley's</span>
+        <span style="color:#4dc9ff">■ Apts</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- OPPOSITE-GENDER COURTING BACK-AND-FORTH DIALOGUE POPUP -->
+  <div id="courtingModal" class="modal-center hidden">
+    <div class="courting-card">
+      <div class="court-top-bar">
+        <div id="courtOddsBadge" class="court-odds low">Flirt Odds: ~35%</div>
+        <div class="court-top-actions">
+          <button id="courtQuickFightBtn" class="btn-mini-danger" title="Pick a fight">🥊 Fight</button>
+          <button id="courtQuickCloseBtn" class="btn-icon" title="Walk away [Esc]">✕</button>
+        </div>
+      </div>
+
+      <div class="courting-headshots">
+        <div id="courtPlayerBox" class="headshot-box">
+          <canvas id="courtPlayerCanvas" width="112" height="112"></canvas>
+          <div id="courtPlayerName" class="headshot-label">YOU</div>
+        </div>
+        <div class="court-center-meters">
+          <div id="courtNpcSub" class="court-npc-sub">The Velvet Tap · Sober</div>
+          <div class="court-meter">
+            <span>♥ Vibe</span>
+            <div class="dlg-bar"><div id="courtVibeFill" class="dlg-bar-fill vibe"></div></div>
+          </div>
+          <div class="court-meter">
+            <span>🍸 Drunk</span>
+            <div class="dlg-bar"><div id="courtDrunkFill" class="dlg-bar-fill drunk"></div></div>
+          </div>
+        </div>
+        <div id="courtNpcBox" class="headshot-box">
+          <canvas id="courtNpcCanvas" width="112" height="112"></canvas>
+          <div id="courtNpcName" class="headshot-label">Chloe</div>
+        </div>
+      </div>
+
+      <div id="courtSpeakerTag" class="court-speaker-tag">CHLOE</div>
+      <div id="courtSpeech" class="court-speech-big">"Bold move walking up to me. Impress me."</div>
+
+      <div id="courtChoices" class="court-choices-grid"></div>
+    </div>
+  </div>
+
+  <!-- DIALOGUE PANEL (Same-Gender & Casual Banter) -->
+  <div id="dialogueModal" class="modal-dock hidden">
+    <div class="dialogue-card">
+      <div class="dialogue-top">
+        <div>
+          <div id="dlgName" class="dlg-name">Chloe</div>
+          <div id="dlgRole" class="dlg-role">The Velvet Tap · Tipsy · Flirting</div>
+        </div>
+        <div class="dlg-meters">
+          <div class="dlg-meter-wrap">
+            <span>♥ Vibe</span>
+            <div class="dlg-bar"><div id="dlgVibeFill" class="dlg-bar-fill vibe"></div></div>
+          </div>
+          <div class="dlg-meter-wrap">
+            <span>🍺 Tipsy</span>
+            <div class="dlg-bar"><div id="dlgDrunkFill" class="dlg-bar-fill drunk"></div></div>
+          </div>
+        </div>
+      </div>
+      <div id="dlgText" class="dlg-text">"Buy me a drink or are you just gonna stand there looking dangerous?"</div>
+      <div id="dlgChoices" class="dlg-choices"></div>
+    </div>
+  </div>
+
+  <!-- BAR DRINK MENU MODAL -->
+  <div id="barModal" class="modal-center hidden">
+    <div class="panel-card">
+      <div class="panel-header">
+        <div>
+          <div id="barModalTitle" class="panel-title">THE VELVET TAP</div>
+          <div id="barModalSub" class="panel-sub">Order a drink — more buzz warbles your vision &amp; loosens lips</div>
+        </div>
+        <button id="closeBarModalBtn" class="btn-icon">✕</button>
+      </div>
+      <div id="drinkList" class="drink-list"></div>
+    </div>
+  </div>
+
+  <!-- PAUSE / TELEPORT / SETTINGS MODAL -->
+  <div id="pauseModal" class="modal-center hidden">
+    <div class="panel-card pause-card">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">PAUSED — MIDTOWN</div>
+          <div class="panel-sub">Click Resume to lock cursor and jump right back in</div>
+        </div>
+        <button id="resumeBtn" class="btn-primary">▶ Resume</button>
+      </div>
+
+      <div class="pause-section">
+        <div class="section-label">QUICK TELEPORT (TEST &amp; EXPLORE)</div>
+        <div class="warp-grid">
+          <button class="btn-warp" data-warp="center">🚕 5th &amp; 42nd Crossroads</button>
+          <button class="btn-warp" data-warp="velvet">🍸 The Velvet Tap (Bar 1)</button>
+          <button class="btn-warp" data-warp="omalleys">🍺 O'Malley's Dive (Bar 2)</button>
+          <button class="btn-warp" data-warp="rooftop">🏙️ Jumpable Rooftops</button>
+          <button class="btn-warp" data-warp="apartment">🛏️ Nearby Apartment (2F)</button>
+          <button class="btn-warp" data-warp="bodega">🏪 24/7 Corner Bodega</button>
+          <button id="testMinigameBtn" class="btn-warp" style="border-color: rgba(255, 79, 216, 0.55);">🎮 Test Bed Minigame</button>
+          <button id="testDrinkBtn" class="btn-warp" style="border-color: rgba(255, 184, 56, 0.55);">🍸 Test Drink Pour</button>
+        </div>
+      </div>
+
+      <div class="pause-section">
+        <div class="section-label">SETTINGS</div>
+        <div class="setting-row">
+          <label for="sensSlider">Mouse Sensitivity</label>
+          <input id="sensSlider" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+        </div>
+        <div class="setting-row">
+          <label for="invertYToggle">Invert Camera Y</label>
+          <input id="invertYToggle" type="checkbox" checked />
+        </div>
+        <div class="setting-row">
+          <label for="muteToggle">Mute Audio</label>
+          <input id="muteToggle" type="checkbox" />
+        </div>
+        <div class="setting-row">
+          <label>Lighting Mood</label>
+          <button id="cycleTimeBtn" class="btn-secondary">Cycle Dusk / Night / Day</button>
+        </div>
+      </div>
+
+      <div class="pause-footer">
+        <button id="soberUpBtn" class="btn-secondary">☕ Sober Up</button>
+        <button id="backTitleBtn" class="btn-danger">Switch Man / Woman</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toastStack" aria-live="polite"></div>
+
+  <script type="module" src="src/main.js?v=21"></script>
+</body>
+</html>

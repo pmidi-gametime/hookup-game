@@ -1,0 +1,1245 @@
+// ============================================================================
+// HOOKUP — Apartment Bed Comedy Minigames (Stylized Arcade Canvas 2D)
+// 1. Man:   "Steaming Bun" timing game (Hot Dog into swaying steaming bun -> ketchup squirts!)
+// 2. Woman: "Cucumber Wash" W/S rhythm game (starts slow, speeds up -> sparkling soap finish!)
+// ============================================================================
+
+const DRINK_VISUALS = {
+  martini: { color: "#4e2a1e", foam: "#e8d2b5", label: "Espresso Martini" },
+  old_fashioned: { color: "#d4731e", foam: "#ffd18c", label: "Old Fashioned" },
+  velvet_shot: { color: "#ff4fd8", foam: "#ffc2f2", label: "Velvet Mezcal" },
+  water: { color: "#7ce6ff", foam: "#e6fbff", label: "Club Soda & Lime" },
+  stout: { color: "#2b1912", foam: "#f5ebd6", label: "O'Malley's Stout" },
+  boilermaker: { color: "#e09c26", foam: "#fff2cc", label: "Midtown Boilermaker" },
+  rocket_fuel: { color: "#43f07d", foam: "#ccffdc", label: "Mystery Top-Shelf" },
+  coffee: { color: "#3d2214", foam: "#c79e79", label: "Diner Coffee" }
+};
+
+function hexToCss(num) {
+  return "#" + (num >>> 0).toString(16).padStart(6, "0");
+}
+
+export class HookupMinigame {
+  constructor(dom, sfx, onComplete, onCancel) {
+    this.dom = dom;
+    this.sfx = sfx;
+    this.onComplete = onComplete;
+    this.onCancel = onCancel;
+    this.canvas = dom.minigameCanvas;
+    this.ctx = this.canvas.getContext("2d");
+
+    this.active = false;
+    this.mode = "man"; // "man" | "woman" | "drink"
+    this.partnerName = "Date";
+    this.buildingName = "Apartment";
+    this.drinkData = null;
+    this.playerAppearance = null;
+    this.playerDrunk = 0;
+    this.rafId = 0;
+    this.lastTs = 0;
+    this.state = null;
+
+    this._onKeyDown = (e) => this._handleKey(e);
+    this._onPointerDown = () => this._handleActionClick();
+    this._onMouseMove = (e) => this._handleMouseMove(e);
+
+    this.canvas.addEventListener("mousedown", this._onPointerDown);
+    window.addEventListener("mousemove", this._onMouseMove);
+    dom.minigameSkipBtn.addEventListener("click", () => this._finish(true));
+  }
+
+  isOpen() {
+    return this.active;
+  }
+
+  start(gender, partnerName, buildingName) {
+    this.mode = gender === "woman" ? "woman" : "man";
+    this.partnerName = partnerName || "Your Date";
+    this.buildingName = buildingName || "Midtown Apartment";
+    this.drinkData = null;
+    this.active = true;
+
+    if (this.mode === "man") {
+      this.dom.minigameTitle.textContent = "🌭 SPECIAL DELIVERY";
+      this.dom.minigameHint.textContent = "Press [SPACE] or CLICK when the hot dog lines up with the swaying steaming bun!";
+      this._initHotDogState();
+    } else {
+      this.dom.minigameTitle.textContent = "🥒 SQUEAKY CLEAN RHYTHM";
+      this.dom.minigameHint.textContent = "Wash the cucumber in rhythm! Press [W] for UP and [S] for DOWN — starts slow, gets faster!";
+      this._initCucumberState();
+    }
+
+    this.dom.minigameOverlay.classList.remove("hidden");
+    window.addEventListener("keydown", this._onKeyDown);
+    this.lastTs = performance.now();
+    this.rafId = requestAnimationFrame((ts) => this._tick(ts));
+  }
+
+  startDrinkPour(drink, playerAppearance, currentDrunk = 0) {
+    this.mode = "drink";
+    this.drinkData = drink || { id: "old_fashioned", name: "Midtown Old Fashioned", buzz: 0.25 };
+    this.playerAppearance = playerAppearance || { gender: "man", skinColor: 0xe8b58a, hairColor: 0x1c1717, topColor: 0x263859 };
+    this.playerDrunk = currentDrunk;
+    this.active = true;
+
+    this.dom.minigameTitle.textContent = `🍸 DRINK UP: ${this.drinkData.name.toUpperCase()}`;
+    this.dom.minigameHint.textContent = "Move MOUSE UP to tilt the glass & pour into your mouth — move DOWN to ease off before spilling!";
+    this._initDrinkState();
+
+    this.dom.minigameOverlay.classList.remove("hidden");
+    window.addEventListener("keydown", this._onKeyDown);
+    this.lastTs = performance.now();
+    this.rafId = requestAnimationFrame((ts) => this._tick(ts));
+  }
+
+  stop() {
+    this.active = false;
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener("keydown", this._onKeyDown);
+    this.dom.minigameOverlay.classList.add("hidden");
+  }
+
+  _finish(skipped = false, extra = null) {
+    const mode = this.mode;
+    const pName = this.partnerName;
+    const bName = this.buildingName;
+    const drink = this.drinkData;
+    this.stop();
+    if (this.onComplete) this.onComplete(pName, bName, skipped, { mode, drink, ...(extra || {}) });
+  }
+
+  // ==================== MINIGAME 1: HOT DOG & STEAMING BUN ====================
+  _initHotDogState() {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    this.state = {
+      phase: "aim", // aim | launch | miss | slip_in | ketchup | done
+      t: 0,
+      bunX: W / 2,
+      bunY: 122,
+      bunSpeed: 2.35,
+      bunAmp: 155,
+      dogX: W / 2,
+      dogY: H - 95,
+      dogTargetY: 122,
+      slipProgress: 0,
+      phaseTimer: 0,
+      feedback: "",
+      feedbackTimer: 0,
+      steam: Array.from({ length: 14 }, (_, i) => ({
+        ox: (Math.random() - 0.5) * 90,
+        y: -Math.random() * 70,
+        r: 8 + Math.random() * 12,
+        spd: 24 + Math.random() * 20,
+        phase: i * 0.7
+      })),
+      splatters: []
+    };
+  }
+
+  _triggerHotDogLaunch() {
+    const s = this.state;
+    if (!s || s.phase !== "aim") return;
+    s.phase = "launch";
+    s.phaseTimer = 0;
+    this.sfx.playWhoosh(1.1);
+  }
+
+  _spawnKetchupSplatters() {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const s = this.state;
+    s.splatters = [];
+    for (let i = 0; i < 16; i++) {
+      const cx = W * 0.14 + Math.random() * W * 0.72;
+      const cy = H * 0.14 + Math.random() * H * 0.68;
+      const blobs = Array.from({ length: 6 }, () => ({
+        ang: Math.random() * Math.PI * 2,
+        dist: 10 + Math.random() * 28,
+        r: 7 + Math.random() * 14
+      }));
+      s.splatters.push({
+        x: cx,
+        y: cy,
+        r: 18 + Math.random() * 26,
+        delay: i * 0.055,
+        drip: 0,
+        dripSpeed: 18 + Math.random() * 34,
+        blobs
+      });
+    }
+  }
+
+  _updateHotDog(dt) {
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    s.t += dt;
+    if (s.feedbackTimer > 0) s.feedbackTimer -= dt;
+
+    // Animate rising bun steam
+    for (const p of s.steam) {
+      p.y -= p.spd * dt;
+      if (p.y < -85) {
+        p.y = 0;
+        p.ox = (Math.random() - 0.5) * 90;
+      }
+    }
+
+    if (s.phase === "aim") {
+      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
+      s.dogX = W / 2;
+      s.dogY = H - 92;
+    } else if (s.phase === "launch") {
+      // Bun keeps swaying slightly as hot dog rushes upward!
+      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
+      s.dogY -= 560 * dt;
+      if (s.dogY <= s.bunY + 78) {
+        const diff = Math.abs(s.dogX - s.bunX);
+        if (diff <= 48) {
+          // HIT TARGET! Lock bun & slowly slip hot dog inside!
+          s.phase = "slip_in";
+          s.phaseTimer = 0;
+          s.slipProgress = 0;
+          s.dogX = s.bunX;
+          s.feedback = "RIGHT ON TARGET! 🌭";
+          s.feedbackTimer = 1.6;
+          this.sfx.playChime(true);
+        } else {
+          // Missed the opening!
+          s.phase = "miss";
+          s.phaseTimer = 0;
+          s.feedback = "MISSED THE BUN! TRY AGAIN!";
+          s.feedbackTimer = 1.1;
+          this.sfx.playBoing();
+        }
+      }
+    } else if (s.phase === "miss") {
+      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
+      s.phaseTimer += dt;
+      s.dogY += 280 * dt;
+      s.dogX += (s.dogX >= s.bunX ? 1 : -1) * 140 * dt;
+      if (s.phaseTimer > 0.72) {
+        s.phase = "aim";
+        s.dogX = W / 2;
+        s.dogY = H - 92;
+      }
+    } else if (s.phase === "slip_in") {
+      s.phaseTimer += dt;
+      s.slipProgress = Math.min(1, s.phaseTimer / 1.45);
+      // Smoothly ease hot dog slowly into the steaming bun
+      const ease = 1 - Math.pow(1 - s.slipProgress, 2.2);
+      s.dogY = (s.bunY + 78) - ease * 82;
+      if (s.slipProgress >= 1) {
+        s.phase = "ketchup";
+        s.phaseTimer = 0;
+        s.feedback = "SPLASH!! PERFECT FIT! ★";
+        s.feedbackTimer = 2.4;
+        this._spawnKetchupSplatters();
+        this.sfx.playSquirt();
+        setTimeout(() => { if (this.active) this.sfx.playSquirt(); }, 220);
+        setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 460);
+      }
+    } else if (s.phase === "ketchup") {
+      s.phaseTimer += dt;
+      for (const sp of s.splatters) {
+        if (s.phaseTimer > sp.delay) {
+          sp.drip += sp.dripSpeed * dt;
+        }
+      }
+      if (s.phaseTimer > 2.2) {
+        s.phase = "done";
+        this._finish(false);
+      }
+    }
+  }
+
+  _drawHotDog() {
+    const ctx = this.ctx;
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+
+    // Warm neon diner backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#1c102b");
+    bg.addColorStop(1, "#0d0f1f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle vertical center aim guide rail
+    ctx.save();
+    ctx.strokeStyle = "rgba(72, 229, 255, 0.25)";
+    ctx.setLineDash([7, 7]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 120);
+    ctx.lineTo(W / 2, H - 60);
+    ctx.stroke();
+    ctx.restore();
+
+    // Alignment target indicator glow when bun crosses center!
+    const aligned = Math.abs(s.bunX - W / 2) <= 44;
+    if (s.phase === "aim") {
+      ctx.fillStyle = aligned ? "rgba(67, 240, 125, 0.28)" : "rgba(255, 255, 255, 0.06)";
+      ctx.beginPath();
+      ctx.arc(W / 2, s.bunY, 54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = aligned ? "#43f07d" : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Rising steam wisps from the bun
+    for (const p of s.steam) {
+      const alpha = Math.max(0, 0.36 * (1 - Math.abs(p.y) / 85));
+      ctx.fillStyle = `rgba(255, 248, 238, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.bunX + p.ox + Math.sin(s.t * 3 + p.phase) * 8, s.bunY - 30 + p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Back half of the steaming toasted bun
+    ctx.save();
+    ctx.translate(s.bunX, s.bunY);
+    // Left bun lobe (back)
+    ctx.fillStyle = "#d99241";
+    ctx.beginPath();
+    ctx.roundRect(-52, -48, 104, 96, 36);
+    ctx.fill();
+    // Toasted golden interior slot
+    ctx.fillStyle = "#5c2e16";
+    ctx.beginPath();
+    ctx.roundRect(-24, -42, 48, 88, 22);
+    ctx.fill();
+    ctx.restore();
+
+    // The grilled hot dog (slides right into the bun slot!)
+    ctx.save();
+    ctx.translate(s.dogX, s.dogY);
+    // Hot dog body
+    const dogGrad = ctx.createLinearGradient(-18, 0, 18, 0);
+    dogGrad.addColorStop(0, "#b83b28");
+    dogGrad.addColorStop(0.45, "#e85d3f");
+    dogGrad.addColorStop(1, "#9e2d1d");
+    ctx.fillStyle = dogGrad;
+    ctx.beginPath();
+    ctx.roundRect(-19, -56, 38, 112, 19);
+    ctx.fill();
+    // Glossy highlight & grill marks
+    ctx.fillStyle = "rgba(255, 220, 195, 0.38)";
+    ctx.beginPath();
+    ctx.roundRect(-10, -44, 7, 86, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(70, 18, 10, 0.45)";
+    ctx.lineWidth = 3;
+    for (let gy = -32; gy <= 32; gy += 16) {
+      ctx.beginPath();
+      ctx.moveTo(-12, gy);
+      ctx.lineTo(12, gy - 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Front bun lips (partially overlap the hot dog as it slips inside!)
+    ctx.save();
+    ctx.translate(s.bunX, s.bunY);
+    const bunGradL = ctx.createLinearGradient(-56, 0, -18, 0);
+    bunGradL.addColorStop(0, "#c77d2e");
+    bunGradL.addColorStop(0.55, "#f2b866");
+    bunGradL.addColorStop(1, "#e09b46");
+    ctx.fillStyle = bunGradL;
+    ctx.beginPath();
+    ctx.roundRect(-55, -44, 34, 88, 17);
+    ctx.fill();
+
+    const bunGradR = ctx.createLinearGradient(21, 0, 55, 0);
+    bunGradR.addColorStop(0, "#e09b46");
+    bunGradR.addColorStop(0.45, "#f2b866");
+    bunGradR.addColorStop(1, "#c77d2e");
+    ctx.fillStyle = bunGradR;
+    ctx.beginPath();
+    ctx.roundRect(21, -44, 34, 88, 17);
+    ctx.fill();
+
+    // Sesame seeds on the front bun
+    ctx.fillStyle = "#fff3d1";
+    [[-40, -24], [-34, -4], [-42, 18], [36, -20], [41, 2], [35, 22]].forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 3.2, 5.2, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+
+    // KETCHUP SQUIRT SPLATTERS ACROSS THE SCREEN!!
+    if (s.phase === "ketchup" || s.phase === "done") {
+      for (const sp of s.splatters) {
+        if (s.phaseTimer < sp.delay) continue;
+        const grow = Math.min(1, (s.phaseTimer - sp.delay) * 9);
+        ctx.save();
+        ctx.fillStyle = "#e01b24";
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r * grow, 0, Math.PI * 2);
+        ctx.fill();
+        // Ketchup drip running down the screen!
+        ctx.beginPath();
+        ctx.roundRect(sp.x - sp.r * 0.24, sp.y, sp.r * 0.48, sp.drip * grow, 8);
+        ctx.fill();
+        for (const b of sp.blobs) {
+          ctx.beginPath();
+          ctx.arc(sp.x + Math.cos(b.ang) * b.dist * grow, sp.y + Math.sin(b.ang) * b.dist * grow, b.r * grow, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Glossy wet ketchup shine
+        ctx.fillStyle = "rgba(255, 195, 195, 0.55)";
+        ctx.beginPath();
+        ctx.arc(sp.x - sp.r * 0.28, sp.y - sp.r * 0.28, sp.r * 0.22 * grow, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Bottom prompt / feedback banner
+    ctx.font = "900 20px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    if (s.feedbackTimer > 0) {
+      ctx.fillStyle = "#fff24c";
+      ctx.fillText(s.feedback, W / 2, H - 22);
+    } else if (s.phase === "aim") {
+      ctx.fillStyle = aligned ? "#43f07d" : "#9ea8c7";
+      ctx.fillText(aligned ? "NOW! PRESS [SPACE] OR CLICK!" : "WAIT FOR ALIGNMENT...", W / 2, H - 22);
+    }
+  }
+
+  // ==================== MINIGAME 2: CUCUMBER WASH RHYTHM (W / S) ====================
+  _initCucumberState() {
+    this.state = {
+      phase: "play", // play | sparkle | done
+      t: 0,
+      strokesDone: 0,
+      strokesGoal: 14,
+      expectedKey: "W", // alternates W (up) -> S (down) -> W -> S
+      beatInterval: 0.84, // starts slow (~71 BPM), speeds up smoothly toward 0.35s (~170 BPM)!
+      beatProgress: 0.55, // 0..1; sweet spot near 1.0 (or wrap 0.0)
+      handY: 0.5,        // 0 (top) .. 1 (bottom)
+      handTargetY: 0.78,
+      handPulse: 0,
+      feedback: "START SLOW — PRESS [W] ON THE BEAT!",
+      feedbackColor: "#48e5ff",
+      feedbackTimer: 2.2,
+      doneTimer: 0,
+      bubbles: [],
+      foamSplatters: [],
+      dirtSpots: Array.from({ length: 10 }, (_, i) => ({
+        x: (Math.random() - 0.5) * 34,
+        y: -95 + i * 20,
+        r: 4 + Math.random() * 4
+      }))
+    };
+  }
+
+  _spawnSoapSplatters() {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const s = this.state;
+    s.foamSplatters = [];
+    for (let i = 0; i < 22; i++) {
+      const cx = W * 0.08 + Math.random() * W * 0.84;
+      const cy = H * 0.08 + Math.random() * H * 0.78;
+      const puffs = Array.from({ length: 7 }, () => ({
+        ang: Math.random() * Math.PI * 2,
+        dist: 12 + Math.random() * 34,
+        r: 10 + Math.random() * 18
+      }));
+      s.foamSplatters.push({
+        x: cx,
+        y: cy,
+        r: 22 + Math.random() * 28,
+        delay: i * 0.045,
+        drip: 0,
+        dripSpeed: 20 + Math.random() * 36,
+        puffs
+      });
+    }
+  }
+
+  _spawnSoapBubbles(cx, cy, count = 7) {
+    const s = this.state;
+    for (let i = 0; i < count; i++) {
+      s.bubbles.push({
+        x: cx + (Math.random() - 0.5) * 56,
+        y: cy + (Math.random() - 0.5) * 26,
+        vx: (Math.random() - 0.5) * 85,
+        vy: -45 - Math.random() * 75,
+        r: 5 + Math.random() * 10,
+        life: 0.9 + Math.random() * 0.5
+      });
+    }
+  }
+
+  _handleCucumberKey(keyChar) {
+    const s = this.state;
+    if (!s || s.phase !== "play") return;
+
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const cucX = W * 0.44;
+    const cucCenterY = H * 0.5;
+
+    // Beat timing window: generous around beat peak (beatProgress >= 0.45 or <= 0.25)
+    const distFromBeat = Math.min(Math.abs(1 - s.beatProgress), s.beatProgress);
+    const rightDir = keyChar === s.expectedKey;
+
+    if (rightDir && distFromBeat <= 0.44) {
+      s.strokesDone++;
+      s.handTargetY = keyChar === "W" ? 0.16 : 0.84;
+      s.handPulse = 1.0;
+      s.expectedKey = keyChar === "W" ? "S" : "W";
+      // Reset beat phase smoothly so player can ride the accelerating tempo naturally!
+      s.beatProgress = 0.05;
+      // Start slow (0.84s) -> progressively speed up to 0.36s!
+      const pct = s.strokesDone / s.strokesGoal;
+      s.beatInterval = 0.84 - pct * 0.48;
+
+      const isPerfect = distFromBeat <= 0.22;
+      s.feedback = isPerfect
+        ? (pct > 0.65 ? "🔥 BLAZING RHYTHM!!" : "✨ PERFECT STROKE!")
+        : "🫧 NICE WASH!";
+      s.feedbackColor = isPerfect ? "#43f07d" : "#48e5ff";
+      s.feedbackTimer = 0.7;
+
+      this.sfx.playBeatPop(s.strokesDone);
+      this._spawnSoapBubbles(cucX, cucCenterY + (s.handTargetY - 0.5) * 160, isPerfect ? 10 : 6);
+
+      if (s.strokesDone >= s.strokesGoal) {
+        s.phase = "sparkle";
+        s.doneTimer = 0;
+        s.feedback = "🫧 FOAMY SQUEAKY CLEAN!! ★";
+        s.feedbackColor = "#fff24c";
+        s.feedbackTimer = 2.6;
+        this._spawnSoapBubbles(cucX, cucCenterY, 32);
+        this._spawnSoapSplatters();
+        this.sfx.playSquirt();
+        setTimeout(() => { if (this.active) this.sfx.playSquirt(); }, 210);
+        setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 460);
+      }
+    } else {
+      // Off-beat or wrong key — gentle bounce back without punishing reset!
+      s.feedback = !rightDir
+        ? `PRESS [${s.expectedKey}] ${s.expectedKey === "W" ? "UP ▲" : "DOWN ▼"}!`
+        : "WAIT FOR THE BEAT RING!";
+      s.feedbackColor = "#ff6b6b";
+      s.feedbackTimer = 0.75;
+      this.sfx.playBoing();
+    }
+  }
+
+  _updateCucumber(dt) {
+    const s = this.state;
+    s.t += dt;
+    if (s.feedbackTimer > 0) s.feedbackTimer -= dt;
+    if (s.handPulse > 0) s.handPulse = Math.max(0, s.handPulse - dt * 4);
+
+    // Smooth fast hand slide up and down holding the cucumber
+    s.handY += (s.handTargetY - s.handY) * Math.min(1, dt * 18);
+
+    // Update floating soap bubbles
+    for (let i = s.bubbles.length - 1; i >= 0; i--) {
+      const b = s.bubbles[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.life <= 0) s.bubbles.splice(i, 1);
+    }
+
+    if (s.phase === "play") {
+      s.beatProgress += dt / s.beatInterval;
+      if (s.beatProgress >= 1.28) {
+        // Missed beat — gently wrap & keep rhythm ticking cleanly
+        s.beatProgress = 0.08;
+        s.feedback = `KEEP THE RHYTHM — PRESS [${s.expectedKey}]!`;
+        s.feedbackColor = "#ffb838";
+        s.feedbackTimer = 0.6;
+      }
+    } else if (s.phase === "sparkle") {
+      s.doneTimer += dt;
+      for (const sp of s.foamSplatters) {
+        if (s.doneTimer > sp.delay) {
+          sp.drip += sp.dripSpeed * dt;
+        }
+      }
+      if (s.doneTimer > 2.3) {
+        s.phase = "done";
+        this._finish(false);
+      }
+    }
+  }
+
+  _drawCucumber() {
+    const ctx = this.ctx;
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+
+    // Bright bubbly kitchen-sink backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#102838");
+    bg.addColorStop(1, "#0d1626");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle tile grid
+    ctx.strokeStyle = "rgba(120, 220, 255, 0.08)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    const cucX = W * 0.42;
+    const cucY = H * 0.5;
+    const cucH = 235;
+    const cleanPct = s.strokesDone / s.strokesGoal;
+
+    // === FRESH GREEN CUCUMBER ===
+    ctx.save();
+    ctx.translate(cucX, cucY);
+    const cGrad = ctx.createLinearGradient(-34, 0, 34, 0);
+    cGrad.addColorStop(0, "#1f6e33");
+    cGrad.addColorStop(0.42, "#46b856");
+    cGrad.addColorStop(1, "#1a5929");
+    ctx.fillStyle = cGrad;
+    ctx.beginPath();
+    ctx.roundRect(-34, -cucH / 2, 68, cucH, 34);
+    ctx.fill();
+
+    // Subtle cucumber ridges & bright gloss highlight (gets shinier as you wash!)
+    ctx.fillStyle = `rgba(210, 255, 220, ${0.22 + cleanPct * 0.35})`;
+    ctx.beginPath();
+    ctx.roundRect(-18, -cucH / 2 + 18, 11, cucH - 36, 6);
+    ctx.fill();
+
+    // Little garden dirt specks that wash away cleanly!
+    const remainingDirt = Math.ceil((1 - cleanPct) * s.dirtSpots.length);
+    ctx.fillStyle = "rgba(88, 60, 32, 0.65)";
+    for (let i = 0; i < remainingDirt; i++) {
+      const d = s.dirtSpots[i];
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sparkling clean stars when nearing completion
+    if (cleanPct > 0.45) {
+      ctx.fillStyle = "#fff8b0";
+      const sparkleCount = Math.floor(cleanPct * 6);
+      for (let i = 0; i < sparkleCount; i++) {
+        const sy = -85 + i * 35;
+        const sx = (i % 2 === 0 ? -24 : 24);
+        const sc = 4 + Math.sin(s.t * 8 + i) * 3;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sc, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // === ANIMATED HAND HOLDING & WASHING THE CUCUMBER (Moves smoothly UP & DOWN!) ===
+    const handCenterY = (cucY - 82) + s.handY * 164;
+    ctx.save();
+    ctx.translate(cucX, handCenterY);
+    const squash = 1 + s.handPulse * 0.08;
+    ctx.scale(squash, 1 / squash);
+
+    // Wrist & forearm entering cleanly from the left
+    ctx.fillStyle = "#f0be97";
+    ctx.beginPath();
+    ctx.roundRect(-145, -18, 118, 36, 16);
+    ctx.fill();
+
+    // Soapy foam lather cuff around the cucumber
+    ctx.fillStyle = "rgba(235, 250, 255, 0.85)";
+    for (const [fx, fy, fr] of [[-28, -22, 12], [0, -24, 14], [28, -20, 11], [-26, 22, 11], [4, 24, 13], [28, 20, 10]]) {
+      ctx.beginPath();
+      ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stylized wrapped fingers gripping across the front of the cucumber
+    for (let fi = 0; fi < 4; fi++) {
+      const fy = -21 + fi * 14;
+      ctx.fillStyle = "#f2c39e";
+      ctx.strokeStyle = "#c9926b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-36, fy - 6, 76, 12.5, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Thumb wrapping on side
+    ctx.fillStyle = "#ebb78f";
+    ctx.beginPath();
+    ctx.roundRect(-42, -26, 22, 16, 8);
+    ctx.fill();
+    ctx.restore();
+
+    // Floating soap bubbles
+    for (const b of s.bubbles) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(180, 245, 255, ${Math.min(1, b.life)})`;
+      ctx.fillStyle = `rgba(140, 235, 255, ${Math.min(0.32, b.life * 0.3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // === RIGHT-SIDE RHYTHM BEAT TRACKER ===
+    const rx = W * 0.78;
+    const ry = H * 0.48;
+    const bpm = Math.round(60 / s.beatInterval);
+
+    // Beat target circle
+    const cueColor = s.expectedKey === "W" ? "#ff4fd8" : "#48e5ff";
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Shrinking rhythm ring converging right onto the circle!
+    const ringR = Math.max(40, 88 - Math.min(1.05, s.beatProgress) * 46);
+    ctx.strokeStyle = cueColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(rx, ry, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Cue key label inside target circle
+    ctx.fillStyle = cueColor;
+    ctx.font = "900 32px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(s.expectedKey, rx, ry - 4);
+    ctx.font = "800 12px Inter, Arial, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(s.expectedKey === "W" ? "▲ UP" : "▼ DOWN", rx, ry + 22);
+
+    // Tempo & progress readout (clearly outside max ring radius!)
+    ctx.fillStyle = "#ffb838";
+    ctx.font = "800 13px Inter, Arial, sans-serif";
+    ctx.fillText(`${bpm} BPM`, rx, ry - 102);
+    ctx.fillStyle = "#cdd5ee";
+    ctx.fillText(`${s.strokesDone} / ${s.strokesGoal} CLEAN`, rx, ry + 102);
+    ctx.restore();
+
+    // Cleanliness progress bar at top
+    const barW = W - 80;
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.beginPath();
+    ctx.roundRect(40, 18, barW, 12, 6);
+    ctx.fill();
+    ctx.fillStyle = "#43f07d";
+    ctx.beginPath();
+    ctx.roundRect(40, 18, barW * cleanPct, 12, 6);
+    ctx.fill();
+
+    // WHITE FOAMY SOAP SUDS ALL OVER THE SCREEN AT FINISH!!
+    if (s.phase === "sparkle" || s.phase === "done") {
+      for (const sp of s.foamSplatters) {
+        if (s.doneTimer < sp.delay) continue;
+        const grow = Math.min(1, (s.doneTimer - sp.delay) * 9);
+        ctx.save();
+        // Soft pale cyan-white frothy shadow base
+        ctx.fillStyle = "rgba(220, 245, 255, 0.92)";
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r * grow, 0, Math.PI * 2);
+        ctx.fill();
+        // Slow foamy white drip running down the screen
+        ctx.beginPath();
+        ctx.roundRect(sp.x - sp.r * 0.28, sp.y, sp.r * 0.56, sp.drip * grow, 10);
+        ctx.fill();
+        // Thick pure-white bubbly foam puffs
+        ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+        for (const pf of sp.puffs) {
+          const px = sp.x + Math.cos(pf.ang) * pf.dist * grow;
+          const py = sp.y + Math.sin(pf.ang) * pf.dist * grow;
+          ctx.beginPath();
+          ctx.arc(px, py, pf.r * grow, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle iridescent soap bubble rims on the foam
+        ctx.strokeStyle = "rgba(175, 232, 255, 0.65)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(sp.x - sp.r * 0.2, sp.y - sp.r * 0.15, sp.r * 0.42 * grow, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Bottom feedback line (with dark pill/shadow so it pops cleanly over white soap foam!)
+    ctx.save();
+    ctx.font = "900 19px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.shadowColor = "rgba(8, 12, 24, 0.92)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = s.feedbackColor;
+    ctx.fillText(s.feedback, W / 2, H - 22);
+    ctx.restore();
+  }
+
+  // ==================== MINIGAME 3: MOUSE-TILT DRINK POURING ====================
+  _initDrinkState() {
+    const vis = DRINK_VISUALS[this.drinkData?.id] || DRINK_VISUALS.old_fashioned;
+    this.state = {
+      phase: "pour", // pour | done_wait | finished
+      t: 0,
+      mouseNormY: 0.82,  // bottom = upright (0 deg), top = tilted steep (112 deg)
+      tiltDeg: 10,       // actual smoothed glass tilt angle in degrees
+      liquidLeft: 1.0,   // 1.0 -> 0.0 inside glass
+      drankPct: 0,       // 0..1 cleanly swallowed
+      spilledPct: 0,     // 0..1 spilled on shirt!
+      pourState: "idle", // idle | sweet | spill
+      gulpSoundCd: 0,
+      splashSoundCd: 0,
+      doneTimer: 0,
+      feedback: "MOVE MOUSE UP SLOWLY TO START POURING!",
+      feedbackColor: "#48e5ff",
+      vis,
+      drops: [],
+      shirtStains: []
+    };
+  }
+
+  _handleMouseMove(e) {
+    if (!this.active || this.mode !== "drink" || !this.state) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ny = (e.clientY - rect.top) / rect.height;
+    this.state.mouseNormY = Math.max(0, Math.min(1, ny));
+  }
+
+  _updateDrink(dt) {
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    s.t += dt;
+    if (s.gulpSoundCd > 0) s.gulpSoundCd -= dt;
+    if (s.splashSoundCd > 0) s.splashSoundCd -= dt;
+
+    // Update falling droplets & splashes
+    for (let i = s.drops.length - 1; i >= 0; i--) {
+      const d = s.drops[i];
+      d.vy += 520 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.life -= dt;
+      if (d.life <= 0 || d.y > H + 10) s.drops.splice(i, 1);
+    }
+
+    if (s.phase === "done_wait") {
+      s.doneTimer += dt;
+      if (s.doneTimer > 1.35) {
+        s.phase = "finished";
+        const efficiency = Math.max(0.15, s.drankPct / Math.max(0.01, s.drankPct + s.spilledPct));
+        this._finish(false, {
+          drankPct: s.drankPct,
+          spilledPct: s.spilledPct,
+          cleanPour: s.spilledPct < 0.22,
+          efficiency
+        });
+      }
+      return;
+    }
+
+    // Target tilt from mouse Y: bottom edge (0.88) = 0 deg upright; top edge (0.12) = 112 deg fully tipped!
+    const normTilt = Math.max(0, Math.min(1, (0.88 - s.mouseNormY) / 0.76));
+    // Subtle drunk hand tremor makes pouring harder when buzzed!
+    const tremor = (0.04 + this.playerDrunk * 0.16) * (Math.sin(s.t * 4.7) * 6 + Math.cos(s.t * 7.3) * 4);
+    const targetDeg = Math.max(0, Math.min(115, normTilt * 112 + tremor));
+    s.tiltDeg += (targetDeg - s.tiltDeg) * Math.min(1, dt * 13);
+
+    // Dynamic physics: full glass pours at shallow angle (24°..54°); as it empties you must tilt steeper!
+    const emptyProgress = 1 - s.liquidLeft; // 0 (full) -> 1 (empty)
+    const minPourDeg = 22 + emptyProgress * 52; // 22° when full -> 74° near bottom
+    const maxSafeDeg = minPourDeg + 27;         // 27° sweet-spot window!
+
+    const mouthX = W * 0.34;
+    const mouthY = H * 0.68;
+    const rimX = mouthX + 64 - Math.sin((s.tiltDeg * Math.PI) / 180) * 34;
+    const rimY = mouthY - 82 + (s.tiltDeg / 115) * 26;
+
+    if (s.liquidLeft > 0.005) {
+      if (s.tiltDeg < minPourDeg) {
+        s.pourState = "idle";
+        s.feedback = "MOVE MOUSE UP TO POUR INTO YOUR MOUTH!";
+        s.feedbackColor = "#9ea8c7";
+      } else if (s.tiltDeg <= maxSafeDeg) {
+        // SWEET SPOT — smooth stream straight into your mouth!
+        s.pourState = "sweet";
+        const rate = 0.32;
+        const amt = Math.min(s.liquidLeft, rate * dt);
+        s.liquidLeft -= amt;
+        s.drankPct += amt;
+        s.feedback = "GLUG GLUG... PERFECT POUR! 🍸";
+        s.feedbackColor = "#43f07d";
+
+        if (s.gulpSoundCd <= 0) {
+          this.sfx.playGulp();
+          s.gulpSoundCd = 0.24;
+        }
+        // Stream droplets landing cleanly in mouth
+        s.drops.push({
+          x: rimX + (Math.random() - 0.5) * 4,
+          y: rimY,
+          vx: (mouthX - rimX) * 3.8 + (Math.random() - 0.5) * 14,
+          vy: 30,
+          r: 4 + Math.random() * 2.5,
+          life: 0.34,
+          spill: false
+        });
+      } else {
+        // TOO STEEP — GUSHING & SPILLING ALL OVER YOUR SHIRT!
+        s.pourState = "spill";
+        const excess = Math.min(1, (s.tiltDeg - maxSafeDeg) / 30);
+        const totalAmt = Math.min(s.liquidLeft, (0.48 + excess * 0.35) * dt);
+        const drankShare = totalAmt * 0.25;
+        const spillShare = totalAmt * 0.75;
+        s.liquidLeft -= totalAmt;
+        s.drankPct += drankShare;
+        s.spilledPct += spillShare;
+        s.feedback = "💦 TOO FAST! YOU'RE SPILLING IT — MOVE MOUSE DOWN!";
+        s.feedbackColor = "#ff4c65";
+
+        if (s.splashSoundCd <= 0) {
+          this.sfx.playSplash();
+          s.splashSoundCd = 0.22;
+        }
+        // Wild spraying spill droplets missing mouth & staining shirt
+        for (let k = 0; k < 2; k++) {
+          s.drops.push({
+            x: rimX + (Math.random() - 0.5) * 10,
+            y: rimY,
+            vx: -110 - Math.random() * 120 + (Math.random() - 0.5) * 90,
+            vy: -30 + Math.random() * 60,
+            r: 4.5 + Math.random() * 3.5,
+            life: 0.65,
+            spill: true
+          });
+        }
+        if (s.shirtStains.length < 16 && Math.random() < 0.35) {
+          s.shirtStains.push({
+            x: mouthX - 42 + Math.random() * 88,
+            y: H * 0.84 + Math.random() * 38,
+            r: 6 + Math.random() * 10
+          });
+        }
+      }
+    }
+
+    // Glass empty OR spilled too much -> finish!
+    if (s.liquidLeft <= 0.005) {
+      s.phase = "done_wait";
+      s.doneTimer = 0;
+      if (s.spilledPct < 0.22) {
+        s.feedback = "★ CLEAN POUR! NOT A DROP WASTED!";
+        s.feedbackColor = "#43f07d";
+        this.sfx.playSparkleWin();
+      } else if (s.spilledPct < 0.55) {
+        s.feedback = "🍸 SLOPPY CHUG — GOT MOST OF IT DOWN!";
+        s.feedbackColor = "#ffb838";
+        this.sfx.playChime(true);
+      } else {
+        s.feedback = "💦 SPILLED HALF OF IT ON YOUR SHIRT!";
+        s.feedbackColor = "#ff6b6b";
+        this.sfx.playBoing();
+      }
+    }
+  }
+
+  _drawDrink() {
+    const ctx = this.ctx;
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const app = this.playerAppearance || {};
+    const isWoman = app.gender === "woman";
+    const skin = hexToCss(app.skinColor ?? 0xe8b58a);
+    const hair = hexToCss(app.hairColor ?? 0x1c1717);
+    const top = hexToCss(app.topColor ?? 0x263859);
+
+    // Warm neon bar backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#1c122e");
+    bg.addColorStop(1, "#0c0f1d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // === PLAYER CHARACTER HEAD TILTED BACK & OPEN MOUTH TARGET ===
+    const headX = W * 0.31;
+    const headY = H * 0.65;
+
+    // Shirt / shoulders at bottom
+    ctx.fillStyle = top;
+    ctx.beginPath();
+    ctx.roundRect(headX - 82, H * 0.78, 164, 96, 32);
+    ctx.fill();
+
+    // Visible wet drink stains on shirt if you spilled!
+    ctx.fillStyle = s.vis.color;
+    for (const st of s.shirtStains) {
+      ctx.globalAlpha = 0.78;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Neck & tilted-back cartoon head (profile facing right-upward!)
+    ctx.save();
+    ctx.translate(headX, headY);
+    ctx.rotate(-0.28);
+
+    if (isWoman) {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.roundRect(-62, -52, 74, 118, 28);
+      ctx.fill();
+    }
+
+    // Face
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.roundRect(-48, -54, 96, 102, 34);
+    ctx.fill();
+
+    // Hair top
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.roundRect(-52, -60, 98, 32, 18);
+    ctx.fill();
+
+    // Eye looking up at the glass!
+    ctx.fillStyle = "#141724";
+    ctx.beginPath();
+    ctx.arc(16, -14, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(18, -17, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rosy buzz cheeks
+    ctx.fillStyle = `rgba(255, 82, 145, ${0.22 + this.playerDrunk * 0.5})`;
+    ctx.beginPath();
+    ctx.ellipse(4, 4, 12, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Open mouth ready to catch the drink!
+    const mouthOpen = s.pourState === "sweet" ? 18 : 13;
+    ctx.fillStyle = "#5c1624";
+    ctx.beginPath();
+    ctx.ellipse(32, 16, 16, mouthOpen, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = isWoman ? "#d93b6b" : "#9c4d42";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    // === TILTING TRANSPARENT GLASS HELD ABOVE MOUTH ===
+    const glassPivotX = W * 0.50;
+    const glassPivotY = H * 0.43;
+    const rad = -(s.tiltDeg * Math.PI) / 180;
+
+    // Pour stream from glass lip into mouth when pouring cleanly!
+    const mouthTargetX = W * 0.34;
+    const mouthTargetY = H * 0.68;
+    const rimWorldX = glassPivotX + Math.cos(rad) * (-30) - Math.sin(rad) * (-56);
+    const rimWorldY = glassPivotY + Math.sin(rad) * (-30) + Math.cos(rad) * (-56);
+
+    if (s.pourState === "sweet" && s.liquidLeft > 0.01) {
+      ctx.save();
+      ctx.strokeStyle = s.vis.color;
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(rimWorldX, rimWorldY);
+      ctx.quadraticCurveTo((rimWorldX + mouthTargetX) * 0.5 - 10, rimWorldY + 18, mouthTargetX, mouthTargetY);
+      ctx.stroke();
+      ctx.strokeStyle = s.vis.foam;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw Glass & Dynamic Liquid Level inside
+    ctx.save();
+    ctx.translate(glassPivotX, glassPivotY);
+    ctx.rotate(rad);
+
+    // Clip interior of glass so liquid tilts horizontally with gravity!
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-28, -54, 56, 108, 10);
+    ctx.clip();
+
+    const liqH = 98 * s.liquidLeft;
+    if (liqH > 1) {
+      ctx.fillStyle = s.vis.color;
+      ctx.fillRect(-30, 52 - liqH, 60, liqH + 8);
+      // Foam / highlight cap
+      ctx.fillStyle = s.vis.foam;
+      ctx.fillRect(-30, 52 - liqH, 60, 7);
+    }
+    ctx.restore();
+
+    // Glass rim & glossy walls
+    ctx.strokeStyle = "rgba(215, 245, 255, 0.85)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(-30, -56, 60, 112, 10);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.fillRect(-22, -48, 8, 96);
+    ctx.restore();
+
+    // Falling droplets & spill splashes
+    for (const d of s.drops) {
+      ctx.fillStyle = d.spill ? s.vis.color : s.vis.foam;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // === RIGHT-SIDE TILT SWEET-SPOT GAUGE ===
+    const gx = W * 0.78;
+    const gy = 68;
+    const gw = 26;
+    const gh = 200;
+
+    // Background gauge bar (top = 115° too steep, bottom = 0° upright)
+    ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.beginPath();
+    ctx.roundRect(gx, gy, gw, gh, 10);
+    ctx.fill();
+
+    // Dynamic green sweet-spot zone (moves upward as glass empties!)
+    const emptyProgress = 1 - s.liquidLeft;
+    const minPourDeg = 22 + emptyProgress * 52;
+    const maxSafeDeg = minPourDeg + 27;
+    const yFromDeg = (deg) => gy + gh - (Math.min(115, Math.max(0, deg)) / 115) * gh;
+
+    const sweetTop = yFromDeg(maxSafeDeg);
+    const sweetBot = yFromDeg(minPourDeg);
+    ctx.fillStyle = "rgba(67, 240, 125, 0.55)";
+    ctx.fillRect(gx + 2, sweetTop, gw - 4, Math.max(4, sweetBot - sweetTop));
+
+    // Red spill danger zone above sweet spot
+    ctx.fillStyle = "rgba(255, 76, 101, 0.42)";
+    ctx.fillRect(gx + 2, gy + 2, gw - 4, Math.max(0, sweetTop - gy - 2));
+
+    // Current tilt pointer needle
+    const curY = yFromDeg(s.tiltDeg);
+    ctx.fillStyle = s.pourState === "spill" ? "#ff4c65" : s.pourState === "sweet" ? "#43f07d" : "#ffffff";
+    ctx.beginPath();
+    ctx.roundRect(gx - 8, curY - 4, gw + 16, 8, 4);
+    ctx.fill();
+
+    // Labels for gauge
+    ctx.font = "800 11px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ff788a";
+    ctx.fillText("SPILL!", gx + gw / 2, gy - 10);
+    ctx.fillStyle = "#9ea8c7";
+    ctx.fillText("UPRIGHT", gx + gw / 2, gy + gh + 16);
+
+    // Top Progress Bars: Drank vs Spilled
+    ctx.textAlign = "left";
+    ctx.font = "800 12px Inter, Arial, sans-serif";
+    ctx.fillStyle = "#43f07d";
+    ctx.fillText(`DRANK ${Math.round(s.drankPct * 100)}%`, 24, 24);
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.beginPath(); ctx.roundRect(24, 30, 180, 10, 5); ctx.fill();
+    ctx.fillStyle = "#43f07d";
+    ctx.beginPath(); ctx.roundRect(24, 30, 180 * Math.min(1, s.drankPct), 10, 5); ctx.fill();
+
+    ctx.fillStyle = "#ff6b6b";
+    ctx.fillText(`SPILLED ${Math.round(s.spilledPct * 100)}%`, 224, 24);
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    ctx.beginPath(); ctx.roundRect(224, 30, 140, 10, 5); ctx.fill();
+    ctx.fillStyle = "#ff4c65";
+    ctx.beginPath(); ctx.roundRect(224, 30, 140 * Math.min(1, s.spilledPct), 10, 5); ctx.fill();
+
+    // Bottom feedback line
+    ctx.font = "900 18px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = s.feedbackColor;
+    ctx.fillText(s.feedback, W / 2, H - 18);
+  }
+
+  // ==================== INPUT & LOOP ====================
+  _handleKey(e) {
+    if (!this.active) return;
+    if (e.code === "Escape") {
+      e.preventDefault();
+      this.stop();
+      if (this.onCancel) this.onCancel();
+      return;
+    }
+    if (this.mode === "man") {
+      if (e.code === "Space" || e.code === "Enter") {
+        e.preventDefault();
+        this._triggerHotDogLaunch();
+      }
+    } else if (this.mode === "woman") {
+      if (e.code === "KeyW" || e.code === "ArrowUp") {
+        e.preventDefault();
+        this._handleCucumberKey("W");
+      } else if (e.code === "KeyS" || e.code === "ArrowDown") {
+        e.preventDefault();
+        this._handleCucumberKey("S");
+      }
+    } else if (this.mode === "drink") {
+      // Optional keyboard tilt fallback (W/Up tilts steeper, S/Down eases upright)
+      if (e.code === "KeyW" || e.code === "ArrowUp") {
+        this.state.mouseNormY = Math.max(0.05, this.state.mouseNormY - 0.08);
+      } else if (e.code === "KeyS" || e.code === "ArrowDown") {
+        this.state.mouseNormY = Math.min(0.95, this.state.mouseNormY + 0.08);
+      }
+    }
+  }
+
+  _handleActionClick() {
+    if (!this.active) return;
+    if (this.mode === "man") {
+      this._triggerHotDogLaunch();
+    }
+  }
+
+  _tick(ts) {
+    if (!this.active) return;
+    const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+    this.lastTs = ts;
+
+    if (this.mode === "man") {
+      this._updateHotDog(dt);
+      this._drawHotDog();
+    } else if (this.mode === "woman") {
+      this._updateCucumber(dt);
+      this._drawCucumber();
+    } else {
+      this._updateDrink(dt);
+      this._drawDrink();
+    }
+
+    if (this.active) {
+      this.rafId = requestAnimationFrame((nextTs) => this._tick(nextTs));
+    }
+  }
+}

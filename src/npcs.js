@@ -1,0 +1,618 @@
+import * as THREE from "three";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=19";
+
+// ============================================================================
+// HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
+//          Door Traversal, Bar Flirting, Brawl Retaliation & City-Launch Physics)
+// ============================================================================
+
+const MALE_NAMES = [
+  "Marco", "Vinny", "Dante", "Liam", "Marcus", "Devon", "Sully", "Theo",
+  "Rico", "Caleb", "Gabe", "Leo", "Sal", "Bruno", "Julian", "Owen",
+  "Frankie", "Joey", "Rocco", "Toby", "Hector", "Vince", "Mikey", "Ray"
+];
+const FEMALE_NAMES = [
+  "Chloe", "Sienna", "Maya", "Elena", "Jade", "Nadia", "Tessa", "Bianca",
+  "Lola", "Ruby", "Zoe", "Camila", "Kira", "Valerie", "Nina", "Harper",
+  "Gina", "Roxy", "Carmen", "Lexi", "Amber", "Brianna", "Stella", "Mona"
+];
+
+const AMBIENT_STREET_BARKS = [
+  "Hey, I'm walkin' here!",
+  "Watch the shoes, pal.",
+  "Midtown's wild tonight.",
+  "Grabbed a slice at Joe's—still burnin' my tongue.",
+  "Those yellow cabs don't brake for nobody.",
+  "Need a drink at O'Malley's..."
+];
+
+const DRUNK_BARKS = [
+  "*hic* Who tilted the sidewalk?!",
+  "Best bartender in Manhattan... *slur*",
+  "Whoa—gravity just got personal!",
+  "One more round at the Tap, baby!",
+  "Wait... why are there two Empire State Buildings?",
+  "I'm not drunk, the street's movin'!"
+];
+
+const FLIRT_BARKS_AT_MAN = [
+  "Buy me a drink, handsome? ♥",
+  "Well hello there... love the confidence ♥",
+  "Come sit with me, big guy ♥",
+  "Didn't expect someone this cute in Midtown ♥",
+  "You look like trouble... my favorite kind ♥"
+];
+
+const FLIRT_BARKS_AT_WOMAN = [
+  "Can I buy you a cocktail, gorgeous? ♥",
+  "Best view in Manhattan just walked in ♥",
+  "Care to escape this crowd with me? ♥",
+  "You've got serious main-character energy ♥",
+  "One drink with me—I promise I'm fun ♥"
+];
+
+const VELVET_DRINK_IDS = ["martini", "old_fashioned", "velvet_shot"];
+const OMALLEY_DRINK_IDS = ["stout", "boilermaker", "rocket_fuel"];
+
+export class NPCManager {
+  constructor(scene, world) {
+    this.scene = scene;
+    this.world = world;
+    this.npcs = [];
+    this._spawnAllNpcs();
+  }
+
+  _spawnAllNpcs() {
+    let idCounter = 1;
+    let mIdx = 0;
+    let fIdx = 0;
+    const nextName = (gender) => (gender === "woman"
+      ? FEMALE_NAMES[(fIdx++) % FEMALE_NAMES.length]
+      : MALE_NAMES[(mIdx++) % MALE_NAMES.length]);
+
+    const addNpc = (cfg) => {
+      const gender = cfg.gender;
+      const rig = createCharacterRig({
+        gender,
+        seed: idCounter * 173 + 19,
+        isBartender: !!cfg.isBartender
+      });
+      rig.root.position.copy(cfg.pos);
+      this.scene.add(rig.root);
+
+      // Continuous 0..100 chemistry spectrum (more than 3 buckets: unwinnable -> ice cold -> skeptical -> curious -> into you -> instant fireworks!)
+      const chemRoll = cfg.chemistry ?? Math.floor(Math.random() * 101);
+      const favIdx = (idCounter + Math.floor(Math.random() * 3)) % 3;
+
+      const npc = {
+        id: `npc_${idCounter++}`,
+        name: cfg.name || nextName(gender),
+        gender,
+        role: cfg.role || "Midtown Local",
+        homeBuilding: cfg.homeBuilding || null,
+        barId: cfg.barId || null,
+        isBartender: !!cfg.isBartender,
+        pos: cfg.pos.clone(),
+        vel: new THREE.Vector3(),
+        yaw: cfg.yaw ?? Math.random() * Math.PI * 2,
+        speed: 0,
+        grounded: true,
+        drunk: cfg.drunk ?? 0,          // 0..1
+        chemistry: chemRoll,            // 0..100 hidden attraction spectrum!
+        vibe: cfg.vibe ?? (chemRoll >= 88 ? 78 : chemRoll >= 70 ? 52 : chemRoll <= 17 ? 10 : Math.round(18 + chemRoll * 0.35)),
+        favDrinks: {
+          velvet: VELVET_DRINK_IDS[favIdx],
+          omalleys: OMALLEY_DRINK_IDS[favIdx]
+        },
+        askedDrinkPref: false,
+        drinksBought: 0,
+        flirtStep: 0,
+        isHeckler: !!cfg.isHeckler,
+        heckledPlayer: false,
+        mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | drunk
+        action: "none",                 // none | stumble_fall | get_up | ragdoll | punch_left | punch_right
+        actionTime: 0,
+        actionDur: 0.4,
+        stumbleCooldown: 5 + Math.random() * 10,
+        ragdollSpin: new THREE.Vector3(),
+        ragdollSpinVel: new THREE.Vector3(),
+        launchOrigin: null,
+        launchReported: false,
+        carImmunity: 0,
+        attackCooldown: 0,
+        waypoint: null,
+        waitTimer: Math.random() * 2.5,
+        barkText: "",
+        barkTimer: 1 + Math.random() * 5,
+        barkType: "normal",
+        hookedUp: false,
+        rig
+      };
+      this.npcs.push(npc);
+      return npc;
+    };
+
+    // 1. BARTENDERS in both bars (The Velvet Tap & O'Malley's Dive)
+    for (const inter of this.world.interactables) {
+      if (inter.type === "bartender") {
+        addNpc({
+          name: inter.barId === "velvet" ? "Sasha (Bartender)" : "Seamus (Bartender)",
+          gender: inter.barId === "velvet" ? "woman" : "man",
+          role: `${inter.barName} Bartender`,
+          barId: inter.barId,
+          isBartender: true,
+          pos: inter.bartenderPos.clone(),
+          yaw: Math.PI / 2,
+          drunk: 0.05
+        });
+      }
+    }
+
+    // 2. BAR PATRONS in BOTH Bars (Mix of Men & Women so opposite gender always hits on you!)
+    const velvet = this.world.buildings.find((b) => b.barId === "velvet");
+    const omalleys = this.world.buildings.find((b) => b.barId === "omalleys");
+
+    const spawnBarCrowd = (bar, count, baseDrunk) => {
+      if (!bar) return;
+      for (let i = 0; i < count; i++) {
+        const gender = i % 2 === 0 ? "woman" : "man";
+        const px = bar.cx - 3.8 + (i % 3) * 3.1 + (Math.random() - 0.5) * 0.8;
+        const pz = bar.cz - 4.5 + Math.floor(i / 3) * 3.8 + (Math.random() - 0.5) * 0.8;
+        // Keep most patrons guarded/sober (so buying drinks to get them drunk is real strategy!),
+        // with 2 visibly hammered stumblers per bar!
+        const isRowdyDrunk = (i === 2 || i === 6);
+        const startDrunk = isRowdyDrunk
+          ? THREE.MathUtils.clamp(0.66 + Math.random() * 0.24, 0.62, 0.90)
+          : THREE.MathUtils.clamp(baseDrunk * 0.25 + Math.random() * 0.16, 0.04, 0.26);
+        // Spread bar patrons across the full 0..100 chemistry spectrum so every bar has a fun mix:
+        // unwinnable, ice-cold skeptical, warm/curious, into-you, and rare instant-fireworks!
+        const spectrumPresets = [10, 26, 44, 62, 78, 93, 35, 70];
+        const chem = Math.max(0, Math.min(100, spectrumPresets[i % spectrumPresets.length] + Math.floor((Math.random() - 0.5) * 12)));
+        addNpc({
+          gender,
+          role: `${bar.name} Regular`,
+          homeBuilding: bar,
+          barId: bar.barId,
+          pos: new THREE.Vector3(px, bar.floor1Y, pz),
+          drunk: startDrunk,
+          chemistry: chem
+        });
+      }
+    };
+    spawnBarCrowd(velvet, 8, 0.35);
+    spawnBarCrowd(omalleys, 8, 0.52);
+
+    // 3. STORE / LOBBY VISITORS (inside other enterable buildings across all 4 blocks)
+    const otherBuildings = this.world.buildings.filter((b) => b.kind !== "bar");
+    otherBuildings.forEach((b, i) => {
+      const gender = i % 2 === 0 ? "man" : "woman";
+      addNpc({
+        gender,
+        role: b.kind === "store" ? `${b.name} Shopper` : `${b.name} Resident`,
+        homeBuilding: b,
+        pos: new THREE.Vector3(b.cx + 1.2, b.floor1Y, b.cz - 2.0),
+        drunk: i % 4 === 0 ? 0.55 : 0.08
+      });
+    });
+
+    // 4. BUSTLING MANHATTAN SIDEWALK CROWDS across ALL 4 city blocks (inner avenues + outer sidewalks!)
+    // Includes casual walkers, drunk night owls, AND hot-headed NYC street hecklers who pick fights!
+    const blockOrigins = [
+      { x: -35, z: -35 }, // NW block
+      { x: 35, z: -35 },  // NE block
+      { x: -35, z: 35 },  // SW block
+      { x: 35, z: 35 }    // SE block
+    ];
+    // 14 sidewalk positions ringing each of the 4 blocks (4 * 14 = 56 active Manhattan pedestrians!)
+    const ringOffsets = [
+      [-26, -26], [-8, -26.2], [10, -26.2], [26, -26],
+      [-26, 26], [-8, 26.2], [10, 26.2], [26, 26],
+      [-26.2, -10], [-26.2, 10],
+      [26.2, -10], [26.2, 10],
+      [0, -26.0], [0, 26.0]
+    ];
+
+    let pedIdx = 0;
+    blockOrigins.forEach((bo) => {
+      ringOffsets.forEach(([ox, oz]) => {
+        const sx = bo.x + ox + (Math.random() - 0.5) * 1.4;
+        const sz = bo.z + oz + (Math.random() - 0.5) * 1.4;
+        const gender = pedIdx % 2 === 0 ? "woman" : "man";
+        const isHeckler = (pedIdx % 5 === 1); // ~11 hot-headed NYC street hecklers across the 4 blocks!
+        const isDrunkWalker = !isHeckler && (pedIdx % 4 === 0);
+        addNpc({
+          gender,
+          isHeckler,
+          role: isHeckler ? "NYC Hothead" : isDrunkWalker ? "Tipsy Night Owl" : "Manhattan Pedestrian",
+          pos: new THREE.Vector3(sx, 0.22, sz),
+          drunk: isDrunkWalker ? (0.60 + Math.random() * 0.34) : isHeckler ? (0.15 + Math.random() * 0.25) : (Math.random() * 0.14),
+          chemistry: isHeckler ? Math.floor(Math.random() * 16) : undefined
+        });
+        pedIdx++;
+      });
+    });
+  }
+
+  // Launch an NPC across the Manhattan cityscape with exaggerated hit power!
+  launchNpc(npc, dirX, dirZ, horizPower, upPower, sfx, isHostileAfter = true, launchedByPlayer = true) {
+    npc.action = "ragdoll";
+    npc.actionTime = 0;
+    npc.actionDur = 4.0;
+    npc.grounded = false;
+    npc.vel.set(dirX * horizPower, upPower, dirZ * horizPower);
+    npc.ragdollSpin.set(0, 0, 0);
+    npc.ragdollSpinVel.set(
+      (Math.random() - 0.5) * 16 + 8,
+      (Math.random() - 0.5) * 12,
+      (Math.random() - 0.5) * 16
+    );
+    npc.launchOrigin = launchedByPlayer ? npc.pos.clone() : null;
+    npc.launchReported = !launchedByPlayer;
+    if (isHostileAfter && !npc.isBartender) {
+      npc.mood = "hostile";
+      npc.vibe = Math.max(0, npc.vibe - 30);
+    }
+    npc.barkText = ["WHOAAAA!!", "MY SHOES!!", "OH COME ON!!", "I CAN SEE JERSEY!!", "HEY!!"][Math.floor(Math.random() * 5)];
+    npc.barkType = "angry";
+    npc.barkTimer = 2.6;
+    if (sfx) sfx.playPunchHit(horizPower > 24);
+  }
+
+  _pickNewWaypoint(npc) {
+    // Bar patrons roam around their bar or step outside through the swinging door
+    if (npc.homeBuilding && npc.barId && Math.random() < 0.82) {
+      const b = npc.homeBuilding;
+      return new THREE.Vector3(
+        b.cx - 4.0 + Math.random() * 7.8,
+        b.floor1Y,
+        b.cz - 7.5 + Math.random() * 14.0
+      );
+    }
+    // 30% chance a sidewalk NPC walks right into a random building through its swinging/sliding door!
+    if (!npc.barId && Math.random() < 0.32) {
+      const b = this.world.buildings[Math.floor(Math.random() * this.world.buildings.length)];
+      return new THREE.Vector3(b.cx - 1 + Math.random() * 3, b.floor1Y, b.cz - 1 + Math.random() * 3);
+    }
+    // Walk along ALL 4 blocks' inner AND outer sidewalks so every stretch of Manhattan feels alive!
+    const anchors = [
+      // Central crossroads & inner avenues
+      [-10, -10], [10, -10], [-10, 10], [10, 10],
+      [-35, -9.2], [35, -9.2], [-35, 9.2], [35, 9.2],
+      [-9.2, -35], [9.2, -35], [-9.2, 35], [9.2, 35],
+      [-58, -9.2], [58, -9.2], [-58, 9.2], [58, 9.2],
+      // Outer perimeter block sidewalks
+      [-60.5, -35], [-60.5, 35], [60.5, -35], [60.5, 35],
+      [-35, -60.5], [35, -60.5], [-35, 60.5], [35, 60.5],
+      [-60, -60], [60, -60], [-60, 60], [60, 60]
+    ];
+    const [ax, az] = anchors[Math.floor(Math.random() * anchors.length)];
+    return new THREE.Vector3(ax + (Math.random() - 0.5) * 2.4, 0.22, az + (Math.random() - 0.5) * 2.4);
+  }
+
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront) {
+    for (const npc of this.npcs) {
+      if (npc.carImmunity > 0) npc.carImmunity -= dt;
+      if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
+      if (npc.barkTimer > 0) npc.barkTimer -= dt;
+
+      // 1. AIRBORNE RAGDOLL FLIGHT PHYSICS (Punched across skyscrapers / hit by cab!)
+      if (npc.action === "ragdoll") {
+        npc.actionTime += dt;
+        npc.vel.y -= 23.0 * dt; // punchy realistic-arcade gravity
+        npc.pos.addScaledVector(npc.vel, dt);
+        npc.ragdollSpin.addScaledVector(npc.ragdollSpinVel, dt);
+
+        const bounced = this.world.resolveRagdollBounce(npc.pos, npc.vel, 0.52);
+        if (bounced) {
+          npc.ragdollSpinVel.multiplyScalar(0.68);
+          if (npc.vel.length() > 5 && sfx) sfx.playBounce();
+        }
+
+        const horizSpd = Math.hypot(npc.vel.x, npc.vel.z);
+        if (npc.actionTime > 0.45 && horizSpd < 1.1 && Math.abs(npc.vel.y) < 0.8) {
+          if (!npc.launchReported && npc.launchOrigin) {
+            const dist = Math.round(npc.pos.distanceTo(npc.launchOrigin));
+            npc.launchReported = true;
+            if (dist >= 8 && onBigLaunchDistance) onBigLaunchDistance(npc, dist);
+          }
+          // Transition smoothly into groaning & slowly getting back up!
+          npc.action = "get_up";
+          npc.actionTime = 0;
+          npc.actionDur = 1.65;
+          npc.vel.set(0, 0, 0);
+        }
+
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, {
+          speed: 0,
+          drunk: npc.drunk,
+          grounded: false,
+          action: "ragdoll",
+          actionTime: npc.actionTime,
+          actionDur: npc.actionDur,
+          ragdollSpin: npc.ragdollSpin
+        });
+        continue;
+      }
+
+      // 1b. LYING IN BED NEXT TO PLAYER FOR 20 SECONDS POST-HOOKUP!
+      if (npc.action === "in_bed") {
+        npc.actionTime += dt;
+        npc.speed = 0;
+        if (npc.barkTimer <= 0) {
+          const pillowTalk = [
+            "Whoa... best night in Manhattan ♥",
+            "Give me a second to catch my breath... ♥",
+            "Worth every yellow cab we dodged ♥",
+            "Five more seconds... ♥"
+          ];
+          npc.barkText = pillowTalk[Math.floor(Math.random() * pillowTalk.length)];
+          npc.barkType = "flirt";
+          npc.barkTimer = 4.6;
+        }
+        if (npc.actionTime >= npc.actionDur) {
+          if (npc.bedExitPos) npc.pos.copy(npc.bedExitPos);
+          npc.action = "get_up";
+          npc.actionTime = 0;
+          npc.actionDur = 1.4;
+          npc.mood = "chill";
+          npc.barkText = "That was unforgettable... see you back at the bar ♥";
+          npc.barkType = "flirt";
+          npc.barkTimer = 6.0;
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, {
+          speed: 0, drunk: npc.drunk, grounded: true,
+          action: "in_bed", actionTime: npc.actionTime, actionDur: npc.actionDur
+        });
+        continue;
+      }
+
+      // 2. DRUNK STUMBLE-FALL & SLOWLY GETTING BACK UP
+      if (npc.action === "stumble_fall") {
+        npc.actionTime += dt;
+        npc.speed = 0;
+        if (npc.actionTime >= npc.actionDur) {
+          npc.action = "get_up";
+          npc.actionTime = 0;
+          npc.actionDur = 1.75;
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, {
+          speed: 0, drunk: npc.drunk, grounded: true,
+          action: "stumble_fall", actionTime: npc.actionTime, actionDur: npc.actionDur
+        });
+        continue;
+      }
+
+      if (npc.action === "get_up") {
+        npc.actionTime += dt;
+        npc.speed = 0;
+        if (npc.actionTime >= npc.actionDur) {
+          npc.action = "none";
+          npc.actionTime = 0;
+          npc.stumbleCooldown = 8 + Math.random() * 10;
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, {
+          speed: 0, drunk: npc.drunk, grounded: true,
+          action: "get_up", actionTime: npc.actionTime, actionDur: npc.actionDur
+        });
+        continue;
+      }
+
+      // 3. NPC PUNCH ANIMATION RECOVERY
+      if (npc.action === "punch_left" || npc.action === "punch_right") {
+        npc.actionTime += dt;
+        if (npc.actionTime >= npc.actionDur) {
+          npc.action = "none";
+          npc.actionTime = 0;
+        }
+      }
+
+      // Bartenders stay behind their bar & face patrons
+      if (npc.isBartender) {
+        const dx = player.pos.x - npc.pos.x;
+        const dz = player.pos.z - npc.pos.z;
+        if (Math.hypot(dx, dz) < 7) {
+          npc.yaw = Math.atan2(dx, dz);
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, { speed: 0, drunk: 0, grounded: true, action: "none" });
+        continue;
+      }
+
+      // Pause walking if currently talking to player
+      if (activeDialogueNpc === npc) {
+        const dx = player.pos.x - npc.pos.x;
+        const dz = player.pos.z - npc.pos.z;
+        npc.yaw = Math.atan2(dx, dz);
+        npc.speed = 0;
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, { speed: 0, drunk: npc.drunk, grounded: npc.grounded, action: "none" });
+        continue;
+      }
+
+      // Distance-based visibility & animation culling (keeps 100-120 FPS even with ~85 NPCs across Manhattan!)
+      const toPlayerX = player.pos.x - npc.pos.x;
+      const toPlayerZ = player.pos.z - npc.pos.z;
+      const distSq = toPlayerX * toPlayerX + toPlayerZ * toPlayerZ;
+      const isVisible = distSq < 48 * 48;
+      if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
+
+      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date";
+
+      // Far-away non-active NPCs skip full limb animation until closer
+      if (!isVisible && !isFollowing) {
+        continue;
+      }
+
+      const distPlayer = Math.sqrt(distSq);
+      const isOppositeGender = npc.gender !== player.gender;
+
+      // 4. BEHAVIOR STATES: Following Date (to Bar or Apartment) | Hostile Brawler | Bar Flirt / Roaming
+      let moveDirX = 0;
+      let moveDirZ = 0;
+      let targetSpeed = 0;
+
+      if (isFollowing) {
+        const dy = player.pos.y - npc.pos.y;
+        if (distPlayer > 2.2) {
+          moveDirX = toPlayerX / distPlayer;
+          moveDirZ = toPlayerZ / distPlayer;
+          targetSpeed = distPlayer > 6.5 ? 6.4 : 4.3;
+        }
+        // Smoothly warp up stairs if player sprints ahead vertically
+        if (Math.abs(dy) > 3.2 && distPlayer < 9) {
+          npc.pos.lerp(new THREE.Vector3(player.pos.x - 1.1, player.pos.y, player.pos.z - 1.1), 0.14);
+        }
+        if (npc.barkTimer <= 0) {
+          const lines = npc.mood === "bar_date"
+            ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
+            : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Watch out for cabs! ♥"];
+          npc.barkText = lines[Math.floor(Math.random() * lines.length)];
+          npc.barkType = "flirt";
+          npc.barkTimer = 4.8;
+        }
+      } else if (npc.mood === "hostile" && distPlayer < 22 && Math.abs(player.pos.y - npc.pos.y) < 2.2) {
+        // Square up & swing back at the player! (Player can Duck or Dodge!)
+        if (distPlayer > 1.75) {
+          moveDirX = toPlayerX / distPlayer;
+          moveDirZ = toPlayerZ / distPlayer;
+          targetSpeed = 3.6;
+        } else {
+          npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          if (npc.attackCooldown <= 0 && npc.action === "none") {
+            npc.action = Math.random() > 0.5 ? "punch_left" : "punch_right";
+            npc.actionTime = 0;
+            npc.actionDur = 0.42;
+            npc.attackCooldown = 1.35 + Math.random() * 0.5;
+            if (onNpcPunchPlayer) onNpcPunchPlayer(npc);
+          }
+        }
+        if (distPlayer > 20) npc.mood = "chill";
+      } else {
+        // Casual walking OR drunk stumbling around bars & sidewalks
+        if (!npc.waypoint) npc.waypoint = this._pickNewWaypoint(npc);
+        const wx = npc.waypoint.x - npc.pos.x;
+        const wz = npc.waypoint.z - npc.pos.z;
+        const wDist = Math.hypot(wx, wz);
+
+        if (wDist < 1.3) {
+          npc.waitTimer -= dt;
+          if (npc.waitTimer <= 0) {
+            npc.waypoint = this._pickNewWaypoint(npc);
+            npc.waitTimer = 1.5 + Math.random() * 3.5;
+          }
+        } else {
+          moveDirX = wx / wDist;
+          moveDirZ = wz / wDist;
+          // Drunk wandering weave!
+          if (npc.drunk > 0.3) {
+            const weave = Math.sin(npc.rig.animTime * 1.4) * 0.45 * npc.drunk;
+            const perpX = -moveDirZ;
+            const perpZ = moveDirX;
+            moveDirX += perpX * weave;
+            moveDirZ += perpZ * weave;
+            const len = Math.hypot(moveDirX, moveDirZ) || 1;
+            moveDirX /= len;
+            moveDirZ /= len;
+          }
+          targetSpeed = npc.drunk > 0.5 ? 1.85 : 2.45;
+        }
+
+        // Hot-headed NYC street hecklers stop you & auto-pop an insult confrontation when you pass close!
+        if (npc.isHeckler && !npc.heckledPlayer && distPlayer < 3.4 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && onHecklerConfront) {
+          if (onHecklerConfront(npc)) {
+            npc.heckledPlayer = true;
+            npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          }
+        }
+
+        // Opposite-gender bar patrons actively turn & flirt / hit on the player!
+        if (npc.barId && isOppositeGender && distPlayer < 6.5 && Math.abs(player.pos.y - npc.pos.y) < 1.5) {
+          npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          targetSpeed *= 0.25;
+          if (npc.barkTimer <= 0) {
+            const pool = player.gender === "man" ? FLIRT_BARKS_AT_MAN : FLIRT_BARKS_AT_WOMAN;
+            npc.barkText = pool[Math.floor(Math.random() * pool.length)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 5.5 + Math.random() * 4;
+          }
+        } else if (npc.barkTimer <= 0 && distPlayer < 12) {
+          if (npc.drunk > 0.5) {
+            npc.barkText = DRUNK_BARKS[Math.floor(Math.random() * DRUNK_BARKS.length)];
+            npc.barkType = "drunk";
+          } else {
+            npc.barkText = AMBIENT_STREET_BARKS[Math.floor(Math.random() * AMBIENT_STREET_BARKS.length)];
+            npc.barkType = "normal";
+          }
+          npc.barkTimer = 6.5 + Math.random() * 7;
+        }
+
+        // Random Drunk Stumble -> Fall Flat -> Slowly Get Back Up!
+        if (npc.drunk > 0.52 && npc.grounded && npc.action === "none") {
+          npc.stumbleCooldown -= dt;
+          if (npc.stumbleCooldown <= 0) {
+            npc.stumbleCooldown = 9 + Math.random() * 11;
+            if (Math.random() < npc.drunk * 0.72) {
+              npc.action = "stumble_fall";
+              npc.actionTime = 0;
+              npc.actionDur = 2.1;
+              npc.barkText = ["WHOA—oof!", "Sidewalk jumped up at me!", "I'm good! I'm good..."][Math.floor(Math.random() * 3)];
+              npc.barkType = "drunk";
+              npc.barkTimer = 2.5;
+            }
+          }
+        }
+      }
+
+      // Integrate horizontal + gravity + 3D world collision (with stuck-detection so NPCs never twitch against walls!)
+      const prevX = npc.pos.x;
+      const prevZ = npc.pos.z;
+      npc.vel.x = moveDirX * targetSpeed;
+      npc.vel.z = moveDirZ * targetSpeed;
+      npc.vel.y = npc.grounded ? -0.25 : npc.vel.y - 24.0 * dt;
+      npc.pos.addScaledVector(npc.vel, dt);
+      npc.grounded = this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+      const actualMoved = Math.hypot(npc.pos.x - prevX, npc.pos.z - prevZ) / Math.max(0.001, dt);
+      npc.speed = actualMoved < 0.18 ? 0 : Math.min(targetSpeed, actualMoved);
+
+      // If an NPC is walking into a counter/wall and stuck, immediately pick a clean new waypoint
+      if (targetSpeed > 0.5 && actualMoved < 0.35 && !isFollowing && npc.mood !== "hostile") {
+        npc.stuckTime = (npc.stuckTime || 0) + dt;
+        if (npc.stuckTime > 0.65) {
+          npc.waypoint = this._pickNewWaypoint(npc);
+          npc.stuckTime = 0;
+        }
+      } else {
+        npc.stuckTime = 0;
+      }
+
+      if (targetSpeed > 0.25 && npc.speed > 0.2) {
+        const desiredYaw = Math.atan2(moveDirX, moveDirZ);
+        let diff = desiredYaw - npc.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        npc.yaw += diff * Math.min(1, dt * 7);
+      }
+
+      npc.rig.root.position.copy(npc.pos);
+      npc.rig.root.rotation.y = npc.yaw;
+      animateCharacterRig(npc.rig, dt, {
+        speed: npc.speed,
+        drunk: npc.drunk,
+        grounded: npc.grounded,
+        action: npc.action,
+        actionTime: npc.actionTime,
+        actionDur: npc.actionDur
+      });
+    }
+  }
+}
