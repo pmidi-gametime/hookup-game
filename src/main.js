@@ -2,12 +2,12 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=43";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=43";
-import { SocialSystem } from "./social.js?v=43";
+import { NPCManager } from "./npcs.js?v=44";
+import { SocialSystem } from "./social.js?v=44";
 import { SoundFX } from "./audio.js?v=43";
 import { HookupMinigame } from "./minigame.js?v=43";
-import { CourtingSystem } from "./courting.js?v=39";
-import { RelationshipSystem } from "./relationship.js?v=39";
+import { CourtingSystem } from "./courting.js?v=44";
+import { RelationshipSystem } from "./relationship.js?v=44";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -59,8 +59,7 @@ const dom = {
   marriedSub: document.getElementById("marriedSub"),
   marriedJoke: document.getElementById("marriedJoke"),
   marriedStats: document.getElementById("marriedStats"),
-  marriedPlayAgainBtn: document.getElementById("marriedPlayAgainBtn"),
-  marriedDivorceBtn: document.getElementById("marriedDivorceBtn"),
+  marriedContinueBtn: document.getElementById("marriedContinueBtn"),
   titleScreen: document.getElementById("titleScreen"),
   pickManBtn: document.getElementById("pickManBtn"),
   pickWomanBtn: document.getElementById("pickWomanBtn"),
@@ -496,6 +495,7 @@ function flashChip(key) {
 
 // ---------------- BED COMEDY MINIGAME & SOCIAL SYSTEM ----------------
 let pendingHookupTarget = null;
+let pendingCheatingLovers = null;
 
 function startPostHookupBedRest(partnersInput, building) {
   const partners = Array.isArray(partnersInput)
@@ -536,7 +536,7 @@ function startPostHookupBedRest(partnersInput, building) {
     pNpc.action = "in_bed";
     pNpc.actionTime = 0;
     pNpc.actionDur = 20.0; // NPC partner(s) stay in bed for 20 seconds!
-    pNpc.mood = "chill";
+    pNpc.mood = pNpc.relStage === "married" ? "spouse_follow" : "chill";
     pNpc.hookedUp = true;
     pNpc.hookupCount = (pNpc.hookupCount || 0) + 1;
     pNpc.vibe = 100;
@@ -557,11 +557,25 @@ function startPostHookupBedRest(partnersInput, building) {
   player.threesomeRecruit = null;
   player.aptPartners = [];
   sfx.playChime(true);
-  const milestonePartner = partners.find((p) => p.hookupCount === 3 && p.relStage === "casual");
-  if (milestonePartner) {
-    showToast(`💕 3rd time with ${milestonePartner.name}! Talk to them [E] to start dating for real!`);
+  // Check if player just slept with their SPOUSE vs CHEATED with someone else!
+  if (relationship.phase === 4 && relationship.activePartner) {
+    const spouse = relationship.activePartner;
+    const cheatedWith = partners.filter((p) => p !== spouse);
+    if (cheatedWith.length > 0) {
+      pendingCheatingLovers = cheatedWith.map((p) => p.name).join(" & ");
+      showToast(`🚨 Uh-oh... ${spouse.name} is about to find out you cheated with ${pendingCheatingLovers}!!`);
+    } else if (partners.includes(spouse)) {
+      relationship.bond = Math.min(100, relationship.bond + 14);
+      relationship.updateHud();
+      showToast(`💍♥ Amazing night with your spouse ${spouse.name}! (+14% Marriage Integrity)`);
+    }
   } else {
-    showToast(isThreeWay ? `♥♥ 3-WAY COMPLETE! (+2 Hookups · Total: ${stats.hookups})` : `♥ Hookup #${stats.hookups}!`);
+    const milestonePartner = partners.find((p) => p.hookupCount === 3 && p.relStage === "casual");
+    if (milestonePartner) {
+      showToast(`💕 3rd time with ${milestonePartner.name}! Talk to them [E] to start dating for real!`);
+    } else {
+      showToast(isThreeWay ? `♥♥ 3-WAY COMPLETE! (+2 Hookups · Total: ${stats.hookups})` : `♥ Hookup #${stats.hookups}!`);
+    }
   }
   if (gameStarted && !isPaused) safePointerLock();
 }
@@ -765,26 +779,51 @@ const relationship = new RelationshipSystem(dom, sfx, world, {
   onBreakupComplete: () => {
     updateDateBanner();
   },
-  onRestartSingle: () => {
-    if (world.playerApt?.playerSpawnPos) {
-      player.pos.copy(world.playerApt.playerSpawnPos);
-      camYaw = Math.PI;
-      player.yaw = 0;
-    }
-    player.vel.set(0, 0, 0);
-    player.drunk = 0;
-    if (relationship.activePartner) {
-      relationship._finishBreakup(relationship.activePartner, "🗽 Fresh start! Back in Your Midtown Loft—stay single this time!");
-    } else {
-      showToast("🗽 Fresh start! Back in Your Midtown Loft—stay single this time!");
-    }
-    if (gameStarted && !isPaused) safePointerLock();
+  onStartMarriedLife: (spouse) => {
+    spouse.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+    spouse.vel.set(0, 0, 0);
+    updateDateBanner();
   },
-  onDivorce: () => {
-    player.pos.set(-9.6, 0.25, -8.8);
-    player.vel.set(0, 0, 0);
-    camYaw = -2.35;
-    player.yaw = 0.78;
+  onSpouseCrawlToBed: (spouse) => {
+    const apt = world.playerApt || world.buildings.find((b) => b.kind === "apartment");
+    if (apt) {
+      const bedX = apt.cx - 6.5;
+      const bedZ = apt.cz - 4.8;
+      spouse.vel.set(0, 0, 0);
+      spouse.pos.set(bedX + 0.52, apt.floor2Y + 0.80, bedZ + 0.65);
+      spouse.yaw = 0;
+      spouse.action = "in_bed";
+      spouse.actionTime = 0;
+      spouse.actionDur = 18.0;
+      spouse.bedExitPos = new THREE.Vector3(bedX + 2.15, apt.floor2Y + 0.05, bedZ + 1.4);
+      spouse.barkText = "Not in the mood tonight... *Zzz* 🛏️";
+      spouse.barkType = "normal";
+      spouse.barkTimer = 6.0;
+    }
+    showToast(`🛏️ ${spouse.name} wasn't in the mood and crawled off to bed!`);
+  },
+  onStartSpouseSex: (spouse) => {
+    pendingHookupTarget = [spouse];
+    document.exitPointerLock?.();
+    minigame.start(player.gender, spouse.name, player.location?.building?.name || "Your Midtown Loft");
+  },
+  onOpenSpouseBar: (barId, spouse) => {
+    document.exitPointerLock?.();
+    social.openBarMenu(barId, null, spouse);
+  },
+  onStartCheatingBeatdown: (spouse, forceCollapse) => {
+    spouse.mood = "spouse_beating_player";
+    spouse.spousePunchesLeft = 3;
+    spouse.spouseBeatTimer = 18.0;
+    spouse.spouseForceCollapse = !!forceCollapse;
+    spouse.attackCooldown = 1.25;
+    spouse.barkText = "YOU CHEATING PIECE OF SHIT!! CATCH THESE HANDS!! 🥊";
+    spouse.barkType = "angry";
+    spouse.barkTimer = 4.5;
+    if (spouse.pos.distanceTo(player.pos) > 5.0 || Math.abs(spouse.pos.y - player.pos.y) > 1.5) {
+      spouse.pos.set(player.pos.x + 2.2, player.pos.y, player.pos.z + 1.4);
+    }
+    showToast(`🚨🥊 ${spouse.name} IS FURIOUS ABOUT YOUR CHEATING! Brace yourself until they calm down!`);
     if (gameStarted && !isPaused) safePointerLock();
   }
 });
@@ -795,6 +834,28 @@ const courting = new CourtingSystem(dom, sfx, {
   getThreesomeWaiter: () => player.threesomeWaiter,
   hasActiveRelationship: () => !!relationship.activePartner,
   onStartPhase1: (npc) => relationship.startPhase1(npc),
+  onPlayerFlirtedWhileMarried: (flirtNpc) => {
+    if (relationship.phase !== 4 || !relationship.activePartner || relationship.activePartner === flirtNpc) return false;
+    const spouse = relationship.activePartner;
+    if (spouse.action === "passed_out" || spouse.action === "in_bed") return false;
+    if (spouse.pos.distanceTo(player.pos) > 24) return false;
+
+    // CAUGHT FLIRTING! Spouse gets hostile to BOTH the NPC and YOU!!
+    relationship.bond = Math.max(0, relationship.bond - 22);
+    relationship.updateHud();
+    spouse.mood = "spouse_attack_npc";
+    spouse.spouseTargetNpc = flirtNpc;
+    spouse.spouseAlsoBeatPlayer = true;
+    spouse.spousePunchesLeft = 1;
+    spouse.spouseForceCollapse = relationship.bond <= 15;
+    spouse.spouseRageTimer = 7.0;
+    spouse.barkText = "FLIRTING RIGHT IN FRONT OF MY FACE?! BOTH OF YOU ARE GETTING LAUNCHED!! 🥊";
+    spouse.barkType = "angry";
+    spouse.barkTimer = 4.5;
+    sfx.playChime(false);
+    showToast(`💍🚨 CAUGHT FLIRTING!! ${spouse.name} is attacking BOTH ${flirtNpc.name} AND YOU!! (-22% Integrity)`);
+    return true;
+  },
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
   onStartThreesomeWait: (npc) => {
@@ -1201,6 +1262,10 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     } else if (player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks") {
       player.drinkingBuddy.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
     }
+    // Married spouse follows you everywhere — even through quick warps!
+    if (relationship.phase === 4 && relationship.activePartner && relationship.activePartner.mood === "spouse_follow") {
+      relationship.activePartner.pos.set(player.pos.x - 1.3, player.pos.y, player.pos.z + 1.2);
+    }
     setPaused(false);
   });
 });
@@ -1335,6 +1400,13 @@ function findBestInteraction() {
         buildingName: player.location.building.name,
         label: `Go to Bed with ${activeAptDates[0].name} ♥`
       };
+    } else if (relationship.phase === 4 && relationship.pendingSpouseBed && relationship.activePartner && player.pos.distanceTo(relationship.activePartner.pos) < 12) {
+      return {
+        type: "hookup",
+        partners: [relationship.activePartner],
+        buildingName: player.location.building.name,
+        label: `💍 Go to Bed with Your Spouse (${relationship.activePartner.name}) ♥`
+      };
     }
   }
 
@@ -1346,16 +1418,19 @@ function findBestInteraction() {
       const d = player.pos.distanceTo(inter.pos);
       if (d < bestDist) {
         bestDist = d;
+        const withSpouse = relationship.phase === 4 && relationship.activePartner && relationship.activePartner.action !== "passed_out" && relationship.activePartner.pos.distanceTo(player.pos) < 16;
         const withBuddy = player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks" && player.drinkingBuddy.pos.distanceTo(player.pos) < 16;
         const withDate = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 14;
         best = {
           type: "bartender",
           inter,
-          label: withBuddy
-            ? `🍻 Buddy Drink-Off with ${player.drinkingBuddy.name}! (${inter.barName})`
-            : withDate
-              ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})`
-              : inter.label
+          label: withSpouse
+            ? `💍 Drinks with Your Spouse (${relationship.activePartner.name})! (${inter.barName})`
+            : withBuddy
+              ? `🍻 Buddy Drink-Off with ${player.drinkingBuddy.name}! (${inter.barName})`
+              : withDate
+                ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})`
+                : inter.label
         };
       }
     } else if (inter.type === "cafe_barista") {
@@ -1406,7 +1481,8 @@ function findBestInteraction() {
           label: `💤 ${npc.name} is passed out on the floor (unresponsive til Day ${(npc.passedOutDay || currentDay) + 1})`
         };
       } else if (relationship.activePartner === npc) {
-        const tag = relationship.phase === 3 ? "⚔️💍 Marriage Boss"
+        const tag = relationship.phase === 4 ? "💍 Talk to Spouse"
+          : relationship.phase === 3 ? "⚔️💍 Marriage Boss"
           : relationship.phase === 2 ? `🏠 ${relationship.currentCohabEvent?.icon || "♥"} Talk to Live-In Partner`
           : "💕 Talk to Partner";
         best = {
@@ -1468,9 +1544,12 @@ function triggerInteract() {
       minigame.start(player.gender, labelNames, target.buildingName);
     }
   } else if (target.type === "bartender") {
-    const buddyNearby = player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks" && player.drinkingBuddy.pos.distanceTo(player.pos) < 16
-      ? player.drinkingBuddy
+    const spouseNearby = relationship.phase === 4 && relationship.activePartner && relationship.activePartner.action !== "passed_out" && relationship.activePartner.pos.distanceTo(player.pos) < 16
+      ? relationship.activePartner
       : null;
+    const buddyNearby = spouseNearby || (player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks" && player.drinkingBuddy.pos.distanceTo(player.pos) < 16
+      ? player.drinkingBuddy
+      : null);
     const dateNearby = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 16
       ? player.followingDate
       : null;
@@ -1657,14 +1736,15 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight waiting threesome partner in gold, active following dates in pink, buddy in cyan-amber, passed-out in muted purple!)
+  // NPCs (highlight spouse/waiting partner in gold, active following dates in pink, buddy in amber, passed-out in muted purple!)
   for (const npc of npcManager.npcs) {
+    const isSpouse = npc.relStage === "married";
     const isWaiter = npc.mood === "waiting_threesome";
     const isBuddy = npc.mood === "buddy_drinks";
     const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
     const isOut = npc.action === "passed_out";
-    mmCtx.fillStyle = isOut ? "#8a78a8" : isWaiter ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = isWaiter ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
+    mmCtx.fillStyle = isOut ? "#8a78a8" : (isWaiter || isSpouse) ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = (isWaiter || isSpouse) ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();
@@ -1810,7 +1890,17 @@ function updatePlayer(dt, rawDt) {
       player.action = "get_up";
       player.actionTime = 0;
       player.actionDur = 1.0;
-      showToast("✨ Back on your feet — ready to hit Manhattan!");
+      if (pendingCheatingLovers && relationship.phase === 4 && relationship.activePartner) {
+        const lovers = pendingCheatingLovers;
+        pendingCheatingLovers = null;
+        setTimeout(() => {
+          if (relationship.phase === 4 && relationship.activePartner) {
+            relationship.openCheatingCaughtModal(lovers);
+          }
+        }, 1100);
+      } else {
+        showToast("✨ Back on your feet — ready to hit Manhattan!");
+      }
     }
     player.rig.root.position.copy(player.pos);
     player.rig.root.rotation.y = player.yaw;
@@ -2187,12 +2277,25 @@ function loop(now) {
         );
         spawnImpactPop(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), "WHAM!!", "#ff4c65");
 
-        // Payback landed -> NPC calms down & stops chasing you!
-        attacker.mood = "chill";
-        attacker.vibe = Math.max(attacker.vibe, 35);
-        attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
-        attacker.barkType = "normal";
-        attacker.barkTimer = 3.5;
+        // Furious married spouse punching you around after cheating / flirting -> stays mad for multiple hits, then calms down!
+        if (attacker.mood === "spouse_beating_player") {
+          attacker.spousePunchesLeft = Math.max(0, (attacker.spousePunchesLeft || 1) - 1);
+          if (attacker.spousePunchesLeft > 0) {
+            attacker.barkText = ["THAT'S FOR CHEATING ON ME!! 🥊", "STILL NOT DONE WITH YOU!! FLY!! 🥊", "HOW DARE YOU!! 🥊"][attacker.spousePunchesLeft % 3];
+            attacker.barkType = "angry";
+            attacker.barkTimer = 3.5;
+          } else {
+            attacker.mood = "spouse_follow";
+            relationship.onSpouseCalmDownAfterCheating(attacker.spouseForceCollapse);
+          }
+        } else {
+          // Normal payback landed -> NPC calms down & stops chasing you!
+          attacker.mood = "chill";
+          attacker.vibe = Math.max(attacker.vibe, 35);
+          attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
+          attacker.barkType = "normal";
+          attacker.barkTimer = 3.5;
+        }
       },
       (hecklerNpc) => {
         // Street heckler stops player & auto-pops an insult confrontation!
@@ -2223,6 +2326,22 @@ function loop(now) {
           flirtApproachCooldown = 26.0;
           return true;
         }
+        // If player is married & spouse is nearby when an admirer walks up to hit on you -> JEALOUS SPOUSE ATTACKS THEM!
+        if (relationship.phase === 4 && relationship.activePartner && relationship.activePartner !== admirerNpc) {
+          const sp = relationship.activePartner;
+          if (sp.mood === "spouse_follow" && sp.action !== "passed_out" && sp.action !== "in_bed" && sp.pos.distanceTo(player.pos) < 18) {
+            sp.mood = "spouse_attack_npc";
+            sp.spouseTargetNpc = admirerNpc;
+            sp.spouseAlsoBeatPlayer = false;
+            sp.spouseRageTimer = 6.5;
+            sp.barkText = "EYES OFF MY SPOUSE, FUCKER!! CATCH THESE HANDS!! 🥊";
+            sp.barkType = "angry";
+            sp.barkTimer = 4.0;
+            sfx.playChime(false);
+            showToast(`💍🥊 ${sp.name} caught ${admirerNpc.name} hitting on you and attacked them!`);
+            return true;
+          }
+        }
         // Arrived right next to player -> pop open the Courting Headshot dialog!
         document.exitPointerLock?.();
         courting.openApproachedFlirt(admirerNpc);
@@ -2235,6 +2354,26 @@ function loop(now) {
         if (busy || relationship.activePartner) return false;
         relationship.openExReconnectModal(exNpc);
         return true;
+      },
+      (evtType, actor, target) => {
+        if (evtType === "npc_flirted_at_player" && relationship.phase === 4 && relationship.activePartner && relationship.activePartner !== actor) {
+          const sp = relationship.activePartner;
+          if (sp.mood === "spouse_follow" && sp.action !== "passed_out" && sp.action !== "in_bed" && sp.pos.distanceTo(actor.pos) < 16) {
+            sp.mood = "spouse_attack_npc";
+            sp.spouseTargetNpc = actor;
+            sp.spouseAlsoBeatPlayer = false;
+            sp.spouseRageTimer = 6.5;
+            sp.barkText = "BACK THE FUCK OFF MY SPOUSE!! CATCH THESE HANDS!! 🥊";
+            sp.barkType = "angry";
+            sp.barkTimer = 4.0;
+            showToast(`💍🥊 ${sp.name} caught ${actor.name} flirting with you and snapped!`);
+          }
+        } else if (evtType === "hit_npc" && target) {
+          sfx.playPunchHit(true);
+          spawnImpactPop(new THREE.Vector3(target.pos.x, target.pos.y + 1.8, target.pos.z), "SPOUSE SMASH!!", "#ffd447");
+        } else if (evtType === "calmed_down") {
+          relationship.onSpouseCalmDownAfterCheating(actor.spouseForceCollapse);
+        }
       }
     );
 

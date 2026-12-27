@@ -1389,6 +1389,11 @@ export class CourtingSystem {
     const prof = getSpectrumProfile(npc.chemistry);
 
     this._speakThenAdvance(rep.text, () => {
+      // If player is married and spouse catches you flirting -> spouse attacks BOTH of you!
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
       npc.flirtStep++;
 
       if (prof.tier === "not_into_you") {
@@ -1432,6 +1437,10 @@ export class CourtingSystem {
     const prof = getSpectrumProfile(npc.chemistry);
 
     this._speakThenAdvance(spokenLine, () => {
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
       if (prof.tier === "not_into_you") {
         npc.pushLuck = (npc.pushLuck || 0) + 1;
         if (npc.pushLuck >= 2) {
@@ -1475,6 +1484,10 @@ export class CourtingSystem {
     const prof = getSpectrumProfile(npc.chemistry);
 
     this._speakThenAdvance(spokenLine, () => {
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
       if (prof.tier === "not_into_you") {
         npc.pushLuck = (npc.pushLuck || 0) + 1;
         if (npc.pushLuck >= 2) {

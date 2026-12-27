@@ -987,7 +987,7 @@ export class NPCManager {
     return best ? new THREE.Vector3(best.x, 0.22, best.z) : goalPos;
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null) {
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null) {
     let followSlotCounter = 0;
 
     for (const npc of this.npcs) {
@@ -1058,9 +1058,11 @@ export class NPCManager {
           npc.action = "get_up";
           npc.actionTime = 0;
           npc.actionDur = 1.4;
-          npc.mood = "chill";
+          npc.mood = npc.relStage === "married" ? "spouse_follow" : "chill";
           npc.routeQueue = [];
-          npc.barkText = "That was unforgettable... see you back at the bar ♥";
+          npc.barkText = npc.relStage === "married"
+            ? "Okay I'm up, babe—ready to roll? 💍"
+            : "That was unforgettable... see you back at the bar ♥";
           npc.barkType = "flirt";
           npc.barkTimer = 6.0;
         }
@@ -1178,11 +1180,12 @@ export class NPCManager {
       const isVisible = distSq < 48 * 48;
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
-      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks";
+      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks" || npc.mood === "spouse_follow";
+      const isSpouseRage = npc.mood === "spouse_attack_npc" || npc.mood === "spouse_beating_player";
       const isWaiting = npc.mood === "waiting_threesome" || npc.mood === "cohab_partner" || npc.mood === "meetup_waiting";
       const isApproachingFlirt = npc.mood === "approaching_flirt";
 
-      if (!isVisible && !isFollowing && !isWaiting && !isApproachingFlirt) {
+      if (!isVisible && !isFollowing && !isWaiting && !isApproachingFlirt && !isSpouseRage) {
         continue;
       }
 
@@ -1194,7 +1197,82 @@ export class NPCManager {
       let moveDirZ = 0;
       let targetSpeed = 0;
 
-      if (isApproachingFlirt) {
+      if (npc.mood === "spouse_attack_npc") {
+        // JEALOUS SPOUSE ATTACKING A FLIRTING NPC!!
+        const target = npc.spouseTargetNpc;
+        npc.spouseRageTimer = (npc.spouseRageTimer || 6.0) - dt;
+        const targetGone = !target || target.action === "ragdoll" || target.action === "passed_out" || npc.spouseRageTimer <= 0;
+        if (targetGone) {
+          npc.spouseTargetNpc = null;
+          if (npc.spouseAlsoBeatPlayer) {
+            npc.spouseAlsoBeatPlayer = false;
+            npc.mood = "spouse_beating_player";
+            npc.spousePunchesLeft = Math.max(1, npc.spousePunchesLeft || 1);
+            npc.spouseBeatTimer = 14.0;
+            npc.attackCooldown = 0.9;
+            npc.barkText = "NOW IT'S YOUR TURN, CHEATER!! 🥊";
+            npc.barkType = "angry";
+            npc.barkTimer = 3.5;
+          } else {
+            npc.mood = "spouse_follow";
+            npc.barkText = "Nobody flirts with MY spouse in Midtown!! 💍😤";
+            npc.barkType = "angry";
+            npc.barkTimer = 4.0;
+          }
+        } else {
+          const tx = target.pos.x - npc.pos.x;
+          const tz = target.pos.z - npc.pos.z;
+          const tDist = Math.hypot(tx, tz) || 1;
+          if (tDist > 1.8) {
+            moveDirX = tx / tDist;
+            moveDirZ = tz / tDist;
+            targetSpeed = 6.2;
+          } else {
+            npc.yaw = Math.atan2(tx, tz);
+            if (npc.action === "none") {
+              npc.action = "punch_right";
+              npc.actionTime = 0;
+              npc.actionDur = 0.42;
+              this.launchNpc(target, tx / tDist, tz / tDist, 23, 12.5, sfx, false, false);
+              if (onSpouseEvent) onSpouseEvent("hit_npc", npc, target);
+              npc.spouseTargetNpc = null;
+              if (npc.spouseAlsoBeatPlayer) {
+                npc.spouseAlsoBeatPlayer = false;
+                npc.mood = "spouse_beating_player";
+                npc.spousePunchesLeft = Math.max(1, npc.spousePunchesLeft || 1);
+                npc.spouseBeatTimer = 14.0;
+                npc.attackCooldown = 1.1;
+                npc.barkText = "AND NOW YOU'RE GETTING IT TOO!! 🥊";
+                npc.barkType = "angry";
+                npc.barkTimer = 3.5;
+              } else {
+                npc.mood = "spouse_follow";
+              }
+            }
+          }
+        }
+      } else if (npc.mood === "spouse_beating_player") {
+        // FURIOUS SPOUSE BEATING YOU UP FOR FLIRTING / CHEATING — THEN CALMS DOWN!
+        npc.spouseBeatTimer = (npc.spouseBeatTimer ?? 14.0) - dt;
+        if ((npc.spousePunchesLeft || 0) <= 0 || npc.spouseBeatTimer <= 0) {
+          npc.mood = "spouse_follow";
+          npc.spousePunchesLeft = 0;
+          if (onSpouseEvent) onSpouseEvent("calmed_down", npc, null);
+        } else if (distPlayer > 1.85) {
+          moveDirX = toPlayerX / (distPlayer || 1);
+          moveDirZ = toPlayerZ / (distPlayer || 1);
+          targetSpeed = 5.6;
+        } else {
+          npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          if (npc.attackCooldown <= 0 && npc.action === "none") {
+            npc.action = Math.random() > 0.5 ? "punch_left" : "punch_right";
+            npc.actionTime = 0;
+            npc.actionDur = 0.42;
+            npc.attackCooldown = 2.6; // gives player time to land & get back up between angry punches!
+            if (onNpcPunchPlayer) onNpcPunchPlayer(npc);
+          }
+        }
+      } else if (isApproachingFlirt) {
         if (distPlayer > 12.5 || Math.abs(player.pos.y - npc.pos.y) > 2.2) {
           npc.mood = "chill";
           this._rejoinNetwork(npc);
@@ -1264,16 +1342,18 @@ export class NPCManager {
         }
 
         if (npc.barkTimer <= 0) {
-          const lines = npc.mood === "buddy_drinks"
-            ? ["Lead me to O'Malley's or The Velvet Tap! 🍺", "Let's see who passes out first! 🍻", "First round's gonna hit crazy! 🥃"]
-            : npc.mood === "bar_date"
-              ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
-              : npc.mood === "threesome_recruit"
-                ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
-                : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
+          const lines = npc.mood === "spouse_follow"
+            ? ["Love walking Midtown with you, babe 💍", "Don't even THINK about flirting with anyone! 💍", "We have food at home, you know! ♥", "Hold my hand crossing 5th Ave! 💍"]
+            : npc.mood === "buddy_drinks"
+              ? ["Lead me to O'Malley's or The Velvet Tap! 🍺", "Let's see who passes out first! 🍻", "First round's gonna hit crazy! 🥃"]
+              : npc.mood === "bar_date"
+                ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
+                : npc.mood === "threesome_recruit"
+                  ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
+                  : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
           npc.barkText = lines[Math.floor(Math.random() * lines.length)];
           npc.barkType = npc.mood === "buddy_drinks" ? "drunk" : "flirt";
-          npc.barkTimer = 4.8;
+          npc.barkTimer = 5.4;
         }
       } else if (npc.mood === "hostile" && distPlayer < 22 && Math.abs(player.pos.y - npc.pos.y) < 2.2) {
         if (distPlayer > 1.75) {
@@ -1457,7 +1537,7 @@ export class NPCManager {
         }
 
         // Opposite-gender bar patrons actively turn & flirt / hit on the player!
-        if (npc.barId && isOppositeGender && distPlayer < 6.5 && Math.abs(player.pos.y - npc.pos.y) < 1.5) {
+        if (npc.barId && isOppositeGender && npc.relStage !== "married" && distPlayer < 6.5 && Math.abs(player.pos.y - npc.pos.y) < 1.5) {
           npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
           targetSpeed *= 0.25;
           if (npc.barkTimer <= 0) {
@@ -1465,6 +1545,8 @@ export class NPCManager {
             npc.barkText = pool[Math.floor(Math.random() * pool.length)];
             npc.barkType = "flirt";
             npc.barkTimer = 5.5 + Math.random() * 4;
+            // If player is married and spouse sees this patron hitting on you -> JEALOUS SPOUSE ATTACKS THEM!
+            if (onSpouseEvent) onSpouseEvent("npc_flirted_at_player", npc, null);
           }
         } else if (npc.barkTimer <= 0 && distPlayer < 12) {
           if (npc.drunk > 0.5) {

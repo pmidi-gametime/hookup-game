@@ -126,21 +126,26 @@ export class SocialSystem {
 
     const player = this.cb.getPlayer();
     const dateInBar = activeDateNpc && activeDateNpc.mood === "bar_date";
-    const buddyInBar = buddyNpc && buddyNpc.mood === "buddy_drinks";
-    this.dom.barModalSub.textContent = buddyInBar
-      ? `🍻 DRINK-OFF vs. ${buddyNpc.name} — YOU: ${Math.round(player.drunk * 100)}% BUZZ vs. ${buddyNpc.name.toUpperCase()}: ${Math.round(buddyNpc.drunk * 100)}% BUZZ (Last one standing wins!)`
-      : dateInBar
-        ? `Ordering with ${activeDateNpc.name} ♥ — Buy them a drink to raise their buzz & reopen flirting!`
-        : menu.subtitle;
+    const spouseInBar = buddyNpc && buddyNpc.relStage === "married";
+    const buddyInBar = buddyNpc && (buddyNpc.mood === "buddy_drinks" || spouseInBar);
+    this.dom.barModalSub.textContent = spouseInBar
+      ? `💍 DRINKS WITH YOUR SPOUSE (${buddyNpc.name}) — YOU: ${Math.round(player.drunk * 100)}% vs. ${buddyNpc.name.toUpperCase()}: ${Math.round(buddyNpc.drunk * 100)}% (Loosens the mood!)`
+      : buddyInBar
+        ? `🍻 DRINK-OFF vs. ${buddyNpc.name} — YOU: ${Math.round(player.drunk * 100)}% BUZZ vs. ${buddyNpc.name.toUpperCase()}: ${Math.round(buddyNpc.drunk * 100)}% BUZZ (Last one standing wins!)`
+        : dateInBar
+          ? `Ordering with ${activeDateNpc.name} ♥ — Buy them a drink to raise their buzz & reopen flirting!`
+          : menu.subtitle;
     this.dom.drinkList.innerHTML = "";
 
-    // If the player brought a same-gender drinking buddy, show the BUDDY DRINK-OFF section right on top!
+    // If the player brought a same-gender drinking buddy OR their married spouse, show shared rounds on top!
     if (buddyInBar) {
       const hdr = document.createElement("div");
       hdr.className = "section-label";
       hdr.style.marginTop = "2px";
-      hdr.style.color = "#ffb838";
-      hdr.textContent = `🍻 TAKE TURNS DRINKING WITH ${buddyNpc.name.toUpperCase()} (UNTIL SOMEONE PASSES OUT!)`;
+      hdr.style.color = spouseInBar ? "#ffd447" : "#ffb838";
+      hdr.textContent = spouseInBar
+        ? `💍 SHARE A ROUND WITH YOUR SPOUSE (${buddyNpc.name.toUpperCase()})`
+        : `🍻 TAKE TURNS DRINKING WITH ${buddyNpc.name.toUpperCase()} (UNTIL SOMEONE PASSES OUT!)`;
       this.dom.drinkList.appendChild(hdr);
 
       menu.drinks.filter((d) => d.buzz > 0).forEach((drink) => {
@@ -334,16 +339,20 @@ export class SocialSystem {
         }
       },
       {
-        label: "✋ Call It a Night (Truce!)",
+        label: buddyNpc.relStage === "married" ? "💍 Back to Married Night Out" : "✋ Call It a Night (Truce!)",
         cls: "",
         onClick: () => {
-          buddyNpc.mood = "chill";
-          buddyNpc.barkText = `Good drinking with ya, ${pal}! Till next time! 🍻`;
+          if (buddyNpc.relStage !== "married") {
+            buddyNpc.mood = "chill";
+            this.cb.onDismissBuddy?.(buddyNpc);
+            this.cb.onToast?.(`🍻 Called a truce with ${buddyNpc.name} while you're both still standing!`);
+          }
+          buddyNpc.barkText = buddyNpc.relStage === "married"
+            ? "Fun drinks, babe! Ready to head home to our loft? 💍"
+            : `Good drinking with ya, ${pal}! Till next time! 🍻`;
           buddyNpc.barkType = "drunk";
           buddyNpc.barkTimer = 4.5;
-          this.cb.onDismissBuddy?.(buddyNpc);
           this.closeAll();
-          this.cb.onToast?.(`🍻 Called a truce with ${buddyNpc.name} while you're both still standing!`);
         }
       }
     ];

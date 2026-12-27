@@ -1222,27 +1222,39 @@ html, body {
 }
 
 .married-rings {
-  font-size: 36px;
-  letter-spacing: 8px;
-  margin-bottom: 6px;
-}
-
-.married-gameover {
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 5px;
-  color: #ff4c65;
+  font-size: 38px;
+  letter-spacing: 10px;
   margin-bottom: 2px;
 }
 
+.married-gameover {
+  font-size: clamp(54px, 9vw, 82px);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: 6px;
+  margin: 4px 0 6px;
+  background: linear-gradient(180deg, #ff6b7d 0%, #ff2a4b 55%, #b80d29 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 24px rgba(255, 42, 75, 0.65));
+  text-transform: uppercase;
+}
+
 .married-headline {
-  font-size: 34px;
+  font-size: 26px;
   font-weight: 900;
   letter-spacing: 2px;
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   background: linear-gradient(90deg, #ffd447, #ff6bd6, #ffd447);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+.married-continue-btn {
+  width: 100%;
+  padding: 15px 22px;
+  font-size: 16px;
+  letter-spacing: 1px;
 }
 
 .married-sub {

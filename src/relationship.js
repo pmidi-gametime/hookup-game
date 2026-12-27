@@ -1,4 +1,4 @@
-import { drawCharacterHeadshot } from "./courting.js?v=39";
+import { drawCharacterHeadshot } from "./courting.js?v=44";
 
 // ============================================================================
 // HOOKUP — Serious Relationship Progression (Phases 1 -> 2 -> 3 Marriage Boss!)
@@ -198,15 +198,76 @@ const MARRIAGE_BOSS_ROUNDS = [
   }
 ];
 
+const NOT_IN_MOOD_EXCUSES = [
+  "Ugh, babe, I've got a pounding headache and ate way too much Joe's Pizza... totally not in the mood tonight. I'm crawling into bed. 🛏️",
+  "I love you honey, I'm deadass exhausted—let's just sleep tonight. Catch me tomorrow? 🛏️",
+  "Not tonight babe, my back hurts and I'm half-asleep already. I'm heading straight to bed—goodnight! 🛏️",
+  "Honestly? Not feeling it right now—I'm gonna crawl under the duvet and pass out. Don't wake me up! 🛏️"
+];
+
+const MARRIED_LIFE_SITUATIONS = [
+  {
+    id: "spark_check",
+    title: "💍 MARRIED LIFE: KEEPING THE SPARK ALIVE",
+    opener: "Hey babe... now that we're actually married, promise we won't turn into one of those boring couples who just scroll on our phones in silence?",
+    choices: [
+      { label: "🍸 \"Never! Let's hit The Velvet Tap, get tipsy, and pretend we just met!\" (+20% Integrity)", bond: 20, reply: "OMG YES!! Roleplaying strangers at our favorite bar—you still got it ♥", expr: "smitten" },
+      { label: "🛋️ \"Honestly, scrolling in sweatpants next to you is kinda my favorite vibe.\" (+12% Integrity)", bond: 12, reply: "Haha okay, lowkey sweet—as long as we still go out sometimes ♥", expr: "blush" },
+      { label: "🙄 \"Relax, we're married now—I don't gotta try anymore.\"", bond: -24, reply: "EXCUSE ME?! Don't have to try?! Keep talking like that and see how fast divorce papers show up!!", expr: "angry" }
+    ]
+  },
+  {
+    id: "ikea_budget",
+    title: "💍 MARRIED LIFE: THE $400 THROW PILLOW WAR",
+    opener: "Sooo... I may have spent $400 from our joint account on decorative velvet throw pillows you're not allowed to actually sleep on. Please don't freak out!",
+    choices: [
+      { label: "😂 \"Babe, $400?! Fine—keep two, return two, and next round at O'Malley's is on you!\" (+18% Integrity)", bond: 18, reply: "Hahaha fair deal!! You're way too good at compromising ♥", expr: "smitten" },
+      { label: "💸 \"Whatever makes our loft look fancy, honey—just warn me next time!\" (+14% Integrity)", bond: 14, reply: "Aww thank youuu! Our Midtown Loft DOES look like a magazine cover now ♥", expr: "blush" },
+      { label: "🤬 \"Four hundred bucks on fake pillows?! You're deadass out of your mind!\"", bond: -22, reply: "Oh, like YOU don't blow $200 a week on mezcal shots?! Unbelievable!!", expr: "angry" }
+    ]
+  },
+  {
+    id: "jealousy_talk",
+    title: "💍 MARRIED LIFE: MIDTOWN JEALOUSY CHECK",
+    opener: "Real talk—half the people at The Velvet Tap keep eyeing you whenever we walk in. Tell me straight: are you actually loyal, or are you still craving attention from strangers?",
+    choices: [
+      { label: "💍 \"Let 'em stare—I put a ring on YOU for a reason, babe.\" (+22% Integrity)", bond: 22, reply: "Okay, THAT'S what I needed to hear... still gonna swing on anyone who tries you though ♥", expr: "smitten" },
+      { label: "😅 \"Chill, I can't control people looking—just don't launch EVERY stranger through a window!\" (+10% Integrity)", bond: 10, reply: "No promises! If somebody hits on my spouse in Midtown, they're flying!", expr: "blush" },
+      { label: "😒 \"You're being way too clingy and paranoid—back off.\"", bond: -26, reply: "PARANOID?! Oh, so you ARE hiding something!! Don't test me!!", expr: "angry" }
+    ]
+  },
+  {
+    id: "inlaws_visit",
+    title: "💍 MARRIED LIFE: SURPRISE IN-LAWS WEEKEND",
+    opener: "Don't panic, babe—my parents just texted saying they're coming into Manhattan THIS weekend and wanna crash on our L-sectional sofa!",
+    choices: [
+      { label: "🍝 \"I'll hide the mezcal and make fresh espresso—we'll survive them together!\" (+20% Integrity)", bond: 20, reply: "You are an actual SAINT!! I owe you big time after they leave ♥", expr: "smitten" },
+      { label: "🏨 \"Love your parents, let's split a hotel room nearby so we keep our sanity!\" (+16% Integrity)", bond: 16, reply: "Honestly? Genius boundary. Our loft stays peaceful AND they feel spoiled ♥", expr: "blush" },
+      { label: "🚪 \"Hell no, tell 'em to stay in New Jersey!\"", bond: -20, reply: "Wow, classy!! My mom was already side-eyeing you at the wedding!", expr: "angry" }
+    ]
+  },
+  {
+    id: "post_cheat_counseling",
+    onlyWhenCheated: true,
+    title: "💔 MARRIED LIFE: REBUILDING AFTER CHEATING",
+    opener: "Look... I got my punches out, and I'm still here—barely. Why the hell should I trust you again after you cheated on me?!",
+    choices: [
+      { label: "🙏 \"I messed up badly and I'm genuinely sorry. Zero more flirting—let me earn your trust back.\" (+26% Integrity)", bond: 26, reply: "Ugh... you better mean every word of that. One more slip-up and we're DONE for real.", expr: "blush" },
+      { label: "💍 \"Let's go to couples therapy & start fresh—I don't wanna lose you.\" (+22% Integrity)", bond: 22, reply: "Fine... we'll try counseling. Don't make me regret giving you a second chance.", expr: "cool" },
+      { label: "🙄 \"Oh come on, it was just a Midtown fling—get over it already!\"", bond: -35, reply: "GET OVER IT?! OH FUCK YOU—WE'RE GETTING A DIVORCE!!", expr: "angry" }
+    ]
+  }
+];
+
 export class RelationshipSystem {
   constructor(dom, sfx, world, callbacks) {
     this.dom = dom;
     this.sfx = sfx;
     this.world = world;
-    this.cb = callbacks; // { getPlayer, getTimeMoodIdx, getCurrentDay, getStats, onClose, onToast, onBreakupComplete, onRestartSingle, onDivorce }
+    this.cb = callbacks;
 
     this.activePartner = null;
-    this.phase = 0; // 0 = casual | 1 = Dating | 2 = Cohabitation | 3 = Marriage Boss!
+    this.phase = 0; // 0 = casual | 1 = Dating | 2 = Cohabitation | 3 = Marriage Boss | 4 = MARRIED LIFE!
     this.bond = 50; // 0..100 Relationship Integrity / Trust
     this.sanity = 100; // 0..100 Personal Freedom (for Phase 3 Boss!)
     this.phaseStepsDone = 0;
@@ -215,22 +276,20 @@ export class RelationshipSystem {
     this.usedCohabIds = new Set();
     this.bossRound = 0;
     this.flakedCount = 0;
+    this.cheatedCount = 0;
+    this.pendingSpouseBed = false;
+    this.marriedDialogIdx = 0;
     this.marriedPartner = null;
 
     this.dom.relCloseBtn.addEventListener("click", () => this.closeModal());
-    this.dom.marriedPlayAgainBtn.addEventListener("click", () => {
+    this.dom.marriedContinueBtn.addEventListener("click", () => {
+      const spouse = this.marriedPartner;
       this.dom.marriedOverlay.classList.add("hidden");
-      this.marriedPartner = null;
-      this.cb.onRestartSingle?.();
-    });
-    this.dom.marriedDivorceBtn.addEventListener("click", () => {
-      const ex = this.marriedPartner;
-      this.dom.marriedOverlay.classList.add("hidden");
-      this.marriedPartner = null;
-      if (ex) {
-        this._finishBreakup(ex, "💔 Papers signed! Freshly divorced and back on the Midtown market!");
+      if (spouse) {
+        this.enterMarriedLife(spouse);
+      } else {
+        this.cb.onClose?.();
       }
-      this.cb.onDivorce?.(ex);
     });
   }
 
@@ -450,13 +509,336 @@ export class RelationshipSystem {
       return true;
     }
 
-    // 4. Past Relationship EX -> offers to get back together!
+    // 4. PHASE 4 MARRIED SPOUSE!
+    if (this.activePartner === npc && this.phase === 4) {
+      this.openSpouseDialog();
+      return true;
+    }
+
+    // 5. Past Relationship EX -> offers to get back together!
     if (npc.relStage === "ex" && !this.activePartner) {
       this.openExReconnectModal(npc);
       return true;
     }
 
     return false;
+  }
+
+  // ==================== PHASE 4: MARRIED LIFE! ====================
+  enterMarriedLife(spouse) {
+    this.activePartner = spouse;
+    this.marriedPartner = spouse;
+    this.phase = 4;
+    this.bond = Math.max(68, this.bond);
+    this.cheatedCount = 0;
+    this.pendingSpouseBed = false;
+    spouse.relStage = "married";
+    spouse.mood = "spouse_follow";
+    spouse.spouseTargetNpc = null;
+    spouse.spousePunchesLeft = 0;
+    spouse.barkText = "Officially married!! Don't even THINK about flirting with anyone else! 💍";
+    spouse.barkType = "flirt";
+    spouse.barkTimer = 5.5;
+    this.updateHud();
+    this.cb.onStartMarriedLife?.(spouse);
+    this.cb.onToast?.(`💍 Married to ${spouse.name}! They follow you everywhere now — talk [E] anytime (or watch out if you flirt!).`);
+    this.cb.onClose?.();
+  }
+
+  openSpouseDialog() {
+    const spouse = this.activePartner;
+    if (!spouse || this.phase !== 4) return;
+    const player = this.cb.getPlayer();
+    const inBar = player.location?.building?.kind === "bar" ? player.location.building : null;
+    const inApt = player.location?.floor === "apartment";
+
+    if (spouse.mood === "spouse_beating_player") {
+      this.cb.onToast?.(`🥊 ${spouse.name} is still furious and throwing hands — dodge until they calm down!`);
+      return;
+    }
+
+    const statusLine = this.bond >= 75 ? "Happily Married 💍♥"
+      : this.bond >= 45 ? "Married · Tense Waters 💍"
+      : "On Thin Ice ⚠️ (Risk of Divorce!)";
+
+    const opener = this.cheatedCount > 0 && this.bond < 55
+      ? "Don't act all innocent after what you pulled... we seriously need to talk about this marriage."
+      : this.pendingSpouseBed && inApt
+        ? "We made it upstairs to bed, babe ♥ Ready?"
+        : spouse.drunk >= 0.45
+          ? "*hic* Best decision we ever made, babe! Where are we going next? 💍🍸"
+          : "Hey spouse ♥ What's the move tonight—drinks, bed, or talking things out?";
+
+    const choices = [
+      {
+        label: inApt
+          ? `🛏️ "Come to bed with me, babe ♥" (Intimate Time)`
+          : `🛏️ "Wanna head back to our loft bed, babe? ♥"`,
+        cls: "hookup",
+        onClick: () => this._trySpouseIntimacy(inApt)
+      },
+      {
+        label: this.cheatedCount > 0 && this.bond < 65
+          ? "💔 \"Let's talk about my cheating & try to fix this marriage...\" (Marriage Talk)"
+          : "💬 \"Let's talk about married life...\" (Marriage Check-In)",
+        cls: "flirt",
+        onClick: () => this._openMarriedSituation()
+      },
+      {
+        label: inBar
+          ? `🍸 "Let's grab a drink at ${inBar.name}!" (Order Together)`
+          : "🍸 \"Let's go grab drinks at a bar!\"",
+        cls: "flirt",
+        onClick: () => {
+          if (inBar) {
+            this.closeModal(true);
+            this.cb.onOpenSpouseBar?.(inBar.barId, spouse);
+          } else {
+            this.closeModal();
+            spouse.barkText = "First round's on the joint account! Lead us to a bar! 🍸";
+            spouse.barkType = "flirt";
+            spouse.barkTimer = 4.5;
+            this.cb.onToast?.(`🍸 Lead ${spouse.name} into The Velvet Tap or O'Malley's Dive to drink together!`);
+          }
+        }
+      },
+      {
+        label: "💔 \"This marriage isn't working... I want a divorce.\" (Divorce)",
+        cls: "fight",
+        onClick: () => this._openDivorceConfirm()
+      }
+    ];
+
+    this._openModal({
+      badge: `💍 MARRIED TO ${spouse.name.toUpperCase()}`,
+      title: `Married Life with ${spouse.name}`,
+      sub: `${statusLine} · Drunk: ${Math.round(spouse.drunk * 100)}%`,
+      speech: opener,
+      npcExpr: this.bond >= 65 ? "smitten" : this.bond >= 40 ? "cool" : "angry",
+      playerExpr: "cool",
+      choices
+    });
+  }
+
+  _trySpouseIntimacy(inApt) {
+    const spouse = this.activePartner;
+    if (!spouse) return;
+
+    // Realistic married mood roll: higher when buzzed & happy, ~35% chance NOT IN THE MOOD -> crawls off to bed!
+    const moodChance = Math.min(0.90, Math.max(0.25, 0.58 + spouse.drunk * 0.30 + ((this.bond - 65) / 160) - this.cheatedCount * 0.14));
+    const inTheMood = this.pendingSpouseBed || Math.random() <= moodChance;
+
+    if (!inTheMood) {
+      const excuse = NOT_IN_MOOD_EXCUSES[Math.floor(Math.random() * NOT_IN_MOOD_EXCUSES.length)];
+      this.sfx.playChime(false);
+      this._openModal({
+        badge: "🛏️ NOT IN THE MOOD TONIGHT",
+        title: `${spouse.name} Turned You Down!`,
+        sub: "Welcome to married life... (Drinks or sweet talk boost the odds!)",
+        speech: excuse,
+        npcExpr: "unimpressed",
+        playerExpr: "unimpressed",
+        choices: [
+          {
+            label: "😴 \"Haha alright babe, get some sleep!\" (+6% Integrity)",
+            cls: "reject-nice",
+            onClick: () => {
+              this.bond = Math.min(100, this.bond + 6);
+              this.updateHud();
+              this.closeModal();
+              this.cb.onSpouseCrawlToBed?.(spouse);
+            }
+          },
+          {
+            label: "😒 \"Seriously?! Again?! Whatever...\" (-10% Integrity)",
+            cls: "fight",
+            onClick: () => {
+              this.bond = Math.max(0, this.bond - 10);
+              this.updateHud();
+              this.closeModal();
+              this.cb.onSpouseCrawlToBed?.(spouse);
+            }
+          }
+        ]
+      });
+      return;
+    }
+
+    this.pendingSpouseBed = false;
+    this.sfx.playChime(true);
+    if (inApt) {
+      this.closeModal(true);
+      this.cb.onStartSpouseSex?.(spouse);
+    } else {
+      this.pendingSpouseBed = true;
+      this.closeModal();
+      spouse.barkText = "Ooh yes babe ♥ Lead me upstairs to our Midtown Loft bed!";
+      spouse.barkType = "flirt";
+      spouse.barkTimer = 5.0;
+      this.cb.onToast?.(`♥ ${spouse.name} is in the mood! Head upstairs to Your Midtown Loft (or any 2F apt) & press [E]!`);
+    }
+  }
+
+  _openMarriedSituation() {
+    const spouse = this.activePartner;
+    if (!spouse) return;
+
+    let ev;
+    if (this.cheatedCount > 0 && this.bond < 68) {
+      ev = MARRIED_LIFE_SITUATIONS.find((s) => s.id === "post_cheat_counseling");
+    } else {
+      const normalPool = MARRIED_LIFE_SITUATIONS.filter((s) => !s.onlyWhenCheated);
+      ev = normalPool[(this.marriedDialogIdx++) % normalPool.length];
+    }
+
+    const choices = ev.choices.map((ch) => ({
+      label: ch.label,
+      cls: ch.bond > 0 ? "flirt" : "fight",
+      onClick: () => {
+        this.bond = Math.max(0, Math.min(100, this.bond + ch.bond));
+        this.updateHud();
+        this.sfx.playChime(ch.bond > 0);
+        if (this.bond <= 12) {
+          this.openMarriageCollapseModal(`${ch.reply} That's the last straw—this marriage is OVER!`);
+          return;
+        }
+        this._openModal({
+          badge: "💍 MARRIAGE UPDATE",
+          title: `${spouse.name} Replies`,
+          sub: `Marriage Integrity: ${Math.round(this.bond)}% (${ch.bond >= 0 ? "+" : ""}${ch.bond}%)`,
+          speech: ch.reply,
+          npcExpr: ch.expr,
+          playerExpr: ch.bond > 0 ? "blush" : "unimpressed",
+          choices: [
+            { label: "💍 Continue Married Life →", cls: "flirt", onClick: () => this.closeModal() }
+          ]
+        });
+      }
+    }));
+
+    this._openModal({
+      badge: "💍 MARRIED LIFE",
+      title: ev.title,
+      sub: `Marriage Integrity: ${Math.round(this.bond)}%`,
+      speech: ev.opener,
+      npcExpr: ev.onlyWhenCheated ? "angry" : "cool",
+      playerExpr: "cool",
+      choices
+    });
+  }
+
+  _openDivorceConfirm() {
+    const spouse = this.activePartner;
+    if (!spouse) return;
+    this._openModal({
+      badge: "💔 DIVORCE PAPERS",
+      title: `Divorce ${spouse.name}?`,
+      sub: "You'll revert back to casual single dating (they'll become your Ex).",
+      speech: "Wait—you're really throwing away our whole marriage right here in Midtown?!",
+      npcExpr: "angry",
+      playerExpr: "cool",
+      choices: [
+        {
+          label: "💔 \"Yes—sign the papers. We're done.\"",
+          cls: "fight",
+          onClick: () => this.breakUp(`💔 Divorced ${spouse.name}! You're back to casual single dating in Manhattan.`)
+        },
+        {
+          label: "💍 \"No, sorry—I didn't mean it. Let's stay together!\"",
+          cls: "flirt",
+          onClick: () => this.closeModal()
+        }
+      ]
+    });
+  }
+
+  // Triggered when Marriage Integrity drops critically low (from cheating or nonstop fights!)
+  openMarriageCollapseModal(reasonSpeech) {
+    const spouse = this.activePartner;
+    if (!spouse) return;
+    this.sfx.playChime(false);
+    this._openModal({
+      badge: "🚨 MARRIAGE FALLING APART!!",
+      title: `${spouse.name} Wants a Divorce!`,
+      sub: `Marriage Integrity collapsed to ${Math.round(this.bond)}%`,
+      speech: reasonSpeech || "I can't take this anymore!! The cheating, the drama—I'm calling my lawyer unless you give me one damn good reason to stay!!",
+      npcExpr: "angry",
+      playerExpr: "unimpressed",
+      showBossBars: true,
+      choices: [
+        {
+          label: "🙏 \"Please don't leave—I'll do couples therapy and prove myself!\" (Last Chance to Save Marriage)",
+          cls: "hookup",
+          onClick: () => {
+            this.bond = 34;
+            this.updateHud();
+            this.sfx.playChime(true);
+            this.closeModal();
+            this.cb.onToast?.(`💍 Barely saved the marriage (${this.bond}% Integrity)—treat ${spouse.name} right!`);
+          }
+        },
+        {
+          label: "💔 \"You're right—this marriage is dead. Let's get divorced.\" (Back to Single Life)",
+          cls: "fight",
+          onClick: () => this.breakUp(`💔 Marriage with ${spouse.name} fell apart! Reverted back to casual dating.`)
+        }
+      ]
+    });
+  }
+
+  // Triggered immediately when player hooks up with someone OTHER than their spouse!
+  openCheatingCaughtModal(loverNames) {
+    const spouse = this.activePartner;
+    if (!spouse || this.phase !== 4) return;
+    this.cheatedCount++;
+    this.bond = Math.max(0, this.bond - 42);
+    this.updateHud();
+    this.sfx.playChime(false);
+
+    const furyLine = `OH YOU CHEATING PIECE OF SHIT!! I JUST FOUND OUT YOU SLEPT WITH ${loverNames.toUpperCase()}!! WE'RE MARRIED!! YOU'RE ABOUT TO CATCH THESE HANDS ALL OVER MANHATTAN!!`;
+
+    this._openModal({
+      badge: "🚨 CAUGHT CHEATING!!",
+      title: `${spouse.name} FOUND OUT!!`,
+      sub: `Marriage Integrity crashed to ${Math.round(this.bond)}% · Brace Yourself!!`,
+      speech: furyLine,
+      npcExpr: "angry",
+      playerExpr: "unimpressed",
+      showBossBars: true,
+      choices: [
+        {
+          label: "😬 \"Babe wait, I can explain—\" (Brace for Impact!)",
+          cls: "fight",
+          onClick: () => {
+            this.closeModal();
+            this.cb.onStartCheatingBeatdown?.(spouse, this.bond <= 15);
+          }
+        },
+        {
+          label: "💔 \"Yeah I cheated—file for divorce then!\"",
+          cls: "fight",
+          onClick: () => {
+            this.closeModal();
+            this.cb.onStartCheatingBeatdown?.(spouse, true);
+          }
+        }
+      ]
+    });
+  }
+
+  // Triggered when spouse finishes punching you around after cheating and calms down!
+  onSpouseCalmDownAfterCheating(forceCollapse = false) {
+    const spouse = this.activePartner;
+    if (!spouse || this.phase !== 4) return;
+    if (forceCollapse || this.bond <= 15) {
+      this.openMarriageCollapseModal("I got my hits in, and I STILL can't even look at you!! This marriage is hanging by a thread—are we divorcing or what?!");
+    } else {
+      spouse.mood = "spouse_follow";
+      spouse.barkText = "Huff... okay, I'm done hitting you... FOR NOW. Don't push me! 😤";
+      spouse.barkType = "angry";
+      spouse.barkTimer = 5.0;
+      this.cb.onToast?.(`😮‍💨 ${spouse.name} finally calmed down after beating you up — talk [E] to repair your marriage (${Math.round(this.bond)}%)!`);
+    }
   }
 
   // ==================== MODAL RENDERER ====================
@@ -963,6 +1345,8 @@ export class RelationshipSystem {
       this.dom.relBannerText.textContent = `🏠 PHASE 2 (${name} Moved In · ${Math.round(this.bond)}%): Visit Your Midtown Loft — ${this.currentCohabEvent.icon} ${this.currentCohabEvent.title.split(": ")[1] || "Talk to partner"}`;
     } else if (this.phase === 3) {
       this.dom.relBannerText.textContent = `⚔️💍 PHASE 3 MARRIAGE BOSS (${name} · ${Math.round(this.bond)}%): Talk to ${name} in Your Midtown Loft!`;
+    } else if (this.phase === 4) {
+      this.dom.relBannerText.textContent = `💍 MARRIED TO ${name.toUpperCase()} · Integrity ${Math.round(this.bond)}% ([E] Talk · Drinks · Bed)`;
     }
     this.dom.relBanner.classList.remove("hidden");
   }
