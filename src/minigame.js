@@ -31,6 +31,11 @@ export class HookupMinigame {
     this.onCancel = onCancel;
     this.canvas = dom.minigameCanvas;
     this.ctx = this.canvas.getContext("2d");
+    // 2x Retina backing buffer (1080x720) with 540x360 logical coordinates -> razor-sharp at large screen sizes!
+    this.logicalW = 540;
+    this.logicalH = 360;
+    this.canvas.width = this.logicalW * 2;
+    this.canvas.height = this.logicalH * 2;
 
     this.active = false;
     this.mode = "man"; // "man" | "woman" | "drink"
@@ -136,8 +141,8 @@ export class HookupMinigame {
 
   // ==================== MINIGAME 1: HOT DOG & STEAMING BUN (3x SLIDE IN/OUT -> MAYO!) ====================
   _initHotDogState() {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     this.state = {
       phase: "aim", // aim | launch | miss | slip_in | slip_out | mayo | done
       t: 0,
@@ -175,8 +180,8 @@ export class HookupMinigame {
   }
 
   _spawnMayoSplatters() {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const s = this.state;
     s.splatters = [];
     for (let i = 0; i < 18; i++) {
@@ -201,8 +206,8 @@ export class HookupMinigame {
 
   _updateHotDog(dt) {
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     s.t += dt;
     if (s.feedbackTimer > 0) s.feedbackTimer -= dt;
 
@@ -326,8 +331,8 @@ export class HookupMinigame {
   _drawHotDog() {
     const ctx = this.ctx;
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
 
     // Warm neon diner backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -605,8 +610,8 @@ export class HookupMinigame {
   }
 
   _spawnSoapSplatters() {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const s = this.state;
     s.foamSplatters = [];
     for (let i = 0; i < 22; i++) {
@@ -647,8 +652,8 @@ export class HookupMinigame {
     const s = this.state;
     if (!s || s.phase !== "play") return;
 
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const cucX = W * 0.44;
     const cucCenterY = H * 0.5;
 
@@ -745,8 +750,8 @@ export class HookupMinigame {
   _drawCucumber() {
     const ctx = this.ctx;
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
 
     // Bright bubbly kitchen-sink backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -1034,8 +1039,8 @@ export class HookupMinigame {
 
   _updateDrink(dt) {
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     s.t += dt;
     if (s.gulpSoundCd > 0) s.gulpSoundCd -= dt;
     if (s.splashSoundCd > 0) s.splashSoundCd -= dt;
@@ -1172,8 +1177,8 @@ export class HookupMinigame {
   }
 
   _getDrinkGeometry(tiltDeg) {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const headX = W * 0.30;
     const headY = H * 0.66;
     const headRot = -0.28;
@@ -1192,8 +1197,8 @@ export class HookupMinigame {
   _drawDrink() {
     const ctx = this.ctx;
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const app = this.playerAppearance || {};
     const isWoman = app.gender === "woman";
     const skin = hexToCss(app.skinColor ?? 0xe8b58a);
@@ -1433,8 +1438,8 @@ export class HookupMinigame {
   }
 
   _spawnChampagneExplosion() {
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     const s = this.state;
 
     // 24 creamy golden-white champagne foam splatters & drips across the whole screen!
@@ -1478,8 +1483,8 @@ export class HookupMinigame {
 
   _updateChampagne(dt) {
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
     s.t += dt;
     s.leftShake = Math.max(0, s.leftShake - dt * 5.5);
     s.rightShake = Math.max(0, s.rightShake - dt * 5.5);
@@ -1632,8 +1637,8 @@ export class HookupMinigame {
   _drawChampagne() {
     const ctx = this.ctx;
     const s = this.state;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
+    const W = this.logicalW;
+    const H = this.logicalH;
 
     // Penthouse party neon gradient backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -1845,6 +1850,8 @@ export class HookupMinigame {
     if (!this.active) return;
     const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
+
+    this.ctx.setTransform(2, 0, 0, 2, 0, 0);
 
     if (this.mode === "man") {
       this._updateHotDog(dt);

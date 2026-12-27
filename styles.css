@@ -1079,41 +1079,42 @@ html, body {
 }
 
 .minigame-card {
-  width: min(588px, 95vw);
+  width: min(1060px, 92vw, calc(82vh * 1.5));
+  max-height: 94vh;
   background: rgba(12, 15, 28, 0.96);
-  border: 2px solid var(--pink);
-  border-radius: 22px;
-  padding: 18px 20px;
-  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.78), 0 0 42px rgba(255, 79, 216, 0.25);
+  border: 2.5px solid var(--pink);
+  border-radius: 26px;
+  padding: 22px 26px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.82), 0 0 56px rgba(255, 79, 216, 0.30);
 }
 
 .minigame-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
 .minigame-title {
-  font-size: 20px;
+  font-size: 26px;
   font-weight: 900;
   letter-spacing: 1px;
   color: #fff;
 }
 
 .minigame-hint {
-  font-size: 12.5px;
+  font-size: 15px;
   color: var(--cyan);
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 #minigameCanvas {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   cursor: pointer;
 }
 
