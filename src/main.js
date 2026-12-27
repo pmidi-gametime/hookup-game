@@ -322,6 +322,88 @@ let flashAmount = 0;
 let titleOrbitAngle = 0;
 let hecklerCooldown = 6.0; // short grace period on start before first street heckler picks a fight!
 
+// ---------------- 3D FLOATING WAVING HEARTS PARTICLE SYSTEM (BED SCENE) ----------------
+function createHeartTexture() {
+  const c = document.createElement("canvas");
+  c.width = 96;
+  c.height = 96;
+  const ctx = c.getContext("2d");
+  ctx.font = "900 72px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "#ff2eb8";
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = "#ff4fd8";
+  ctx.fillText("♥", 48, 52);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const heartTexture = createHeartTexture();
+const bedHearts = []; // { sprite, mat, baseX, baseZ, y, age, maxAge, vy, waveAmp, waveFreq, phase, scale }
+let bedHeartSpawnTimer = 0;
+let bedHeartEmitLeft = 0;
+const bedHeartOrigin = new THREE.Vector3();
+
+function spawnOneBedHeart() {
+  const mat = new THREE.SpriteMaterial({ map: heartTexture, transparent: true, opacity: 1, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  const bx = bedHeartOrigin.x + (Math.random() - 0.5) * 1.9;
+  const bz = bedHeartOrigin.z + (Math.random() - 0.5) * 1.8;
+  const by = bedHeartOrigin.y + 0.25 + Math.random() * 0.2;
+  const scale = 0.28 + Math.random() * 0.22;
+  sprite.position.set(bx, by, bz);
+  sprite.scale.set(scale, scale, 1);
+  scene.add(sprite);
+
+  bedHearts.push({
+    sprite,
+    mat,
+    baseX: bx,
+    baseZ: bz,
+    y: by,
+    age: 0,
+    maxAge: 1.7 + Math.random() * 0.7,
+    vy: 0.95 + Math.random() * 0.45,
+    waveAmp: 0.22 + Math.random() * 0.2,
+    waveFreq: 4.0 + Math.random() * 2.5,
+    phase: Math.random() * Math.PI * 2,
+    scale
+  });
+}
+
+function updateBedHearts(dt) {
+  if (bedHeartEmitLeft > 0) {
+    bedHeartEmitLeft = Math.max(0, bedHeartEmitLeft - dt);
+    bedHeartSpawnTimer -= dt;
+    if (bedHeartSpawnTimer <= 0) {
+      spawnOneBedHeart();
+      bedHeartSpawnTimer = 0.14;
+    }
+  }
+
+  for (let i = bedHearts.length - 1; i >= 0; i--) {
+    const h = bedHearts[i];
+    h.age += dt;
+    const p = h.age / h.maxAge;
+    h.y += h.vy * dt;
+    const waveX = Math.sin(h.age * h.waveFreq + h.phase) * h.waveAmp;
+    const waveZ = Math.cos(h.age * (h.waveFreq * 0.7) + h.phase) * (h.waveAmp * 0.55);
+    h.sprite.position.set(h.baseX + waveX, h.y, h.baseZ + waveZ);
+
+    const grow = Math.min(1, h.age * 5) * (1 + p * 0.35);
+    h.sprite.scale.set(h.scale * grow, h.scale * grow, 1);
+    h.mat.opacity = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
+
+    if (p >= 1) {
+      scene.remove(h.sprite);
+      h.mat.dispose();
+      bedHearts.splice(i, 1);
+    }
+  }
+}
+
 // ---------------- HELPERS: TOASTS & ARCADE IMPACT POPUPS ----------------
 function showToast(msg) {
   const el = document.createElement("div");
@@ -362,24 +444,31 @@ function startPostHookupBedRest(partnerNpc, building) {
   const bedZ = b.cz - 4.8;
   const matY = b.floor2Y + 0.80;
 
-  // Position player & partner lying side-by-side on the 2F apartment Queen Bed for 20 seconds!
+  // Player lays in bed for 3 seconds with floating waving hearts, then gets up to walk around!
+  // NPC partner stays relaxing in bed for 20 seconds!
   player.vel.set(0, 0, 0);
   player.isRagdoll = false;
   player.action = "in_bed";
   player.actionTime = 0;
-  player.actionDur = 20.0;
-  player.bedRestTimer = 20.0;
+  player.actionDur = 3.0;
+  player.bedRestTimer = 3.0;
   player.bedPartner = partnerNpc || null;
   player.bedExitPos = new THREE.Vector3(bedX + 2.15, b.floor2Y + 0.05, bedZ + 0.4);
   player.pos.set(bedX - 0.52, matY, bedZ + 0.65);
   player.yaw = 0; // head rests dead-center on the north red pillow, feet toward south edge of mattress!
   player.drunk = Math.max(0, player.drunk - 0.25);
 
+  // Trigger 3 seconds of floating waving hearts rising right out of the bed!
+  bedHeartOrigin.set(bedX, matY, bedZ - 0.1);
+  bedHeartEmitLeft = 3.0;
+  bedHeartSpawnTimer = 0;
+  for (let i = 0; i < 5; i++) spawnOneBedHeart();
+
   if (partnerNpc) {
     partnerNpc.vel.set(0, 0, 0);
     partnerNpc.action = "in_bed";
     partnerNpc.actionTime = 0;
-    partnerNpc.actionDur = 20.0;
+    partnerNpc.actionDur = 20.0; // NPC stays in bed for 20 seconds!
     partnerNpc.mood = "chill";
     partnerNpc.hookedUp = true;
     partnerNpc.vibe = 100;
@@ -395,7 +484,7 @@ function startPostHookupBedRest(partnerNpc, building) {
   dom.statHookups.textContent = String(stats.hookups);
   player.followingDate = null;
   sfx.playChime(true);
-  showToast(`🛏️ Catching your breath in bed${partnerNpc ? ` with ${partnerNpc.name}` : ""} for 20 seconds... ♥`);
+  showToast(`♥ Hookup #${stats.hookups}!`);
   if (gameStarted && !isPaused) safePointerLock();
 }
 
@@ -1166,7 +1255,7 @@ function updatePlayer(dt, rawDt) {
     return;
   }
 
-  // 1b. STAYING IN BED FOR 20 SECONDS POST-HOOKUP!
+  // 1b. STAYING IN BED FOR 3 SECONDS WITH FLOATING HEARTS (NPC stays 20s!)
   if (player.action === "in_bed") {
     player.bedRestTimer -= rawDt;
     player.actionTime += dt;
@@ -1177,8 +1266,8 @@ function updatePlayer(dt, rawDt) {
       if (player.bedExitPos) player.pos.copy(player.bedExitPos);
       player.action = "get_up";
       player.actionTime = 0;
-      player.actionDur = 1.3;
-      showToast("✨ Refreshed & ready to hit Manhattan again!");
+      player.actionDur = 1.0;
+      showToast("✨ Back on your feet — ready to hit Manhattan!");
     }
     player.rig.root.position.copy(player.pos);
     player.rig.root.rotation.y = player.yaw;
@@ -1563,6 +1652,7 @@ function loop(now) {
 
     const doorActors = gameStarted ? [player, ...npcManager.npcs] : npcManager.npcs;
     world.updateDoors(simDt, doorActors, sfx);
+    updateBedHearts(rawDt);
 
     if (gameStarted) {
       updateHud();
