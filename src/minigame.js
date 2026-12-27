@@ -74,6 +74,23 @@ export class HookupMinigame {
     this.rafId = requestAnimationFrame((ts) => this._tick(ts));
   }
 
+  startThreesomeChampagne(partnerNames, buildingName) {
+    this.mode = "threesome";
+    this.partnerName = partnerNames || "Both Partners";
+    this.buildingName = buildingName || "Midtown Apartment";
+    this.drinkData = null;
+    this.active = true;
+
+    this.dom.minigameTitle.textContent = "🍾🍾 DOUBLE CHAMPAGNE POP (3-WAY!)";
+    this.dom.minigameHint.textContent = "Shake BOTH bottles into the gold POP ZONE at once! Move MOUSE UP/DOWN (Left) + Tap [SPACE] (Right)!";
+    this._initChampagneState();
+
+    this.dom.minigameOverlay.classList.remove("hidden");
+    window.addEventListener("keydown", this._onKeyDown);
+    this.lastTs = performance.now();
+    this.rafId = requestAnimationFrame((ts) => this._tick(ts));
+  }
+
   startDrinkPour(drink, playerAppearance, currentDrunk = 0) {
     this.mode = "drink";
     this.drinkData = drink || { id: "old_fashioned", name: "Midtown Old Fashioned", buzz: 0.25 };
@@ -853,6 +870,18 @@ export class HookupMinigame {
         s.mouseStrokeCd = 0.14;
         this._handleCucumberKey("S");
       }
+    } else if (this.mode === "threesome" && this.state.phase === "shake") {
+      const s = this.state;
+      if (s.lastMouseY === null) {
+        s.lastMouseY = e.clientY;
+        return;
+      }
+      const dy = Math.abs(e.clientY - s.lastMouseY);
+      s.lastMouseY = e.clientY;
+      if (dy > 2) {
+        s.leftPressure = Math.min(1, s.leftPressure + Math.min(0.065, dy * 0.0022));
+        s.leftShake = Math.min(1, s.leftShake + 0.45);
+      }
     }
   }
 
@@ -1214,6 +1243,339 @@ export class HookupMinigame {
     ctx.fillText(s.feedback, W / 2, H - 18);
   }
 
+  // ==================== MINIGAME 4: DOUBLE CHAMPAGNE POP (3-WAY!) ====================
+  _initChampagneState() {
+    this.state = {
+      phase: "shake", // shake | popped | done
+      t: 0,
+      leftPressure: 0.12,   // 0..1 (mouse up/down shakes Left bottle)
+      rightPressure: 0.12,  // 0..1 (Space / click shakes Right bottle)
+      leftShake: 0,
+      rightShake: 0,
+      lastMouseY: null,
+      bothReadyTimer: 0,
+      popTimer: 0,
+      corkL: { x: 0, y: 0, vx: -70, vy: -520, rot: 0 },
+      corkR: { x: 0, y: 0, vx: 70, vy: -540, rot: 0 },
+      foamSplatters: [],
+      confetti: [],
+      feedback: "SHAKE BOTH BOTTLES TOGETHER — MOUSE UP/DOWN + TAP [SPACE]!",
+      feedbackColor: "#ffb838"
+    };
+  }
+
+  _shakeRightBottle() {
+    const s = this.state;
+    if (!s || s.phase !== "shake") return;
+    s.rightPressure = Math.min(1, s.rightPressure + 0.13);
+    s.rightShake = 1.0;
+    this.sfx.playBeatPop(Math.round(s.rightPressure * 12));
+  }
+
+  _spawnChampagneExplosion() {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const s = this.state;
+
+    // 24 creamy golden-white champagne foam splatters & drips across the whole screen!
+    s.foamSplatters = [];
+    for (let i = 0; i < 24; i++) {
+      const cx = W * 0.08 + Math.random() * W * 0.84;
+      const cy = H * 0.08 + Math.random() * H * 0.78;
+      const puffs = Array.from({ length: 6 }, () => ({
+        ang: Math.random() * Math.PI * 2,
+        dist: 12 + Math.random() * 32,
+        r: 9 + Math.random() * 17
+      }));
+      s.foamSplatters.push({
+        x: cx,
+        y: cy,
+        r: 20 + Math.random() * 26,
+        delay: i * 0.04,
+        drip: 0,
+        dripSpeed: 22 + Math.random() * 36,
+        puffs
+      });
+    }
+
+    // Pink hearts & gold champagne confetti burst!
+    s.confetti = [];
+    const colors = ["#ff4fd8", "#ffd447", "#48e5ff", "#fff5cc", "#ff7be0"];
+    for (let i = 0; i < 42; i++) {
+      s.confetti.push({
+        x: (i % 2 === 0 ? W * 0.30 : W * 0.70) + (Math.random() - 0.5) * 30,
+        y: H * 0.34,
+        vx: (Math.random() - 0.5) * 320,
+        vy: -160 - Math.random() * 260,
+        size: 8 + Math.random() * 10,
+        color: colors[i % colors.length],
+        isHeart: i % 3 === 0,
+        rot: Math.random() * 6.28,
+        vrot: (Math.random() - 0.5) * 10
+      });
+    }
+  }
+
+  _updateChampagne(dt) {
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    s.t += dt;
+    s.leftShake = Math.max(0, s.leftShake - dt * 5.5);
+    s.rightShake = Math.max(0, s.rightShake - dt * 5.5);
+
+    if (s.phase === "shake") {
+      // Gentle natural pressure decay so you gotta juggle BOTH bottles at once!
+      s.leftPressure = Math.max(0, s.leftPressure - 0.13 * dt);
+      s.rightPressure = Math.max(0, s.rightPressure - 0.13 * dt);
+
+      const leftHot = s.leftPressure >= 0.78;
+      const rightHot = s.rightPressure >= 0.78;
+
+      if (leftHot && rightHot) {
+        s.bothReadyTimer += dt;
+        s.feedback = "🔥 BOTH IN THE ZONE — KEEP SHAKING!! POPPING!!";
+        s.feedbackColor = "#43f07d";
+        if (s.bothReadyTimer >= 0.42) {
+          s.phase = "popped";
+          s.popTimer = 0;
+          s.corkL = { x: W * 0.30, y: H * 0.30, vx: -85, vy: -520, rot: 0 };
+          s.corkR = { x: W * 0.70, y: H * 0.30, vx: 85, vy: -540, rot: 0 };
+          s.feedback = "🍾🍾 DOUBLE POP!! LEGENDARY 3-WAY!! ★";
+          s.feedbackColor = "#fff24c";
+          this._spawnChampagneExplosion();
+          this.sfx.playCorkPop();
+          setTimeout(() => { if (this.active) this.sfx.playCorkPop(); }, 140);
+          setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 380);
+        }
+      } else {
+        s.bothReadyTimer = Math.max(0, s.bothReadyTimer - dt * 2);
+        if (leftHot && !rightHot) {
+          s.feedback = "LEFT READY! TAP [SPACE] FAST FOR RIGHT BOTTLE!";
+          s.feedbackColor = "#48e5ff";
+        } else if (!leftHot && rightHot) {
+          s.feedback = "RIGHT READY! PUMP MOUSE UP/DOWN FOR LEFT BOTTLE!";
+          s.feedbackColor = "#ff4fd8";
+        } else {
+          s.feedback = "FILL BOTH GOLD ZONES — MOUSE ↕ + TAP [SPACE]!";
+          s.feedbackColor = "#ffb838";
+        }
+      }
+    } else if (s.phase === "popped") {
+      s.popTimer += dt;
+      // Fly corks off screen
+      s.corkL.x += s.corkL.vx * dt;
+      s.corkL.y += s.corkL.vy * dt;
+      s.corkL.vy += 420 * dt;
+      s.corkL.rot -= 12 * dt;
+
+      s.corkR.x += s.corkR.vx * dt;
+      s.corkR.y += s.corkR.vy * dt;
+      s.corkR.vy += 420 * dt;
+      s.corkR.rot += 12 * dt;
+
+      for (const sp of s.foamSplatters) {
+        if (s.popTimer > sp.delay) sp.drip += sp.dripSpeed * dt;
+      }
+      for (const c of s.confetti) {
+        c.vy += 380 * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vrot * dt;
+      }
+
+      if (s.popTimer > 2.35) {
+        s.phase = "done";
+        this._finish(false, { isThreeWay: true });
+      }
+    }
+  }
+
+  _drawChampagneBottle(cx, cy, pressure, shakeAmt, popped, labelText, accentColor) {
+    const ctx = this.ctx;
+    const s = this.state;
+    const isHot = pressure >= 0.78;
+
+    const jitterX = (isHot ? Math.sin(s.t * 48) * 4 : 0) + (Math.random() - 0.5) * shakeAmt * 5;
+    const jitterY = Math.sin(s.t * 28) * shakeAmt * 18;
+
+    ctx.save();
+    ctx.translate(cx + jitterX, cy + jitterY);
+    ctx.rotate(Math.sin(s.t * 22) * shakeAmt * 0.14);
+
+    // Bottle body (rich emerald champagne glass)
+    const bGrad = ctx.createLinearGradient(-34, 0, 34, 0);
+    bGrad.addColorStop(0, "#0c3d22");
+    bGrad.addColorStop(0.42, "#1f7d47");
+    bGrad.addColorStop(1, "#0a2e1a");
+    ctx.fillStyle = bGrad;
+    ctx.beginPath();
+    ctx.roundRect(-34, -15, 68, 128, 22);
+    ctx.fill();
+
+    // Bottle tapered neck
+    ctx.beginPath();
+    ctx.roundRect(-14, -78, 28, 72, 8);
+    ctx.fill();
+
+    // Gold foil neck wrap
+    ctx.fillStyle = "#f2bf3d";
+    ctx.beginPath();
+    ctx.roundRect(-15, -78, 30, 34, 5);
+    ctx.fill();
+
+    // Cork (only drawn in neck before pop!)
+    if (!popped) {
+      ctx.fillStyle = "#e0b377";
+      ctx.beginPath();
+      ctx.roundRect(-12, -98, 24, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = "#f7d7a3";
+      ctx.beginPath();
+      ctx.roundRect(-15, -102, 30, 10, 5);
+      ctx.fill();
+    }
+
+    // Fancy neon-gold champagne label
+    ctx.fillStyle = "#fff7de";
+    ctx.beginPath();
+    ctx.roundRect(-28, 16, 56, 52, 6);
+    ctx.fill();
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#1a1424";
+    ctx.font = "900 10px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("MIDTOWN", 0, 35, 50);
+    ctx.fillStyle = "#c92072";
+    ctx.font = "900 10.5px Inter, Arial, sans-serif";
+    ctx.fillText(labelText, 0, 54, 50);
+
+    // Gloss highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(-22, -4, 9, 104, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawChampagne() {
+    const ctx = this.ctx;
+    const s = this.state;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+
+    // Penthouse party neon gradient backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#240e38");
+    bg.addColorStop(1, "#0d0f22");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw Twin Pressure Gauges (outer left & outer right)
+    const drawGauge = (gx, pressure, title, color) => {
+      const gy = 56;
+      const gw = 24;
+      const gh = 212;
+      const hot = pressure >= 0.78;
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath(); ctx.roundRect(gx, gy, gw, gh, 10); ctx.fill();
+
+      // Glowing Gold POP ZONE at top 22%
+      const zoneH = gh * 0.22;
+      ctx.fillStyle = hot ? "rgba(67, 240, 125, 0.45)" : "rgba(255, 200, 60, 0.35)";
+      ctx.fillRect(gx + 2, gy + 2, gw - 4, zoneH);
+
+      // Rising pressure fill
+      const fillH = Math.max(4, (gh - 4) * pressure);
+      ctx.fillStyle = hot ? "#43f07d" : color;
+      ctx.beginPath();
+      ctx.roundRect(gx + 3, gy + gh - 2 - fillH, gw - 6, fillH, 7);
+      ctx.fill();
+
+      ctx.font = "900 11px Inter, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = hot ? "#43f07d" : "#ffd447";
+      ctx.fillText(hot ? "POP!!" : "ZONE", gx + gw / 2, gy - 10);
+      ctx.fillStyle = "#e0e6f8";
+      ctx.fillText(title, gx + gw / 2, gy + gh + 18);
+    };
+
+    drawGauge(42, s.leftPressure, "MOUSE ↕", "#ff4fd8");
+    drawGauge(W - 66, s.rightPressure, "SPACE", "#48e5ff");
+
+    // Draw Both Shaking Champagne Bottles!
+    const popped = s.phase === "popped" || s.phase === "done";
+    this._drawChampagneBottle(W * 0.31, H * 0.54, s.leftPressure, s.leftShake, popped, "MOUSE ↕", "#ff4fd8");
+    this._drawChampagneBottle(W * 0.69, H * 0.54, s.rightPressure, s.rightShake, popped, "[SPACE]", "#48e5ff");
+
+    // Center "♥♥ 3-WAY" pulse emblem
+    ctx.save();
+    ctx.font = "900 28px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = (s.leftPressure >= 0.78 && s.rightPressure >= 0.78) ? "#43f07d" : "#ff4fd8";
+    ctx.fillText("♥♥", W / 2, H * 0.48);
+    ctx.restore();
+
+    // Flying Corks + Champagne Spray + Pink Hearts & Gold Confetti on Double Pop!
+    if (popped) {
+      [s.corkL, s.corkR].forEach((ck) => {
+        ctx.save();
+        ctx.translate(ck.x, ck.y);
+        ctx.rotate(ck.rot);
+        ctx.fillStyle = "#e8bc82";
+        ctx.beginPath(); ctx.roundRect(-12, -12, 24, 24, 6); ctx.fill();
+        ctx.restore();
+      });
+
+      // Foamy golden-white champagne splatters all over screen!
+      for (const sp of s.foamSplatters) {
+        if (s.popTimer < sp.delay) continue;
+        const grow = Math.min(1, (s.popTimer - sp.delay) * 9);
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 246, 212, 0.92)";
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r * grow, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(sp.x - sp.r * 0.26, sp.y, sp.r * 0.52, sp.drip * grow, 10); ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+        for (const pf of sp.puffs) {
+          ctx.beginPath();
+          ctx.arc(sp.x + Math.cos(pf.ang) * pf.dist * grow, sp.y + Math.sin(pf.ang) * pf.dist * grow, pf.r * grow, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Pink hearts & confetti raining over the foam!
+      for (const c of s.confetti) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = c.color;
+        if (c.isHeart) {
+          ctx.font = `900 ${Math.round(c.size * 1.6)}px Arial, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText("♥", 0, 0);
+        } else {
+          ctx.fillRect(-c.size / 2, -c.size / 3, c.size, c.size * 0.65);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Bottom status bar with strong shadow so it pops cleanly over champagne foam
+    ctx.save();
+    ctx.font = "900 16px Inter, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.shadowColor = "rgba(8, 12, 24, 0.95)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = s.feedbackColor;
+    ctx.fillText(s.feedback, W / 2, H - 18, W - 28);
+    ctx.restore();
+  }
+
   // ==================== INPUT & LOOP ====================
   _handleKey(e) {
     if (!this.active) return;
@@ -1243,6 +1605,11 @@ export class HookupMinigame {
       } else if (e.code === "KeyS" || e.code === "ArrowDown") {
         this.state.mouseNormY = Math.min(0.95, this.state.mouseNormY + 0.08);
       }
+    } else if (this.mode === "threesome") {
+      if (e.code === "Space" || e.code === "Enter" || e.code === "KeyW") {
+        e.preventDefault();
+        this._shakeRightBottle();
+      }
     }
   }
 
@@ -1250,6 +1617,8 @@ export class HookupMinigame {
     if (!this.active) return;
     if (this.mode === "man") {
       this._triggerHotDogLaunch();
+    } else if (this.mode === "threesome") {
+      this._shakeRightBottle();
     }
   }
 
@@ -1264,6 +1633,9 @@ export class HookupMinigame {
     } else if (this.mode === "woman") {
       this._updateCucumber(dt);
       this._drawCucumber();
+    } else if (this.mode === "threesome") {
+      this._updateChampagne(dt);
+      this._drawChampagne();
     } else {
       this._updateDrink(dt);
       this._drawDrink();

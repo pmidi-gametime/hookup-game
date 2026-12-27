@@ -381,4 +381,34 @@ export class SoundFX {
     src.connect(bp).connect(g).connect(ctx.destination);
     src.start(t);
   }
+
+  playCorkPop() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Crisp hollow champagne cork POP!
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(175, t);
+    o.frequency.exponentialRampToValueAtTime(760, t + 0.055);
+    o.frequency.exponentialRampToValueAtTime(110, t + 0.13);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.45, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.15);
+
+    // Fizzy champagne spray hiss
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = this.noiseBuffer(ctx, 0.55);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 2400;
+    const hg = ctx.createGain();
+    hg.gain.setValueAtTime(0.24, t + 0.03);
+    hg.gain.exponentialRampToValueAtTime(0.001, t + 0.54);
+    hiss.connect(hp).connect(hg).connect(ctx.destination);
+    hiss.start(t + 0.03);
+  }
 }

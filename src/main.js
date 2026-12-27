@@ -4,8 +4,8 @@ import { createCharacterRig, animateCharacterRig } from "./character.js?v=31";
 import { TrafficSystem } from "./traffic.js?v=30";
 import { NPCManager } from "./npcs.js?v=31";
 import { SocialSystem } from "./social.js?v=30";
-import { SoundFX } from "./audio.js?v=30";
-import { HookupMinigame } from "./minigame.js?v=30";
+import { SoundFX } from "./audio.js?v=32";
+import { HookupMinigame } from "./minigame.js?v=32";
 import { CourtingSystem } from "./courting.js?v=30";
 
 // ============================================================================
@@ -31,6 +31,7 @@ const dom = {
   minigameHint: document.getElementById("minigameHint"),
   minigameCanvas: document.getElementById("minigameCanvas"),
   testMinigameBtn: document.getElementById("testMinigameBtn"),
+  testThreesomeBtn: document.getElementById("testThreesomeBtn"),
   testDrinkBtn: document.getElementById("testDrinkBtn"),
   titleScreen: document.getElementById("titleScreen"),
   pickManBtn: document.getElementById("pickManBtn"),
@@ -910,6 +911,13 @@ dom.testMinigameBtn.addEventListener("click", () => {
   minigame.start(player.gender, "Midtown Date", "Test Apartment");
 });
 
+dom.testThreesomeBtn.addEventListener("click", () => {
+  pendingHookupTarget = null;
+  setPaused(false);
+  document.exitPointerLock?.();
+  minigame.startThreesomeChampagne("Both Partners", "Test Penthouse");
+});
+
 dom.testDrinkBtn.addEventListener("click", () => {
   pendingHookupTarget = null;
   setPaused(false);
@@ -1131,7 +1139,11 @@ function triggerInteract() {
   if (target.type === "hookup") {
     pendingHookupTarget = target.partners;
     const labelNames = target.partners.map((p) => p.name).join(" & ");
-    minigame.start(player.gender, labelNames, target.buildingName);
+    if (target.partners.length >= 2) {
+      minigame.startThreesomeChampagne(labelNames, target.buildingName);
+    } else {
+      minigame.start(player.gender, labelNames, target.buildingName);
+    }
   } else if (target.type === "bartender") {
     const dateNearby = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 16
       ? player.followingDate
