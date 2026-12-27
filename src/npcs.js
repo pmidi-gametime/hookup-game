@@ -1167,7 +1167,7 @@ export class NPCManager {
       const isVisible = distSq < 48 * 48;
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
-      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
+      const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks";
       const isWaiting = npc.mood === "waiting_threesome" || npc.mood === "cohab_partner" || npc.mood === "meetup_waiting";
       const isApproachingFlirt = npc.mood === "approaching_flirt";
 
@@ -1253,13 +1253,15 @@ export class NPCManager {
         }
 
         if (npc.barkTimer <= 0) {
-          const lines = npc.mood === "bar_date"
-            ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
-            : npc.mood === "threesome_recruit"
-              ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
-              : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
+          const lines = npc.mood === "buddy_drinks"
+            ? ["Lead me to O'Malley's or The Velvet Tap! 🍺", "Let's see who passes out first! 🍻", "First round's gonna hit crazy! 🥃"]
+            : npc.mood === "bar_date"
+              ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
+              : npc.mood === "threesome_recruit"
+                ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
+                : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
           npc.barkText = lines[Math.floor(Math.random() * lines.length)];
-          npc.barkType = "flirt";
+          npc.barkType = npc.mood === "buddy_drinks" ? "drunk" : "flirt";
           npc.barkTimer = 4.8;
         }
       } else if (npc.mood === "hostile" && distPlayer < 22 && Math.abs(player.pos.y - npc.pos.y) < 2.2) {

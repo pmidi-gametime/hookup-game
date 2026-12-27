@@ -2,10 +2,10 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=40";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=39";
-import { SocialSystem } from "./social.js?v=30";
+import { NPCManager } from "./npcs.js?v=41";
+import { SocialSystem } from "./social.js?v=41";
 import { SoundFX } from "./audio.js?v=32";
-import { HookupMinigame } from "./minigame.js?v=38";
+import { HookupMinigame } from "./minigame.js?v=41";
 import { CourtingSystem } from "./courting.js?v=39";
 import { RelationshipSystem } from "./relationship.js?v=39";
 
@@ -334,6 +334,7 @@ const player = {
   blackoutPhase: "none", // none | crumple | wake
   blackoutTimer: 0,
   followingDate: null,
+  drinkingBuddy: null,    // Same-gender buddy following you for turn-by-turn bar drinks!
   threesomeWaiter: null,  // 1st NPC waiting for you to bring back a 3rd!
   threesomeRecruit: null, // 2nd NPC following you back to the 1st NPC!
   aptPartners: [],        // 1 or 2 NPCs actively following you upstairs to an apartment!
@@ -575,6 +576,28 @@ const minigame = new HookupMinigame(
         const eff = skipped ? 1.0 : (meta.efficiency ?? 1.0);
         const appliedBuzz = drink.buzz * eff;
         player.drunk = THREE.MathUtils.clamp(player.drunk + appliedBuzz, 0, 1);
+
+        // If this was YOUR turn in a Buddy Drink-Off!
+        if (meta.buddyNpc) {
+          const buddy = meta.buddyNpc;
+          if (player.drunk >= 0.96) {
+            buddy.mood = "chill";
+            buddy.barkText = "HAHAHA LIGHTWEIGHT!! I WIN THE DRINK-OFF!! 🏆🍻";
+            buddy.barkType = "drunk";
+            buddy.barkTimer = 5.5;
+            if (player.drinkingBuddy === buddy) player.drinkingBuddy = null;
+            updateDateBanner();
+            showToast(`🥴 YOU PASSED OUT FIRST!! ${buddy.name} won the buddy drink-off!`);
+            startDrunkBlackout();
+            if (gameStarted && !isPaused) safePointerLock();
+            return;
+          }
+          // You survived your pour -> immediately hand the glass to your buddy!
+          document.exitPointerLock?.();
+          social.openBuddyTurnResult(buddy, meta.barId, drink, meta);
+          return;
+        }
+
         if (player.drunk >= 0.96) {
           startDrunkBlackout();
           if (gameStarted && !isPaused) safePointerLock();
@@ -654,6 +677,16 @@ function updateDateBanner() {
     return;
   }
 
+  if (player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks") {
+    const b = player.drinkingBuddy;
+    const inBar = player.location?.building?.kind === "bar" ? player.location.building : null;
+    dom.dateBannerText.textContent = inBar
+      ? `🍻 Drink-Off with ${b.name}! Talk to bartender or ${b.name} [E]`
+      : `🍺 ${b.name} is following for buddy drinks — head to a bar!`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
   const d = player.followingDate;
   if (!d || (d.mood !== "bar_date" && d.mood !== "apt_date")) {
     dom.dateBanner.classList.add("hidden");
@@ -685,6 +718,7 @@ function beginDialogBrawl(npc) {
     npc.pos.z = player.pos.z + (dz / dist) * 2.3;
   }
   if (player.followingDate === npc) player.followingDate = null;
+  if (player.drinkingBuddy === npc) player.drinkingBuddy = null;
   if (player.threesomeWaiter === npc) player.threesomeWaiter = null;
   if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
   if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
@@ -829,6 +863,31 @@ const social = new SocialSystem(dom, sfx, {
   onStartDrinkPour: (drink) => {
     document.exitPointerLock?.();
     minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
+  },
+  onStartBuddyDrinks: (buddyNpc) => {
+    if (player.drinkingBuddy && player.drinkingBuddy !== buddyNpc) {
+      player.drinkingBuddy.mood = "chill";
+    }
+    player.drinkingBuddy = buddyNpc;
+    buddyNpc.mood = "buddy_drinks";
+    updateDateBanner();
+    showToast(`🍺 ${buddyNpc.name} is down for buddy drinks! Head into The Velvet Tap or O'Malley's Dive!`);
+  },
+  onDismissBuddy: (buddyNpc) => {
+    if (player.drinkingBuddy === buddyNpc) player.drinkingBuddy = null;
+    updateDateBanner();
+  },
+  onStartBuddyRound: (barId, buddyNpc, drink) => {
+    document.exitPointerLock?.();
+    minigame.startDrinkPour(drink, player.rig.appearance, player.drunk, { buddyNpc, barId });
+  },
+  onBuddyPassOut: (buddyNpc, drink) => {
+    npcManager.passOutNpc(buddyNpc, currentDay);
+    if (player.drinkingBuddy === buddyNpc) player.drinkingBuddy = null;
+    updateDateBanner();
+    sfx.playSparkleWin();
+    showToast(`🏆 YOU OUTDRANK ${buddyNpc.name}!! They passed out cold on the floor until Day ${currentDay + 1}! 🍻`);
+    if (gameStarted && !isPaused) safePointerLock();
   },
   onServeDateDrink: (dateNpc, barId, drink, isFav) => {
     // Bartender serves the drink -> automatically reopens the Courting Headshot Popup!
@@ -1133,6 +1192,8 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
       });
     } else if (player.followingDate) {
       player.followingDate.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+    } else if (player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks") {
+      player.drinkingBuddy.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
     }
     setPaused(false);
   });
@@ -1279,11 +1340,16 @@ function findBestInteraction() {
       const d = player.pos.distanceTo(inter.pos);
       if (d < bestDist) {
         bestDist = d;
+        const withBuddy = player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks" && player.drinkingBuddy.pos.distanceTo(player.pos) < 16;
         const withDate = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 14;
         best = {
           type: "bartender",
           inter,
-          label: withDate ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})` : inter.label
+          label: withBuddy
+            ? `🍻 Buddy Drink-Off with ${player.drinkingBuddy.name}! (${inter.barName})`
+            : withDate
+              ? `Order Drink for ${player.followingDate.name} ♥ (${inter.barName})`
+              : inter.label
         };
       }
     } else if (inter.type === "apartment_bed" && inter.isPlayerHome && player.location?.floor === "apartment") {
@@ -1386,10 +1452,13 @@ function triggerInteract() {
       minigame.start(player.gender, labelNames, target.buildingName);
     }
   } else if (target.type === "bartender") {
+    const buddyNearby = player.drinkingBuddy && player.drinkingBuddy.mood === "buddy_drinks" && player.drinkingBuddy.pos.distanceTo(player.pos) < 16
+      ? player.drinkingBuddy
+      : null;
     const dateNearby = player.followingDate && player.followingDate.mood === "bar_date" && player.followingDate.pos.distanceTo(player.pos) < 16
       ? player.followingDate
       : null;
-    social.openBarMenu(target.inter.barId, dateNearby);
+    social.openBarMenu(target.inter.barId, dateNearby, buddyNearby);
   } else if (target.type === "npc") {
     // Check if this NPC is our active Phase 1/2/3 partner or an Ex offering to get back together!
     if (relationship.tryInteractWithNpc(target.npc)) return;
@@ -1570,13 +1639,14 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight waiting threesome partner in gold, active following dates in pink, passed-out in muted purple!)
+  // NPCs (highlight waiting threesome partner in gold, active following dates in pink, buddy in cyan-amber, passed-out in muted purple!)
   for (const npc of npcManager.npcs) {
     const isWaiter = npc.mood === "waiting_threesome";
+    const isBuddy = npc.mood === "buddy_drinks";
     const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
     const isOut = npc.action === "passed_out";
-    mmCtx.fillStyle = isOut ? "#8a78a8" : isWaiter ? "#ffd028" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = isWaiter ? 4.0 : isDate ? 3.2 : isOut ? 2.4 : 1.5;
+    mmCtx.fillStyle = isOut ? "#8a78a8" : isWaiter ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = isWaiter ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();

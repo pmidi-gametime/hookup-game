@@ -33,6 +33,7 @@ export class HookupMinigame {
     this.partnerName = "Date";
     this.buildingName = "Apartment";
     this.drinkData = null;
+    this.extraMeta = null;
     this.playerAppearance = null;
     this.playerDrunk = 0;
     this.rafId = 0;
@@ -91,14 +92,17 @@ export class HookupMinigame {
     this.rafId = requestAnimationFrame((ts) => this._tick(ts));
   }
 
-  startDrinkPour(drink, playerAppearance, currentDrunk = 0) {
+  startDrinkPour(drink, playerAppearance, currentDrunk = 0, extraMeta = null) {
     this.mode = "drink";
     this.drinkData = drink || { id: "old_fashioned", name: "Midtown Old Fashioned", buzz: 0.25 };
+    this.extraMeta = extraMeta;
     this.playerAppearance = playerAppearance || { gender: "man", skinColor: 0xe8b58a, hairColor: 0x1c1717, topColor: 0x263859 };
     this.playerDrunk = currentDrunk;
     this.active = true;
 
-    this.dom.minigameTitle.textContent = `🍸 DRINK UP: ${this.drinkData.name.toUpperCase()}`;
+    this.dom.minigameTitle.textContent = extraMeta?.buddyNpc
+      ? `🍻 YOUR TURN: ${this.drinkData.name.toUpperCase()} (vs. ${extraMeta.buddyNpc.name.toUpperCase()})`
+      : `🍸 DRINK UP: ${this.drinkData.name.toUpperCase()}`;
     this.dom.minigameHint.textContent = "Move MOUSE UP to tilt the glass & pour into your mouth — move DOWN to ease off before spilling!";
     this._initDrinkState();
 
@@ -120,8 +124,10 @@ export class HookupMinigame {
     const pName = this.partnerName;
     const bName = this.buildingName;
     const drink = this.drinkData;
+    const extraMeta = this.extraMeta;
+    this.extraMeta = null;
     this.stop();
-    if (this.onComplete) this.onComplete(pName, bName, skipped, { mode, drink, ...(extra || {}) });
+    if (this.onComplete) this.onComplete(pName, bName, skipped, { mode, drink, ...(extraMeta || {}), ...(extra || {}) });
   }
 
   // ==================== MINIGAME 1: HOT DOG & STEAMING BUN (3x SLIDE IN/OUT -> MAYO!) ====================

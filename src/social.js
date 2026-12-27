@@ -107,18 +107,60 @@ export class SocialSystem {
     this.cb.onCloseModal();
   }
 
-  openBarMenu(barId, activeDateNpc = null) {
+  openBarMenu(barId, activeDateNpc = null, buddyNpc = null) {
     const menu = BAR_MENUS[barId] || BAR_MENUS.velvet;
     this.activeBarId = barId;
     this.activeNpc = null;
     this.dom.dialogueModal.classList.add("hidden");
     this.dom.barModalTitle.textContent = menu.title;
 
+    const player = this.cb.getPlayer();
     const dateInBar = activeDateNpc && activeDateNpc.mood === "bar_date";
-    this.dom.barModalSub.textContent = dateInBar
-      ? `Ordering with ${activeDateNpc.name} ♥ — Buy them a drink to raise their buzz & reopen flirting!`
-      : menu.subtitle;
+    const buddyInBar = buddyNpc && buddyNpc.mood === "buddy_drinks";
+    this.dom.barModalSub.textContent = buddyInBar
+      ? `🍻 DRINK-OFF vs. ${buddyNpc.name} — YOU: ${Math.round(player.drunk * 100)}% BUZZ vs. ${buddyNpc.name.toUpperCase()}: ${Math.round(buddyNpc.drunk * 100)}% BUZZ (Last one standing wins!)`
+      : dateInBar
+        ? `Ordering with ${activeDateNpc.name} ♥ — Buy them a drink to raise their buzz & reopen flirting!`
+        : menu.subtitle;
     this.dom.drinkList.innerHTML = "";
+
+    // If the player brought a same-gender drinking buddy, show the BUDDY DRINK-OFF section right on top!
+    if (buddyInBar) {
+      const hdr = document.createElement("div");
+      hdr.className = "section-label";
+      hdr.style.marginTop = "2px";
+      hdr.style.color = "#ffb838";
+      hdr.textContent = `🍻 TAKE TURNS DRINKING WITH ${buddyNpc.name.toUpperCase()} (UNTIL SOMEONE PASSES OUT!)`;
+      this.dom.drinkList.appendChild(hdr);
+
+      menu.drinks.filter((d) => d.buzz > 0).forEach((drink) => {
+        const btn = document.createElement("button");
+        btn.className = "drink-item fav-drink";
+        const pct = Math.round(drink.buzz * 100);
+        btn.innerHTML = `
+          <div>
+            <div class="drink-name">🍻 Round of ${drink.name} <span class="fav-tag">YOU → ${buddyNpc.name.toUpperCase()}</span></div>
+            <div class="drink-desc">You pour &amp; chug first, then ${buddyNpc.name} slams one right after!</div>
+          </div>
+          <div class="drink-strength">+${pct}% BUZZ EACH</div>
+        `;
+        btn.addEventListener("click", () => {
+          this.sfx.playDrink();
+          this.dom.barModal.classList.add("hidden");
+          this.activeBarId = null;
+          if (this.cb.onStartBuddyRound) {
+            this.cb.onStartBuddyRound(barId, buddyNpc, drink);
+          }
+        });
+        this.dom.drinkList.appendChild(btn);
+      });
+
+      const hdrSelf = document.createElement("div");
+      hdrSelf.className = "section-label";
+      hdrSelf.style.marginTop = "10px";
+      hdrSelf.textContent = "🥃 OR ORDER SOLO / SOBER UP";
+      this.dom.drinkList.appendChild(hdrSelf);
+    }
 
     // If the player brought a date to the bar, show a dedicated "ORDER FOR [DATE]" section right on top!
     if (dateInBar) {
@@ -196,9 +238,14 @@ export class SocialSystem {
 
     const player = this.cb.getPlayer();
     const isOpp = npc.gender !== player.gender;
+    const inBar = player.location?.building?.kind === "bar";
     let opener = "";
 
-    if (npc.mood === "following") {
+    if (npc.mood === "buddy_drinks") {
+      opener = inBar
+        ? `We made it! Ready to go drink-for-drink until one of us hits the floor?! 🍻`
+        : `Right behind you! Lead us to The Velvet Tap or O'Malley's Dive for buddy drinks! 🍺`;
+    } else if (npc.mood === "following") {
       opener = "Lead the way! Any nearby apartment building—just head up the stairs to the 2nd floor ♥";
     } else if (npc.mood === "hostile") {
       opener = "You've got nerve walking back up to me. Ready for round two?!";
@@ -216,11 +263,99 @@ export class SocialSystem {
     this.dom.dialogueModal.classList.remove("hidden");
   }
 
+  // Buddy's turn immediately after YOU finish pouring your drink in a Buddy Drink-Off!
+  openBuddyTurnResult(buddyNpc, barId, drink, pourMeta) {
+    const player = this.cb.getPlayer();
+    this.activeNpc = buddyNpc;
+    this.activeBarId = barId;
+
+    // Buddy slams the same drink!
+    buddyNpc.drunk = Math.min(1, buddyNpc.drunk + Math.max(0.18, drink.buzz * 1.15));
+    buddyNpc.vibe = Math.min(100, buddyNpc.vibe + 10);
+    this.sfx.playGulp();
+
+    // DID YOUR BUDDY PASS OUT?!
+    if (buddyNpc.drunk >= 0.96) {
+      this.activeNpc = null;
+      this.activeBarId = null;
+      this.dom.dialogueModal.classList.add("hidden");
+      if (this.cb.onBuddyPassOut) {
+        this.cb.onBuddyPassOut(buddyNpc, drink);
+      }
+      return;
+    }
+
+    // Both still standing — show live buzz scoreboard & instant Next Round buttons!
+    const myPct = Math.round(player.drunk * 100);
+    const buddyPct = Math.round(buddyNpc.drunk * 100);
+    const isW = player.gender === "woman";
+    const pal = isW ? "sis" : "bro";
+    let smackTalk = "";
+    if (buddyNpc.drunk >= 0.74) {
+      smackTalk = `*GLUG GLUG* WHOA—*hic* that ${drink.name} almost folded me, ${pal}... room's spinning crazy! One more and I'm on the floor...`;
+    } else if (pourMeta && (pourMeta.spilledPct || 0) >= 0.45) {
+      smackTalk = `*GLUG!* Hahaha you spilled half yours on your shirt, ${pal}!! Watch how a real New Yorker drinks! Next round? 🍻`;
+    } else {
+      smackTalk = `*GLUG GLUG* AHHH!! Smooth ${drink.name}! Still standing strong, ${pal}—don't tap out on me yet! 🍻`;
+    }
+
+    this.dom.dlgName.textContent = `🍻 DRINK-OFF vs. ${buddyNpc.name} (${buddyNpc.gender === "woman" ? "♀" : "♂"})`;
+    this.dom.dlgRole.textContent = `YOU: ${myPct}% BUZZ  vs.  ${buddyNpc.name.toUpperCase()}: ${buddyPct}% BUZZ · Last One Standing Wins!`;
+    this.dom.dlgVibeFill.style.width = `${myPct}%`;
+    this.dom.dlgDrunkFill.style.width = `${buddyPct}%`;
+    this.dom.dlgText.textContent = `"${smackTalk}"`;
+
+    const choices = [
+      {
+        label: `🔁 Same Again! (${drink.name} — Your Turn!)`,
+        cls: "hookup",
+        onClick: () => {
+          this.dom.dialogueModal.classList.add("hidden");
+          if (this.cb.onStartBuddyRound) {
+            this.cb.onStartBuddyRound(barId, buddyNpc, drink);
+          }
+        }
+      },
+      {
+        label: "🍻 Pick a Different Drink (Next Round)",
+        cls: "flirt",
+        onClick: () => {
+          this.openBarMenu(barId, null, buddyNpc);
+        }
+      },
+      {
+        label: "✋ Call It a Night (Truce!)",
+        cls: "",
+        onClick: () => {
+          buddyNpc.mood = "chill";
+          buddyNpc.barkText = `Good drinking with ya, ${pal}! Till next time! 🍻`;
+          buddyNpc.barkType = "drunk";
+          buddyNpc.barkTimer = 4.5;
+          this.cb.onDismissBuddy?.(buddyNpc);
+          this.closeAll();
+          this.cb.onToast?.(`🍻 Called a truce with ${buddyNpc.name} while you're both still standing!`);
+        }
+      }
+    ];
+
+    this.dom.dlgChoices.innerHTML = "";
+    choices.forEach((c, idx) => {
+      const b = document.createElement("button");
+      b.className = `dlg-choice-btn ${c.cls}`;
+      b.textContent = `${idx + 1}. ${c.label}`;
+      b.addEventListener("click", c.onClick);
+      this.dom.dlgChoices.appendChild(b);
+    });
+    this.dom.dialogueModal.classList.remove("hidden");
+  }
+
   _renderDialogue(npc, speechText) {
     const player = this.cb.getPlayer();
     const isOpp = npc.gender !== player.gender;
+    const inBarObj = player.location?.building?.kind === "bar" ? player.location.building : null;
     const drunkTag = npc.drunk > 0.65 ? "Hammered" : npc.drunk > 0.32 ? "Tipsy" : "Sober";
-    const vibeTag = npc.mood === "following" ? "Following You ♥"
+    const vibeTag = npc.mood === "buddy_drinks" ? "Drinking Buddy 🍻"
+      : npc.mood === "following" ? "Following You ♥"
       : npc.mood === "hostile" ? "Ready to Brawl"
       : (isOpp && npc.barId ? "Hitting on You ♥" : "Chatting");
 
@@ -232,7 +367,44 @@ export class SocialSystem {
 
     const choices = [];
 
-    // Same-gender casual banter only (no flirting!)
+    // BUDDY DRINKS! Ask same-gender NPC to go for buddy drinks & take turns until one passes out!
+    if (!isOpp) {
+      if (npc.mood === "buddy_drinks" && inBarObj) {
+        choices.push({
+          label: `🍻 Start Buddy Drink-Off! (Take Turns vs. ${npc.name})`,
+          cls: "hookup",
+          onClick: () => {
+            this.openBarMenu(inBarObj.barId, null, npc);
+          }
+        });
+      } else if (npc.mood !== "buddy_drinks") {
+        choices.push({
+          label: "🍺 Grab Buddy Drinks! (Drink till someone passes out)",
+          cls: "hookup",
+          onClick: () => {
+            if (npc.mood === "hostile") {
+              this.sfx.playChime(false);
+              this._renderDialogue(npc, "Get lost—I ain't grabbing drinks with you after that!");
+              return;
+            }
+            npc.mood = "buddy_drinks";
+            npc.vibe = Math.min(100, npc.vibe + 18);
+            this.sfx.playChime(true);
+            this.cb.onStartBuddyDrinks?.(npc);
+            const isW = player.gender === "woman";
+            const hype = inBarObj
+              ? (isW
+                ? `OMG YES SIS!! We're already in ${inBarObj.name}—let's go drink-for-drink until one of us drops! 🍸`
+                : `SAY LESS, BRO!! We're already in ${inBarObj.name}—let's go round-for-round till somebody hits the floor! 🍻`)
+              : (isW
+                ? `OMG YES SIS!! Lead me to The Velvet Tap or O'Malley's—let's see who taps out first! 🍸`
+                : `SAY LESS, BRO!! Lead me to O'Malley's or The Velvet Tap—we're drinking till somebody passes out! 🍻`);
+            this._renderDialogue(npc, hype);
+          }
+        });
+      }
+    }
+
     // 1. Shoot the Breeze / Friendly Chat
     choices.push({
       label: "Shoot the Breeze 🗽",
@@ -247,18 +419,16 @@ export class SocialSystem {
       }
     });
 
-    // 2. Buy Them a Round (friendly bar drink!)
-    if (npc.barId || player.location?.building?.kind === "bar") {
+    // If currently following as drinking buddy, offer friendly rain check
+    if (npc.mood === "buddy_drinks") {
       choices.push({
-        label: "Buy Them a Round 🍺",
+        label: "👋 Rain Check (Dismiss Buddy)",
         cls: "",
         onClick: () => {
-          npc.drunk = Math.min(1, npc.drunk + 0.22);
-          npc.vibe = Math.min(100, npc.vibe + 14);
-          this.sfx.playDrink();
-          this._renderDialogue(npc, npc.drunk > 0.72
-            ? "Whoa, *hic* trying to drink me under the table?! Cheers, pal!"
-            : "Appreciate it! Always good to drink with a real New Yorker.");
+          npc.mood = "chill";
+          this.cb.onDismissBuddy?.(npc);
+          this.closeAll();
+          this.cb.onToast?.(`👋 Told ${npc.name} you'll grab drinks another time!`);
         }
       });
     }
