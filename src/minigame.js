@@ -398,22 +398,39 @@ export class HookupMinigame {
       ctx.fill();
     }
 
-    // Back half of the steaming toasted bun
+    // Compute dynamic bun spread (0 = snugly closed split-top bun, 1 = stretched wide around hot dog!)
+    const dogTipY = s.dogY - 56;
+    const bunBottomY = s.bunY + 46;
+    const horizAligned = Math.abs(s.dogX - s.bunX) < 42 && s.phase !== "miss";
+    let targetSpread = 0;
+    if (s.phase === "mayo" || s.phase === "done") {
+      targetSpread = 1;
+    } else if (horizAligned && dogTipY < bunBottomY + 6) {
+      const pen = Math.max(0, Math.min(1, (bunBottomY + 6 - dogTipY) / 76));
+      targetSpread = Math.pow(pen, 0.72);
+    }
+    s.bunSpread = (s.bunSpread ?? 0) + (targetSpread - (s.bunSpread ?? 0)) * 0.32;
+    const spread = Math.max(0, Math.min(1, s.bunSpread));
+    const lipShift = spread * 17.5; // inner edge widens from ±3px (snugly closed) -> ±20.5px (hugging 38px hot dog!)
+    const wedgeTilt = Math.sin(spread * Math.PI) * 0.085; // subtle flare as tip wedges bun open!
+
+    // Back half of the steaming toasted bun (starts snug & widens cleanly with the lobes)
     ctx.save();
     ctx.translate(s.bunX, s.bunY);
-    // Left bun lobe (back)
+    const backHalfW = 37 + lipShift;
     ctx.fillStyle = "#d99241";
     ctx.beginPath();
-    ctx.roundRect(-52, -48, 104, 96, 36);
+    ctx.roundRect(-backHalfW, -48, backHalfW * 2, 96, 32);
     ctx.fill();
-    // Toasted golden interior slot
+    // Toasted golden interior slot (narrow seam when closed -> opens wide for hot dog!)
+    const slotHalfW = 4 + lipShift;
     ctx.fillStyle = "#5c2e16";
     ctx.beginPath();
-    ctx.roundRect(-24, -42, 48, 88, 22);
+    ctx.roundRect(-slotHalfW, -42, slotHalfW * 2, 88, Math.min(22, slotHalfW + 4));
     ctx.fill();
     ctx.restore();
 
-    // The grilled hot dog (slides right into the bun slot!)
+    // The grilled hot dog (slides right into the opening bun slot!)
     ctx.save();
     ctx.translate(s.dogX, s.dogY);
     // Hot dog body
@@ -440,32 +457,44 @@ export class HookupMinigame {
     }
     ctx.restore();
 
-    // Front bun lips (partially overlap the hot dog as it slips inside!)
+    // Front bun halves (snugly closed together until hot dog slides in and spreads them apart!)
+    const lobeW = 35;
+    // Left bun half
     ctx.save();
-    ctx.translate(s.bunX, s.bunY);
-    const bunGradL = ctx.createLinearGradient(-56, 0, -18, 0);
+    ctx.translate(s.bunX - (3 + lipShift), s.bunY);
+    ctx.rotate(wedgeTilt);
+    const bunGradL = ctx.createLinearGradient(-lobeW, 0, 0, 0);
     bunGradL.addColorStop(0, "#c77d2e");
     bunGradL.addColorStop(0.55, "#f2b866");
     bunGradL.addColorStop(1, "#e09b46");
     ctx.fillStyle = bunGradL;
     ctx.beginPath();
-    ctx.roundRect(-55, -44, 34, 88, 17);
+    ctx.roundRect(-lobeW, -44, lobeW, 88, 17);
     ctx.fill();
+    ctx.fillStyle = "#fff3d1";
+    [[-21, -24], [-15, -4], [-22, 18]].forEach(([sx, sy]) => {
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 3.2, 5.2, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
 
-    const bunGradR = ctx.createLinearGradient(21, 0, 55, 0);
+    // Right bun half
+    ctx.save();
+    ctx.translate(s.bunX + (3 + lipShift), s.bunY);
+    ctx.rotate(-wedgeTilt);
+    const bunGradR = ctx.createLinearGradient(0, 0, lobeW, 0);
     bunGradR.addColorStop(0, "#e09b46");
     bunGradR.addColorStop(0.45, "#f2b866");
     bunGradR.addColorStop(1, "#c77d2e");
     ctx.fillStyle = bunGradR;
     ctx.beginPath();
-    ctx.roundRect(21, -44, 34, 88, 17);
+    ctx.roundRect(0, -44, lobeW, 88, 17);
     ctx.fill();
-
-    // Sesame seeds on the front bun
     ctx.fillStyle = "#fff3d1";
-    [[-40, -24], [-34, -4], [-42, 18], [36, -20], [41, 2], [35, 22]].forEach(([sx, sy]) => {
+    [[16, -20], [21, 2], [15, 22]].forEach(([sx, sy]) => {
       ctx.beginPath();
-      ctx.ellipse(sx, sy, 3.2, 5.2, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, 3.2, 5.2, -0.35, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.restore();

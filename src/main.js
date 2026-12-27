@@ -5,7 +5,7 @@ import { TrafficSystem } from "./traffic.js?v=50";
 import { NPCManager } from "./npcs.js?v=52";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=50";
-import { HookupMinigame } from "./minigame.js?v=53";
+import { HookupMinigame } from "./minigame.js?v=55";
 import { CourtingSystem } from "./courting.js?v=49";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
