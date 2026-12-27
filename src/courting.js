@@ -1,4 +1,4 @@
-import { BAR_MENUS } from "./social.js?v=17";
+import { BAR_MENUS } from "./social.js?v=23";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -662,7 +662,7 @@ export class CourtingSystem {
     const launchAttack = () => {
       npc.mood = "hostile";
       npc.vibe = 0;
-      npc.attackCooldown = 0.3;
+      npc.attackCooldown = 1.25; // clean 1+ second grace window for player to react & fight!
       npc.barkText = snapLine;
       npc.barkType = "angry";
       npc.barkTimer = 3.5;
@@ -891,7 +891,7 @@ export class CourtingSystem {
     const launchAttack = () => {
       npc.mood = "hostile";
       npc.vibe = 0;
-      npc.attackCooldown = 0.25;
+      npc.attackCooldown = 1.25; // clean 1+ second grace window for player to react & fight!
       npc.barkText = snapLine;
       npc.barkType = "angry";
       npc.barkTimer = 3.5;

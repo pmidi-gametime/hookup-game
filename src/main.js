@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=19";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=19";
-import { TrafficSystem } from "./traffic.js?v=19";
-import { NPCManager } from "./npcs.js?v=19";
-import { SocialSystem } from "./social.js?v=19";
-import { SoundFX } from "./audio.js?v=19";
-import { HookupMinigame } from "./minigame.js?v=19";
-import { CourtingSystem } from "./courting.js?v=21";
+import { ManhattanWorld } from "./world.js?v=23";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=23";
+import { TrafficSystem } from "./traffic.js?v=23";
+import { NPCManager } from "./npcs.js?v=23";
+import { SocialSystem } from "./social.js?v=23";
+import { SoundFX } from "./audio.js?v=23";
+import { HookupMinigame } from "./minigame.js?v=23";
+import { CourtingSystem } from "./courting.js?v=23";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -19,6 +19,8 @@ const dom = {
   slowMoBanner: document.getElementById("slowMoBanner"),
   slowMoTitle: document.getElementById("slowMoTitle"),
   slowMoSub: document.getElementById("slowMoSub"),
+  blackoutOverlay: document.getElementById("blackoutOverlay"),
+  blackoutText: document.getElementById("blackoutText"),
   hookupOverlay: document.getElementById("hookupOverlay"),
   hookupTitle: document.getElementById("hookupTitle"),
   hookupText: document.getElementById("hookupText"),
@@ -279,6 +281,8 @@ const player = {
   bedRestTimer: 0,
   bedPartner: null,
   bedExitPos: null,
+  blackoutPhase: "none", // none | crumple | wake
+  blackoutTimer: 0,
   followingDate: null,
   location: null,
   rig: null
@@ -321,6 +325,7 @@ let screenShake = 0;
 let flashAmount = 0;
 let titleOrbitAngle = 0;
 let hecklerCooldown = 6.0; // short grace period on start before first street heckler picks a fight!
+let streetAmbushCooldown = 8.0; // grace period before random hostile street brawlers rush you!
 
 // ---------------- 3D FLOATING WAVING HEARTS PARTICLE SYSTEM (BED SCENE) ----------------
 function createHeartTexture() {
@@ -498,6 +503,11 @@ const minigame = new HookupMinigame(
         const eff = skipped ? 1.0 : (meta.efficiency ?? 1.0);
         const appliedBuzz = drink.buzz * eff;
         player.drunk = THREE.MathUtils.clamp(player.drunk + appliedBuzz, 0, 1);
+        if (player.drunk >= 0.96) {
+          startDrunkBlackout();
+          if (gameStarted && !isPaused) safePointerLock();
+          return;
+        }
         if (skipped) {
           showToast(`🍸 Downed ${drink.name}!`);
         } else if (meta.cleanPour) {
@@ -563,24 +573,54 @@ function updateDateBanner() {
   dom.dateBanner.classList.remove("hidden");
 }
 
+// Universal Fight Starter: ALWAYS gives player a crisp 1.25s grace window after dialog closes!
+function beginDialogBrawl(npc) {
+  npc.mood = "hostile";
+  npc.attackCooldown = 1.25;
+  // Give clean spacing if NPC was nose-to-nose during conversation
+  const dx = npc.pos.x - player.pos.x;
+  const dz = npc.pos.z - player.pos.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  if (dist < 2.2) {
+    npc.pos.x = player.pos.x + (dx / dist) * 2.3;
+    npc.pos.z = player.pos.z + (dz / dist) * 2.3;
+  }
+  if (player.followingDate === npc) {
+    player.followingDate = null;
+    updateDateBanner();
+  }
+  if (!npc.barkText || npc.barkTimer <= 0) {
+    npc.barkText = "OH IT'S ON NOW!!";
+    npc.barkType = "angry";
+    npc.barkTimer = 3.0;
+  }
+  showToast(`🥊 ${npc.name} wants to fight! Get ready — punch, kick, duck [C], or dodge [Q]!`);
+}
+
+// Drunk Blackout: crumple to ground -> fade to black -> wake up groggily in a nearby 2F Apartment bed!
+function startDrunkBlackout() {
+  if (player.action === "blackout" || player.action === "in_bed") return;
+  if (social.isOpen()) social.closeAll();
+  if (courting.isOpen()) courting.close();
+  player.action = "blackout";
+  player.blackoutPhase = "crumple";
+  player.blackoutTimer = 0;
+  player.actionTime = 0;
+  player.actionDur = 1.6;
+  player.vel.set(0, 0, 0);
+  player.isRagdoll = false;
+  dom.blackoutText.textContent = "🥴 TOO MUCH TO DRINK...";
+  dom.blackoutOverlay.style.opacity = "0";
+  dom.blackoutOverlay.classList.remove("hidden");
+  showToast("🥴 You had way too much — everything is spinning to black...");
+}
+
 const courting = new CourtingSystem(dom, sfx, {
   getPlayer: () => player,
   isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
-  onStartFight: (npc) => {
-    npc.mood = "hostile";
-    if (player.followingDate === npc) {
-      player.followingDate = null;
-      updateDateBanner();
-    }
-    if (!npc.barkText || npc.barkTimer <= 0) {
-      npc.barkText = "OH IT'S ON NOW!!";
-      npc.barkType = "angry";
-      npc.barkTimer = 3.0;
-    }
-    showToast(`🥊 ${npc.name} snapped and is attacking you! Duck [C], Dodge [Q], or swing back!`);
-  },
+  onStartFight: (npc) => beginDialogBrawl(npc),
   onClose: () => {
     if (gameStarted && !isPaused) safePointerLock();
   },
@@ -595,6 +635,7 @@ const social = new SocialSystem(dom, sfx, {
   getPlayer: () => player,
   onDrink: (drink) => {
     player.drunk = THREE.MathUtils.clamp(player.drunk + drink.buzz, 0, 1);
+    if (player.drunk >= 0.96) startDrunkBlackout();
   },
   onStartDrinkPour: (drink) => {
     document.exitPointerLock?.();
@@ -605,13 +646,7 @@ const social = new SocialSystem(dom, sfx, {
     courting.openAfterBartenderDrink(dateNpc, barId, drink, isFav);
     updateDateBanner();
   },
-  onStartFight: (npc) => {
-    npc.mood = "hostile";
-    npc.barkText = "OH IT'S ON NOW!!";
-    npc.barkType = "angry";
-    npc.barkTimer = 3.0;
-    showToast(`🥊 ${npc.name} squared up! Punch, kick, duck [C], or dodge [Q]!`);
-  },
+  onStartFight: (npc) => beginDialogBrawl(npc),
   onStartFollow: (npc) => {
     if (player.followingDate && player.followingDate !== npc) {
       player.followingDate.mood = "chill";
@@ -841,7 +876,7 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
 
 // ---------------- PLAYER ACTIONS: JUMP, PUNCH, KICK, DUCK, DODGE ----------------
 function tryPlayerJump() {
-  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "blackout" || player.action === "get_up" || player.action === "stumble_fall") return;
   if (!player.grounded) return;
   player.vel.y = 10.6; // Generous arcade rooftop-jumping arc!
   player.grounded = false;
@@ -850,7 +885,7 @@ function tryPlayerJump() {
 }
 
 function tryPlayerAttack(move) {
-  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "blackout" || player.action === "get_up" || player.action === "stumble_fall") return;
   if (player.action === "punch_left" || player.action === "punch_right" || player.action === "kick") return;
 
   player.action = move;
@@ -873,7 +908,7 @@ function tryPlayerAttack(move) {
 }
 
 function tryPlayerDodge() {
-  if (player.isRagdoll || player.action === "in_bed" || player.action === "get_up" || player.action === "stumble_fall") return;
+  if (player.isRagdoll || player.action === "in_bed" || player.action === "blackout" || player.action === "get_up" || player.action === "stumble_fall") return;
   if (player.action === "dodge") return;
 
   player.action = "dodge";
@@ -1255,8 +1290,65 @@ function updatePlayer(dt, rawDt) {
     return;
   }
 
+  // 1a. DRUNK BLACKOUT: crumple to ground -> fade to black -> wake up in a 2F Apartment bed!
+  if (player.action === "blackout") {
+    player.blackoutTimer += rawDt;
+    player.actionTime += dt;
+    player.vel.set(0, 0, 0);
+
+    if (player.blackoutPhase === "crumple") {
+      // Collapse onto the ground while screen fades smoothly to black (0 -> 1.85s)
+      const fadeIn = Math.min(1, Math.max(0, (player.blackoutTimer - 0.35) / 1.35));
+      dom.blackoutOverlay.style.opacity = String(fadeIn);
+      if (player.blackoutTimer >= 1.95) {
+        // Screen is completely black -> move player into a random 2F Apartment Queen Bed!
+        const apts = world.buildings.filter((b) => b.kind === "apartment");
+        const apt = apts[Math.floor(Math.random() * apts.length)] || world.buildings[0];
+        const bedX = apt.cx - 6.5;
+        const bedZ = apt.cz - 4.8;
+        player.pos.set(bedX - 0.52, apt.floor2Y + 0.80, bedZ + 0.65);
+        player.yaw = 0;
+        player.bedExitPos = new THREE.Vector3(bedX + 2.15, apt.floor2Y + 0.05, bedZ + 0.4);
+        player.drunk = 0.28; // wake up groggy/hungover
+        player.blackoutPhase = "wake";
+        player.blackoutTimer = 0;
+        dom.blackoutText.textContent = `A FEW BLURRY HOURS LATER... (${apt.name.toUpperCase()})`;
+      }
+      player.rig.root.position.copy(player.pos);
+      player.rig.root.rotation.y = player.yaw;
+      animateCharacterRig(player.rig, dt, {
+        speed: 0, drunk: 1.0, grounded: true,
+        action: "stumble_fall", actionTime: player.actionTime, actionDur: 1.5
+      });
+      return;
+    } else {
+      // Hold black briefly (0.8s), then fade back in showing you waking up in bed!
+      const fadeOut = player.blackoutTimer < 0.8 ? 1 : Math.max(0, 1 - (player.blackoutTimer - 0.8) / 1.1);
+      dom.blackoutOverlay.style.opacity = String(fadeOut);
+      if (player.blackoutTimer >= 1.95) {
+        dom.blackoutOverlay.classList.add("hidden");
+        dom.blackoutOverlay.style.opacity = "0";
+        player.blackoutPhase = "none";
+        // Rest 2 seconds waking up in the bed before getting out!
+        player.action = "in_bed";
+        player.actionTime = 0;
+        player.actionDur = 2.0;
+        player.bedRestTimer = 2.0;
+        player.bedPartner = null;
+        showToast("🤕 Ugh... how did I end up in this apartment bed?!");
+      }
+      player.rig.root.position.copy(player.pos);
+      player.rig.root.rotation.y = player.yaw;
+      animateCharacterRig(player.rig, dt, {
+        speed: 0, drunk: player.drunk, grounded: true,
+        action: "in_bed", actionTime: player.actionTime, actionDur: 2.0
+      });
+      return;
+    }
+  }
+
   // 1b. STAYING IN BED FOR 3 SECONDS WITH FLOATING HEARTS (NPC stays 20s!)
-  if (player.action === "in_bed") {
+  if (player.action === "in_bed" || (player.action === "blackout" && player.blackoutPhase === "wake")) {
     player.bedRestTimer -= rawDt;
     player.actionTime += dt;
     player.vel.set(0, 0, 0);
@@ -1458,7 +1550,7 @@ function updateCamera(rawDt) {
     return;
   }
 
-  if (player.action === "in_bed") {
+  if (player.action === "in_bed" || (player.action === "blackout" && player.blackoutPhase === "wake")) {
     // Cozy angled 2F apartment camera framing you (and your partner!) lying cleanly on the Queen Bed!
     _camPivot.set(player.pos.x + 0.52, player.pos.y + 0.2, player.pos.z - 0.75);
     _camIdeal.set(player.pos.x + 2.85, player.pos.y + 2.05, player.pos.z + 1.55);
@@ -1534,7 +1626,7 @@ function updateHud() {
     : "SOBER";
 
   // Context prompt pill
-  if (!anyUiModalOpen() && !isPaused && !player.isRagdoll && player.action !== "in_bed") {
+  if (!anyUiModalOpen() && !isPaused && !player.isRagdoll && player.action !== "in_bed" && player.action !== "blackout") {
     const inter = findBestInteraction();
     if (inter) {
       dom.promptText.textContent = inter.label;
@@ -1575,8 +1667,9 @@ function loop(now) {
   }
 
   if (!isPaused && !minigame.isOpen()) {
-    if (gameStarted && !anyUiModalOpen() && hecklerCooldown > 0) {
-      hecklerCooldown -= rawDt;
+    if (gameStarted && !anyUiModalOpen()) {
+      if (hecklerCooldown > 0) hecklerCooldown -= rawDt;
+      if (streetAmbushCooldown > 0) streetAmbushCooldown -= rawDt;
     }
 
     traffic.update(
@@ -1640,12 +1733,21 @@ function loop(now) {
       },
       (hecklerNpc) => {
         // Street heckler stops player & auto-pops an insult confrontation!
-        if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || hecklerCooldown > 0) {
+        if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || hecklerCooldown > 0) {
           return false;
         }
         hecklerCooldown = 20.0;
         document.exitPointerLock?.();
         courting.openConfrontation(hecklerNpc);
+        return true;
+      },
+      (brawlerNpc) => {
+        // Aggressive street brawler attacks player unprovoked on the sidewalk!
+        if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || streetAmbushCooldown > 0) {
+          return false;
+        }
+        streetAmbushCooldown = 18.0;
+        showToast(`🥊 ${brawlerNpc.name} jumped you on the street! Swing back or dodge!`);
         return true;
       }
     );

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=19";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=23";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -109,6 +109,8 @@ export class NPCManager {
         flirtStep: 0,
         isHeckler: !!cfg.isHeckler,
         heckledPlayer: false,
+        isStreetHostile: !!cfg.isStreetHostile,
+        ambushedPlayer: false,
         mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | drunk
         action: "none",                 // none | stumble_fall | get_up | ragdoll | punch_left | punch_right
         actionTime: 0,
@@ -218,15 +220,17 @@ export class NPCManager {
         const sx = bo.x + ox + (Math.random() - 0.5) * 1.4;
         const sz = bo.z + oz + (Math.random() - 0.5) * 1.4;
         const gender = pedIdx % 2 === 0 ? "woman" : "man";
-        const isHeckler = (pedIdx % 5 === 1); // ~11 hot-headed NYC street hecklers across the 4 blocks!
-        const isDrunkWalker = !isHeckler && (pedIdx % 4 === 0);
+        const isHeckler = (pedIdx % 5 === 1); // ~11 NYC street hecklers (auto-insult popup!)
+        const isStreetHostile = !isHeckler && (pedIdx % 8 === 3); // ~7 aggressive street brawlers who attack you on sight!
+        const isDrunkWalker = !isHeckler && !isStreetHostile && (pedIdx % 4 === 0);
         addNpc({
           gender,
           isHeckler,
-          role: isHeckler ? "NYC Hothead" : isDrunkWalker ? "Tipsy Night Owl" : "Manhattan Pedestrian",
+          isStreetHostile,
+          role: isStreetHostile ? "Midtown Brawler" : isHeckler ? "NYC Hothead" : isDrunkWalker ? "Tipsy Night Owl" : "Manhattan Pedestrian",
           pos: new THREE.Vector3(sx, 0.22, sz),
-          drunk: isDrunkWalker ? (0.60 + Math.random() * 0.34) : isHeckler ? (0.15 + Math.random() * 0.25) : (Math.random() * 0.14),
-          chemistry: isHeckler ? Math.floor(Math.random() * 16) : undefined
+          drunk: isDrunkWalker ? (0.60 + Math.random() * 0.34) : (isHeckler || isStreetHostile) ? (0.15 + Math.random() * 0.25) : (Math.random() * 0.14),
+          chemistry: (isHeckler || isStreetHostile) ? Math.floor(Math.random() * 16) : undefined
         });
         pedIdx++;
       });
@@ -289,7 +293,7 @@ export class NPCManager {
     return new THREE.Vector3(ax + (Math.random() - 0.5) * 2.4, 0.22, az + (Math.random() - 0.5) * 2.4);
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront) {
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush) {
     for (const npc of this.npcs) {
       if (npc.carImmunity > 0) npc.carImmunity -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
@@ -525,6 +529,24 @@ export class NPCManager {
             moveDirZ /= len;
           }
           targetSpeed = npc.drunk > 0.5 ? 1.85 : 2.45;
+        }
+
+        // Aggressive Midtown street brawlers spot you on the sidewalk & rush right in attacking!
+        if (npc.isStreetHostile && !npc.ambushedPlayer && distPlayer < 8.5 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && player.pos.y < 1.0 && onStreetAmbush) {
+          if (onStreetAmbush(npc)) {
+            npc.ambushedPlayer = true;
+            npc.mood = "hostile";
+            npc.attackCooldown = 0.85;
+            const shouts = [
+              "HEY ASSHOLE!! CATCH THESE HANDS!!",
+              "WRONG BLOCK, FUCKER!!",
+              "YOU LOOKIN' AT ME?! YOU'RE DEAD!!",
+              "TIME TO FLY DOWN 5TH AVENUE!!"
+            ];
+            npc.barkText = shouts[Math.floor(Math.random() * shouts.length)];
+            npc.barkType = "angry";
+            npc.barkTimer = 3.5;
+          }
         }
 
         // Hot-headed NYC street hecklers stop you & auto-pop an insult confrontation when you pass close!

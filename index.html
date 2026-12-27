@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HOOKUP — Manhattan 3rd-Person Social Brawler</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <script type="importmap">
   {
     "imports": {
@@ -21,6 +21,11 @@
 
   <!-- Arcade hit & launch popups -->
   <div id="impactLayer" aria-hidden="true"></div>
+
+  <!-- Drunk Blackout Fade Overlay -->
+  <div id="blackoutOverlay" class="hidden">
+    <div id="blackoutText" class="blackout-text">TOO MUCH TO DRINK...</div>
+  </div>
 
   <!-- Slow-mo car smash banner -->
   <div id="slowMoBanner" class="hidden">
@@ -296,6 +301,6 @@
   <!-- Toast notifications -->
   <div id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="src/main.js?v=22"></script>
+  <script type="module" src="src/main.js?v=23"></script>
 </body>
 </html>
