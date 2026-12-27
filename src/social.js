@@ -40,19 +40,32 @@ const CHAT_REPLIES = [
   "Right? Saw somebody get launched halfway across the avenue ten minutes ago!"
 ];
 
-const INSULT_LINES_PLAYER = [
-  "You dance like a broken parking meter.",
-  "Did you get dressed in a dark subway tunnel?",
-  "Even the pigeons on 5th Ave have more game than you.",
-  "You're one drink away from losing a fight to a fire hydrant."
+const INSULT_LINES_MAN = [
+  "Bro, you dance like a busted parking meter.",
+  "Deadass, did you get dressed in a dark subway tunnel, homie?",
+  "Even the Midtown pigeons got more rizz than your goofy ass.",
+  "Your kicks are cooked, bro—looking like you fought a rat for 'em."
 ];
 
-const INSULT_COMEBACKS = [
-  "Bold talk from somebody with a haircut like a Midtown pothole!",
-  "Oh yeah?! Your personality has the charm of a wet subway seat!",
-  "Keep yappin' and I'm gonna bounce you off a yellow cab!",
-  "Wow, did you rehearse that in a bodega mirror all morning?!",
-  "Say one more word and we're taking this across the bar!"
+const INSULT_LINES_WOMAN = [
+  "Girl, what is that busted fake hair doing on your head?!",
+  "Sis, did you pull that whack outfit out of a Midtown dumpster?",
+  "Bitch please—your whole vibe screams Dollar Tree clearance rack.",
+  "Fix that loud-ass attitude before your wig ends up on 5th Avenue!"
+];
+
+const INSULT_COMEBACKS_MAN = [
+  "Bold talk from a dude with a haircut like a Midtown pothole, bro!",
+  "Oh word?! Your personality got the charm of a wet subway seat, son!",
+  "Keep yappin' and I'm bout to bounce your ass off a yellow cab!",
+  "Say one more word, clown, and catch this fade right here!"
+];
+
+const INSULT_COMEBACKS_WOMAN = [
+  "Fuck you, fat bitch—talking crazy with your busted fake hair!!",
+  "Excuse me, sis?! Keep yappin' and I'm snatching that cheap wig off your head!",
+  "Bitch, you deadass built like a broken fire hydrant—watch your mouth!!",
+  "Say one more messy word, girl, and we're throwing hands right here!"
 ];
 
 const HOOKUP_BLURBS = [
@@ -250,15 +263,18 @@ export class SocialSystem {
       });
     }
 
-    // 3. Swap Insults (Roast Battle!)
+    // 3. Swap Insults (Gender-Specific NYC Roast Battle!)
     choices.push({
       label: "Swap Insults 🔥",
       cls: "insult",
       onClick: () => {
         npc.vibe = Math.max(0, npc.vibe - 22);
         this.sfx.playChime(false);
-        const myRoast = INSULT_LINES_PLAYER[Math.floor(Math.random() * INSULT_LINES_PLAYER.length)];
-        const comeback = INSULT_COMEBACKS[Math.floor(Math.random() * INSULT_COMEBACKS.length)];
+        const isW = player.gender === "woman";
+        const myPool = isW ? INSULT_LINES_WOMAN : INSULT_LINES_MAN;
+        const cbPool = isW ? INSULT_COMEBACKS_WOMAN : INSULT_COMEBACKS_MAN;
+        const myRoast = myPool[Math.floor(Math.random() * myPool.length)];
+        const comeback = cbPool[Math.floor(Math.random() * cbPool.length)];
         if (npc.vibe <= 15) {
           npc.mood = "hostile";
         }

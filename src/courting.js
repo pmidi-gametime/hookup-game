@@ -1,4 +1,4 @@
-import { BAR_MENUS } from "./social.js?v=28";
+import { BAR_MENUS } from "./social.js?v=29";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -28,253 +28,310 @@ function getSpectrumProfile(chem) {
   return { tier: "fireworks", label: "Instant Fireworks ♥♥" };
 }
 
-// Massive varied NYC opener decks per chemistry tier (street & bar!) + no-repeat deck picker
+// Gender-specific NYC slang opener decks (keyed by `${npc.gender}_to_${player.gender}` where needed!)
 const STREET_OPENERS = {
-  not_into_you: [
-    "Eat shit, fucker. Keep walking.",
-    "Get the fuck out of my face, asshole.",
-    "Don't even look at me, dipshit. Move along.",
-    "Fuck off—I'm not in the mood for your bullshit."
-  ],
+  not_into_you: {
+    woman_to_man: [
+      "Boy, get your dusty ass outta my face—not in a million years.",
+      "Fuck off, clown—you deadass thought you had a shot with me?!",
+      "Eat shit, bro. Take that weak-ass game back to the subway.",
+      "Keep walking, thirsty ass—I don't mess with broke energy."
+    ],
+    man_to_woman: [
+      "Nah, miss me with that—get the fuck outta my face.",
+      "Fuck off already—you're killing my whole vibe.",
+      "Eat shit, fucker. Keep walking.",
+      "Beat it—ain't nobody got time for your drama tonight."
+    ]
+  },
   ice_cold: [
-    "Midtown's full of smooth talkers. You've got five seconds to be interesting.",
-    "I'm way too sober for sidewalk flirting. Make it quick.",
-    "You really just stepped in front of me on 5th Ave? This better be good."
+    "Midtown's packed with corny smooth talkers. You got five seconds—don't fumble.",
+    "Deadass way too sober for sidewalk game. Make it quick.",
+    "You really stopped me on 5th Ave for this? Better not be mid."
   ],
   skeptical: [
-    "Bold move stopping a stranger in Manhattan. What's the pitch?",
-    "Let me guess—you're gonna tell me I look better than the skyline?",
-    "Not usually into street chats, so you better bring your A-game."
+    "Bold move stepping to a stranger in NYC. What's the pitch, slick?",
+    "Let me guess—you bout to drop some whack pickup line?",
+    "Not usually down for street chats, so you better come correct."
   ],
   curious: [
-    "Well hey there! Crazy night in Manhattan, right?",
-    "Not a bad face to run into on the sidewalk. Going somewhere fun?",
-    "Whoa, finally someone on this block who doesn't look stressed out!"
+    "Ayy what's good! Midtown's deadass wild tonight, right?",
+    "Not a bad face to run into on the block. Where you headed?",
+    "Yo, finally somebody out here with actual good vibes!"
   ],
-  into_you: [
-    "Whoa—hold on. My night just got way more interesting ♥",
-    "Well hello... I definitely wouldn't mind walking with you for a bit ♥",
-    "Wait, don't walk past me—you're easily the cutest person I've seen all night ♥"
-  ],
-  fireworks: [
-    "Don't laugh, but I saw you across the street and forgot where I was going ♥",
-    "Forget this crowded avenue... are you thinking what I'm thinking? ♥",
-    "Okay, instant chemistry is real—tell me you're free right now ♥"
-  ]
+  into_you: {
+    woman_to_man: [
+      "Whoa—hold up, handsome. My night just got way more lit ♥",
+      "Damn, okay... I definitely wouldn't mind walking with you, big guy ♥",
+      "Wait, don't curve me—you're lowkey the finest dude I seen all night ♥"
+    ],
+    man_to_woman: [
+      "Ayy hold up, gorgeous—my night just went from mid to fire ♥",
+      "Damn ma, you got the whole sidewalk staring. Where you off to? ♥",
+      "Wait, don't walk past me—you're deadass the baddest woman on 5th Ave ♥"
+    ]
+  },
+  fireworks: {
+    woman_to_man: [
+      "No cap, I spotted you across the crosswalk and forgot where I was going ♥",
+      "Skip the games, papi—are you thinking what I'm thinking? ♥",
+      "Instant chemistry is deadass real... tell me you're free right now ♥"
+    ],
+    man_to_woman: [
+      "No cap shorty, I saw you across the street and completely blanked ♥",
+      "Forget this noisy block, ma—you down to dip outta here right now? ♥",
+      "Real talk, you're stupid fine—tell me we're not wasting time tonight ♥"
+    ]
+  }
 };
 
 const BAR_OPENERS = {
-  not_into_you: [
-    "Fuck off, asshole—I'm drinking in peace.",
-    "Eat shit, fucker. Not even if you were the last person in New York.",
-    "Beat it, creep—go bother somebody who gives a shit.",
-    "Get lost, dipshit. Take your weak pickup lines somewhere else."
-  ],
+  not_into_you: {
+    woman_to_man: [
+      "Fuck off, dipshit—I'm drinking in peace, take your goofy ass elsewhere.",
+      "Eat shit, fucker. Wouldn't touch you if you bought out the whole bar.",
+      "Boy bye—go bother somebody who gives a fuck.",
+      "Get lost, creep—your whole fit is screaming red flags."
+    ],
+    man_to_woman: [
+      "Fuck off already—I'm just tryna drink in peace, alright?",
+      "Eat shit, fucker. Not even six shots deep.",
+      "Beat it—go bark up somebody else's tree.",
+      "Nah, I'm good. Take that loud energy somewhere else."
+    ]
+  },
   ice_cold: [
-    "Another hopeful at the bar? My standards are higher than these skyscrapers.",
-    "I'm still way too sober to be impressed. Good luck.",
-    "Unless you're funnier than this bartender, you're wasting your breath."
+    "Another hopeful sliding up to the bar? Standards are higher than these towers, sweetheart.",
+    "Way too sober to be impressed right now. Good luck not fumbling.",
+    "Unless you're funnier than this bartender, save your breath."
   ],
   skeptical: [
-    "You've got nerve walking right up to me. Let's see if you're actually funny.",
-    "Buy me something strong and maybe I'll pretend your jokes land.",
-    "Alright Midtown Casanova—hit me with your best shot."
+    "Got nerve stepping right up to me. Let's see if you actually got game.",
+    "Put something stiff in my hand and maybe your jokes'll hit.",
+    "Alright Midtown Casanova—shoot your shot, let's see what you got."
   ],
   curious: [
-    "Great vibe in here tonight, right? Grab a stool and talk to me.",
-    "I was hoping someone interesting would walk through those swinging doors.",
-    "Hey there! Saving me from staring at my phone all night?"
+    "Vibe in here is crazy tonight, right? Pull up a stool and talk to me.",
+    "Was lowkey hoping somebody cool would walk through those doors.",
+    "Ayy what's good! Saving me from doom-scrolling at the bar?"
   ],
-  into_you: [
-    "Well hello... best view in the bar just walked up to me ♥",
-    "I've been eyeing you since you walked in. Took you long enough ♥",
-    "Oh thank god—I was hoping you'd come over and talk to me ♥"
-  ],
-  fireworks: [
-    "Finally! I was waiting all night for someone like you to come over ♥",
-    "Honestly? One look at you and I'm ready to ditch this bar right now ♥",
-    "Skip the small talk—you had me the second you walked through the door ♥"
-  ]
+  into_you: {
+    woman_to_man: [
+      "Well hey there, handsome—best view in the whole bar just walked up ♥",
+      "Been eyeing you since you stepped in, papi. Took you long enough ♥",
+      "Oh thank god—was hoping you'd come shoot your shot with me ♥"
+    ],
+    man_to_woman: [
+      "Damn gorgeous—best view in the whole bar just walked right up ♥",
+      "Been peeking you since you walked through the doors, ma. Took you long enough ♥",
+      "Ayy shorty—was hoping you'd come vibe with me tonight ♥"
+    ]
+  },
+  fireworks: {
+    woman_to_man: [
+      "Finally!! Was waiting all night for a guy like you to come over ♥",
+      "Real talk? One look at you and I'm ready to bounce outta here right now ♥",
+      "Forget the small talk, handsome—you had me the second you walked in ♥"
+    ],
+    man_to_woman: [
+      "Finally!! Was waiting all night for a baddie like you to slide over ♥",
+      "No cap ma, one look at you and I'm ready to ditch this bar right now ♥",
+      "Skip the small talk, gorgeous—you had me the second those doors swung open ♥"
+    ]
+  }
 };
 
-// 24 unique prescripted flirt replies (12 Street + 12 Bar, each with bespoke NPC reactions!)
-// Tracked with a no-repeat deck so EVERY conversation & turn serves brand-new options!
+// 26 unique NYC-slang prescripted flirt replies (with gender-aware phrasing!)
 const STREET_REPLY_DECK = [
   {
-    text: "I dodged three yellow cabs just to come say hi to you.",
+    text: "Ngl, I deadass dodged three yellow cabs just to come shoot my shot.",
     bonus: 0.12, gain: 18,
-    winReply: "Haha okay, risking your life in Midtown traffic earns points. Where are we headed?",
-    failReply: "Should've kept walking—I'm way too sober for street pickup lines."
+    winReply: "Haha okay, risking your life in NYC traffic definitely earns points. What's the move?",
+    failReply: "Should've kept walking—I'm way too sober for sidewalk game."
   },
   {
-    text: "Honestly? You're the best view in all four blocks of Midtown.",
+    text: "Real talk? You're easily the baddest view in all four blocks of Midtown.",
+    textForMan: "Real talk? You're easily the finest guy in all four blocks of Midtown.",
     bonus: 0.09, gain: 17,
-    winReply: "Smooth! Flattery might actually work on me... got any fun plans?",
-    failReply: "Cheesy. Do you use that line on everyone on this sidewalk?"
+    winReply: "Okay smooth!! Flattery might lowkey work on me... got any plans?",
+    failReply: "Corny as hell. You drop that same line on everybody on 5th Ave?"
   },
   {
-    text: "I was gonna grab a slice at Joe's, then you completely ruined my focus.",
+    text: "Was bout to grab a slice at Joe's, then you completely ruined my focus.",
     bonus: 0.11, gain: 19,
-    winReply: "Whoa, beating New York pizza is a huge compliment ♥ Tell me more.",
-    failReply: "Go eat your pizza—I'm not that easy to charm."
+    winReply: "Whoa, beating New York pizza is highkey a huge compliment ♥ Keep talking.",
+    failReply: "Go eat your pizza then—I ain't that easy to fold."
   },
   {
-    text: "Tell me you're looking for trouble, because I'm terrible at behaving.",
+    text: "Tell me you're tryna get into some trouble, 'cause I'm terrible at behaving.",
     bonus: 0.06, gain: 23,
-    winReply: "Oh, dangerous AND honest? I like where your head's at ♥",
-    failReply: "Sounds messy. You'd need to buy me a drink before I sign up for trouble."
+    winReply: "Ooh, chaotic AND honest? I mess with that energy ♥",
+    failReply: "Sounds messy as hell. Buy me a drink before talking trouble."
   },
   {
-    text: "If I jump across two rooftops right now, do I get your number?",
+    text: "If I parkour across two rooftops right now, do I get your number?",
     bonus: 0.10, gain: 20,
-    winReply: "Hahaha don't break your neck—you already have my attention ♥",
-    failReply: "Save the parkour, Spider-Man. Try actually being smooth."
+    winReply: "Hahaha don't break your neck—you already got my attention ♥",
+    failReply: "Chill out, Spider-Man. Try actually having game."
   },
   {
-    text: "The streetlights just got brighter the second you turned around.",
+    text: "No cap, the streetlights deadass got brighter the second you turned around.",
     bonus: 0.08, gain: 18,
-    winReply: "Okay, corny—but weirdly adorable. You're making me smile ♥",
-    failReply: "Oof, that line belongs in a tourist brochure."
+    winReply: "Okay, hella corny—but kinda cute. You got me smiling ♥",
+    failReply: "Oof, that line belongs on a Times Square t-shirt."
   },
   {
-    text: "Quick question: are you always this distracting, or is it just tonight?",
+    text: "Quick question: are you always this distracting, or you just showing out tonight?",
     bonus: 0.12, gain: 19,
-    winReply: "Only when somebody cute is actually paying attention ♥",
-    failReply: "Nice try. Gonna take more than a rehearsed question to impress me."
+    winReply: "Only when somebody fine is actually paying attention ♥",
+    failReply: "Mid effort. Gonna take way more than that to impress me."
   },
   {
-    text: "Forget the sightseeing—let's go make a story we'll regret tomorrow.",
+    text: "Forget sightseeing—let's go make a story we're gonna regret tomorrow.",
     bonus: 0.05, gain: 24,
-    winReply: "Now THAT is the kind of Manhattan energy I came out for ♥",
-    failReply: "Slow down there! At least buy me a cocktail before talking regrets."
+    winReply: "Now THAT'S the Manhattan energy I came outside for ♥",
+    failReply: "Slow your roll! Put a cocktail in my hand before talking regrets."
   },
   {
-    text: "You look like someone who knows where the best drinks in Midtown are.",
+    text: "You look like somebody who knows where the stiffest pours in Midtown are.",
     bonus: 0.13, gain: 17,
-    winReply: "Oh, I definitely know my way around The Velvet Tap and O'Malley's ♥",
-    failReply: "Yeah, I do—and I usually drink them without strangers."
+    winReply: "Oh facts—I definitely know my way around Velvet Tap and O'Malley's ♥",
+    failReply: "Yeah I do, and I usually drink 'em without randoms."
   },
   {
-    text: "I bet I can make you laugh harder than anyone else on 5th Avenue.",
+    text: "Bet I can make you laugh harder than anybody else on this whole block.",
     bonus: 0.11, gain: 18,
-    winReply: "Bold bet! Keep talking like that and you might actually win ♥",
-    failReply: "Still waiting on the funny part..."
+    winReply: "Bold bet! Keep talking slick like that and you might win ♥",
+    failReply: "Still waiting on the funny part, bro..."
   },
   {
-    text: "Wait—did we just lock eyes across the crosswalk like a movie scene?",
+    text: "Wait—did we deadass just lock eyes across the crosswalk like a movie?",
     bonus: 0.10, gain: 19,
-    winReply: "Haha okay, you've got main-character charm. I'm listening ♥",
-    failReply: "More like a horror movie if a taxi doesn't brake. Nice try though."
+    winReply: "Haha okay, you got main-character rizz. I'm listening ♥",
+    failReply: "More like a horror movie if a cab clips us. Nice try though."
   },
   {
-    text: "Just looking for someone cool enough to ditch this noisy street with.",
+    text: "Just looking for somebody cool enough to dip off this loud-ass street with.",
     bonus: 0.11, gain: 20,
-    winReply: "Well, lucky you—you just found your favorite bad influence ♥",
-    failReply: "Big talk. Prove you're actually interesting first."
+    winReply: "Well lucky you—you just found your favorite bad influence ♥",
+    failReply: "Big talk. Prove you ain't boring first."
   }
 ];
 
 const BAR_REPLY_DECK = [
   {
-    text: "Neon lights look way better reflecting in your eyes.",
+    text: "Ngl, these neon lights hit way different reflecting in your eyes.",
     bonus: 0.10, gain: 18,
-    winReply: "Okay, smooth talker—you actually got me smiling. What's your move?",
-    failReply: "Oof, a little too sober for poetry. Get a drink in my hand first?"
+    winReply: "Okay smooth talker—you deadass got me smiling. What's the play?",
+    failReply: "Oof, way too sober for poetry. Get a drink in my hand first?"
   },
   {
-    text: "Careful—one more look like that and I'll forget how to act cool.",
+    text: "Careful—one more look like that and I'm losing all my chill.",
     bonus: 0.12, gain: 20,
-    winReply: "Haha, don't act cool on my account... I like a little chaos ♥",
+    winReply: "Haha don't act chill on my account... I love a little chaos ♥",
     failReply: "Cute try. Ask what I'm drinking if you actually want my attention."
   },
   {
-    text: "Everyone else in this bar just turned into background extras.",
+    text: "Lowkey, everybody else in this bar just turned into background extras.",
     bonus: 0.11, gain: 21,
-    winReply: "Stoppp, you're making me blush! Tell me you live nearby ♥",
-    failReply: "Smooth words, still not sold. One more drink might change my mind."
+    winReply: "Stoppp, you're making me blush! Tell me your spot's nearby ♥",
+    failReply: "Slick talk, still not sold. One more round might flip me though."
   },
   {
-    text: "You, me, rooftop breeze, terrible judgment. What do you say?",
+    text: "You, me, rooftop breeze, terrible decisions. You down or what?",
     bonus: 0.05, gain: 27,
-    winReply: "Oh damn... terrible judgment is literally my favorite kind ♥",
-    failReply: "Whoa, slow down! Buy me a drink before talking about rooftops."
+    winReply: "Oh damn... terrible decisions are literally my specialty ♥",
+    failReply: "Whoa, slow down! Buy me a drink before talking rooftops."
   },
   {
-    text: "Is it the bartender's pours, or are you making this whole room spin?",
+    text: "Is it the bartender's heavy pours, or you got this whole room spinning?",
     bonus: 0.12, gain: 19,
-    winReply: "*giggle* Definitely a little bit of both... keep talking ♥",
-    failReply: "Pretty sure it's just the cheap liquor. Try again!"
+    winReply: "*giggle* Deadass a little bit of both... keep talking ♥",
+    failReply: "Pretty sure it's just the well liquor. Try again!"
   },
   {
-    text: "I came in for one quick drink, and now I'm not leaving without you.",
+    text: "Pulled up for one quick drink, and now I'm not leaving without you.",
     bonus: 0.07, gain: 24,
-    winReply: "Whoa—confident AND direct? Yeah, that's definitely working on me ♥",
+    winReply: "Whoa—confident AND direct? Yeah, that rizz is working ♥",
     failReply: "Bold assumption! You haven't won me over yet."
   },
   {
-    text: "Tell me a secret nobody else in this bar knows about you.",
+    text: "Spill a secret nobody else in this packed bar knows about you.",
     bonus: 0.13, gain: 19,
-    winReply: "Mmm... maybe I'll whisper it to you somewhere quieter ♥",
-    failReply: "Buy me a round first and maybe I'll spill a secret."
+    winReply: "Mmm... maybe I'll whisper it to you somewhere way quieter ♥",
+    failReply: "Buy me a round first and maybe I'll spill."
   },
   {
-    text: "Be honest: on a scale of 1 to 10, how badly am I winning you over?",
+    text: "Keep it a buck: from 1 to 10, how badly am I winning you over?",
     bonus: 0.09, gain: 20,
     winReply: "Solid 9—and climbing fast if you keep looking at me like that ♥",
-    failReply: "Right now? Solid 3. Order me something strong to bump your score."
+    failReply: "Right now? Solid 3. Order me something strong to boost your stats."
   },
   {
-    text: "If we ditch this crowd right now, nobody's even gonna notice.",
+    text: "If we dip outta this crowd right now, ain't nobody even gonna notice.",
     bonus: 0.08, gain: 23,
     winReply: "Now you're speaking my exact language... ♥",
     failReply: "Almost there—just need a tiny bit more liquid courage first!"
   },
   {
-    text: "You've got the kind of smile that starts bar fights and ruins schedules.",
+    text: "You got the kinda smile that starts bar brawls and ruins tomorrow's plans.",
     bonus: 0.12, gain: 22,
-    winReply: "Hahaha guilty as charged! Good thing you look like you can handle it ♥",
-    failReply: "Careful—I might actually start a bar fight if your next line is weaker."
+    winReply: "Hahaha guilty as charged! Good thing you look like you can scrap ♥",
+    failReply: "Careful—I might actually swing if your next line is weaker."
   },
   {
-    text: "I'm terrible at small talk—wanna skip straight to the fun part?",
+    text: "I'm trash at small talk—wanna skip straight to the fun part?",
     bonus: 0.06, gain: 25,
-    winReply: "Finally someone who doesn't waste time! I'm intrigued ♥",
-    failReply: "Easy tiger! Charm me a little first."
+    winReply: "Finally somebody who doesn't waste time! I'm down ♥",
+    failReply: "Easy tiger! Impress me a little first."
   },
   {
-    text: "One more laugh like that and I'm stealing you for the rest of the night.",
+    text: "One more laugh like that and I'm deadass stealing you for the night.",
     bonus: 0.14, gain: 21,
     winReply: "Consider me officially stolen ♥",
-    failReply: "Haha, keep trying—you're slowly growing on me!"
+    failReply: "Haha keep trying—you're slowly growing on me!"
   },
   {
-    text: "This bar's great, but the company sitting right here is unbeatable.",
+    text: "This bar's fire, but the company right in front of me is undefeated.",
     bonus: 0.11, gain: 18,
-    winReply: "Aww, look at you turning on the Manhattan charm ♥",
-    failReply: "Flattery's free—cocktails aren't. Hint hint!"
+    winReply: "Aww, look at you turning on that Midtown rizz ♥",
+    failReply: "Flattery's free—cocktails ain't. Hint hint!"
   },
   {
-    text: "Give me two minutes and I'll make this the best night you've had all year.",
+    text: "Give me two minutes and I'll make this the craziest night you had all year.",
     bonus: 0.07, gain: 26,
     winReply: "Ohhh bold promise... I'm definitely holding you to that ♥",
-    failReply: "Talk is cheap, sweetheart. Show me some effort!"
+    failReply: "Talk's cheap, slick. Show me some effort!"
   }
 ];
 
-const NOT_INTO_YOU_WARNINGS = [
-  "Did I fucking stutter?! Get out of my face before I beat your ass.",
-  "Eat shit, fucker. Say one more word to me and see what happens.",
-  "Fuck off, creep! Push it one more time and we're throwing hands.",
-  "Are you deaf or just stupid?! Get the fuck away from me!",
-  "Piss off, asshole! One more pickup line and you're eating pavement."
-];
+const NOT_INTO_YOU_WARNINGS = {
+  woman_to_man: [
+    "Did I fucking stutter, boy?! Get outta my face before I drop your ass!",
+    "Eat shit, fucker—keep talking and I'm launching you out the door!",
+    "Fuck off, dusty creep! Push it one more time and catch these hands!",
+    "Are you deaf or just slow?! Get the fuck away from me, bro!"
+  ],
+  man_to_woman: [
+    "Did I fucking stutter?! Get the fuck outta my face!",
+    "Eat shit, fucker—say one more word and see what happens!",
+    "Fuck off already! Push it one more time and we're throwing hands!",
+    "Piss off, asshole! You're deadass asking to get launched!"
+  ]
+};
 
-const NOT_INTO_YOU_SNAP = [
-  "EAT SHIT, FUCKER!! YOU ASKED FOR IT!!",
-  "I TOLD YOU TO FUCK OFF!! CATCH THESE HANDS!!",
-  "ALRIGHT ASSHOLE—TIME TO FLY ACROSS MANHATTAN!!",
-  "FUCK YOU!! NOBODY TALKS TO ME LIKE THAT!!"
-];
+const NOT_INTO_YOU_SNAP = {
+  woman_to_man: [
+    "EAT SHIT, FUCKER!! YOU ASKED FOR THIS SMOKE!!",
+    "I TOLD YOUR DUSTY ASS TO FUCK OFF!! CATCH THESE HANDS!!",
+    "ALRIGHT CLOWN—TIME TO FLY ACROSS 5TH AVENUE!!"
+  ],
+  man_to_woman: [
+    "EAT SHIT, FUCKER!! YOU ASKED FOR IT!!",
+    "I TOLD YOU TO FUCK OFF!! CATCH THESE HANDS!!",
+    "ALRIGHT—TIME TO FLY ACROSS MANHATTAN!!"
+  ]
+};
 
 export function drawCharacterHeadshot(canvas, appearance, expression = "cool", drunk = 0) {
   const ctx = canvas.getContext("2d");
@@ -413,42 +470,84 @@ export function drawCharacterHeadshot(canvas, appearance, expression = "cool", d
   }
 }
 
-const HECKLER_OPENERS = [
-  "Hey asshole, watch where the fuck you're walking!!",
-  "What the fuck are you staring at, dipshit? You want a problem?!",
-  "Move it, fucker! This is MY goddamn sidewalk!",
-  "Nice outfit, clown—did you pull it out of a Midtown dumpster?",
-  "You've got a real punchable face, you know that?"
-];
+// Gender-specific Street Heckler Confrontations (woman-to-woman, man-to-man, woman-to-man, man-to-woman!)
+const HECKLER_OPENERS = {
+  woman_to_woman: [
+    "Fuck you, fat bitch—watch where you're walking with that busted fake hair!!",
+    "Yo, who the fuck you mean-muggin', sis?! Bout to snatch that cheap wig into traffic!",
+    "Move your messy ass, bitch—looking like a clearance rack out here!!",
+    "The fuck you staring at, girl?! Keep that side-eye moving before I drag you down 5th Ave!"
+  ],
+  man_to_man: [
+    "Yo, watch where the fuck you're walking, bro—you deadass want smoke right now?!",
+    "The fuck you mean-muggin' me for, son?! Square the fuck up!!",
+    "Move your goofy ass, fucker—acting tough in them beat-up ass kicks!",
+    "Nah, you just bumped my shoulder, dipshit—catch this fade right here!!"
+  ],
+  woman_to_man: [
+    "Yo, get your dusty ass out my way, bro—before I drop you on this crosswalk!!",
+    "What the fuck you staring at, clown?! Keep your broke ass moving!",
+    "Deadass step back, fucker—you ain't built for this smoke!!",
+    "Move it, creep! Talking crazy with a haircut like a Midtown pothole!"
+  ],
+  man_to_woman: [
+    "Yo, watch where the fuck you're walking—this ain't a runway, move it!!",
+    "The fuck you bumping into me for?! Step off before I lose my cool!",
+    "Move your loud ass, bitch—quit blocking the whole goddamn sidewalk!!",
+    "What the fuck you looking at?! Mind your own damn business!"
+  ]
+};
 
-const HECKLER_DEESCALATE_WIN = [
-  "Yeah, that's what I thought. Watch yourself next time, pal.",
-  "Alright, alright—keep moving before I change my mind."
-];
+const HECKLER_DEESCALATE_WIN = {
+  woman_to_woman: [
+    "Yeah, that's what I thought, sis. Keep it cute and keep it moving.",
+    "Mmmhm, smart choice. Fix that attitude before somebody checks you."
+  ],
+  man_to_man: [
+    "Yeah, that's what I thought, bro. Watch yourself next time.",
+    "Aight, aight—keep stepping before I change my mind, son."
+  ],
+  default: [
+    "Yeah, that's what I thought. Keep walking before I change my mind.",
+    "Alright, alright—watch yourself on this block next time."
+  ]
+};
 
 const HECKLER_HUMOR_WIN = [
-  "Heh... alright, fair enough. Those yellow cabs really are maniacs. Catch ya later.",
-  "Haha, okay smartass, you got me. Have a good night."
+  "Heh... aight, fair enough—them yellow cabs deadass wildin' tonight. Catch ya later.",
+  "Haha okay smartass, you got it. Stay safe out here."
 ];
 
-const HECKLER_FAIL_SNAP = [
-  "Too late for 'my bad', fucker!! Catch these hands!!",
-  "Oh, we got a comedian?! Eat shit, asshole!!",
-  "I don't give a fuck—you're about to fly down 5th Avenue!!"
-];
+const HECKLER_FAIL_SNAP = {
+  woman_to_woman: [
+    "TOO LATE FOR 'MY BAD', BITCH!! ABOUT TO SNATCH YOUR WHOLE SOUL!!",
+    "OH WE GOT A COMEDIAN?! EAT SHIT, FAKE-ASS BITCH!!",
+    "NAH FUCK THAT—CATCH THESE HANDS RIGHT NOW!!"
+  ],
+  man_to_man: [
+    "TOO LATE FOR 'MY BAD', BRO!! CATCH THIS FADE!!",
+    "OH YOU TRYNA BE FUNNY, SON?! EAT SHIT, FUCKER!!",
+    "DEADASS DON'T GIVE A FUCK—TIME TO FLY DOWN 5TH AVE!!"
+  ],
+  default: [
+    "TOO LATE FOR 'MY BAD', FUCKER!! CATCH THESE HANDS!!",
+    "OH WE GOT A COMEDIAN?! EAT SHIT, ASSHOLE!!",
+    "I DON'T GIVE A FUCK—YOU'RE ABOUT TO FLY DOWN 5TH AVENUE!!"
+  ]
+};
 
 const APPROACH_FLIRT_AT_MAN = [
-  "Hold up, handsome—I saw you from across the room and couldn't let you walk past ♥",
-  "Okay, sorry to be bold, but you're way too cute for me NOT to come say hi ♥",
-  "Wait a second! Tell me you're free tonight—I had to come hit on you ♥",
-  "Whoa, stop walking—my friends dared me to talk to the hottest guy in Midtown ♥"
+  "Hold up, papi—you deadass too fine to walk past me without saying hi ♥",
+  "Okay ngl, my girls dared me to come shoot my shot with the finest guy in Midtown ♥",
+  "Wait a sec, handsome! Tell me you're free tonight—had to come hit on you ♥",
+  "Whoa, stop playing—you got way too much swag to be walking around solo ♥"
 ];
 
 const APPROACH_FLIRT_AT_WOMAN = [
-  "Hold up, gorgeous—I saw you walk by and had to come introduce myself ♥",
-  "Sorry to interrupt, but you're easily the most stunning woman on all four blocks ♥",
-  "Wait—don't disappear on me! Buy you a drink or sweep you off your feet? ♥",
-  "I don't usually do this, but I'd hate myself if I didn't come hit on you tonight ♥"
+  "Yo hold up, ma—you deadass the baddest woman on all four blocks ♥",
+  "Ayy shorty, don't curve me—had to shoot my shot before I regretted it all week ♥",
+  "Damn gorgeous, you got the whole block staring—let me buy you a drink ♥",
+  "Real talk, you're stupid fine—tell me you ain't busy tonight ♥"
 ];
 
 export class CourtingSystem {
@@ -535,8 +634,20 @@ export class CourtingSystem {
     return out;
   }
 
-  _pickFreshOpener(inBar, tier) {
-    const pool = (inBar ? BAR_OPENERS : STREET_OPENERS)[tier] || BAR_OPENERS.curious;
+  _pairKey(npc) {
+    const pGender = this.cb.getPlayer().gender || "man";
+    return `${npc.gender}_to_${pGender}`;
+  }
+
+  _pickPairPool(obj, npc) {
+    if (Array.isArray(obj)) return obj;
+    const key = this._pairKey(npc);
+    return obj[key] || obj.default || obj.woman_to_man || obj.man_to_woman || Object.values(obj)[0];
+  }
+
+  _pickFreshOpener(inBar, tier, npc) {
+    const rawPool = (inBar ? BAR_OPENERS : STREET_OPENERS)[tier] || BAR_OPENERS.curious;
+    const pool = this._pickPairPool(rawPool, npc);
     const filtered = pool.filter((l) => l !== this._lastOpener);
     const chosen = (filtered.length ? filtered : pool)[Math.floor(Math.random() * (filtered.length ? filtered.length : pool.length))];
     this._lastOpener = chosen;
@@ -577,7 +688,7 @@ export class CourtingSystem {
       } else if (npc.mood === "hostile") {
         line = "Seriously? After picking a fight with me?! You better have a good excuse.";
       } else {
-        line = this._pickFreshOpener(!!inBar, prof.tier);
+        line = this._pickFreshOpener(!!inBar, prof.tier, npc);
       }
     }
 
@@ -597,7 +708,7 @@ export class CourtingSystem {
     this._renderState("npc", opener, true);
   }
 
-  // Auto-triggered Street Heckler Confrontation Popup (try to avoid fight OR brawl!)
+  // Auto-triggered Street Heckler Confrontation Popup (gender-specific NYC slang!)
   openConfrontation(npc) {
     clearTimeout(this.advanceTimer);
     this.pendingAdvance = null;
@@ -606,7 +717,8 @@ export class CourtingSystem {
     this.npcExpr = "angry";
     this.playerExpr = "cool";
 
-    const opener = HECKLER_OPENERS[Math.floor(Math.random() * HECKLER_OPENERS.length)];
+    const pool = this._pickPairPool(HECKLER_OPENERS, npc);
+    const opener = pool[Math.floor(Math.random() * pool.length)];
     this.sfx.playChime(false);
     this._renderState("npc", opener, false);
     this._renderConfrontationChoices(npc);
@@ -615,31 +727,54 @@ export class CourtingSystem {
 
   _renderConfrontationChoices(npc) {
     const player = this.cb.getPlayer();
+    const pair = this._pairKey(npc);
+    const isW2W = pair === "woman_to_woman";
+    const isM2M = pair === "man_to_man";
+
+    const calmLine = isW2W
+      ? "Chill sis, I wasn't even looking at you—my bad, I'm passing through."
+      : isM2M
+        ? "Yo chill bro, my bad—I ain't tryna start nothing, just passing through."
+        : "Relax, my bad—just passing through, no smoke.";
+
+    const jokeLine = isW2W
+      ? "Girl relax—save all that heat for these crazy yellow cabs!"
+      : "Easy tough guy—save all that rage for these Midtown yellow cabs!";
+
+    const fightLine = isW2W
+      ? "Fuck you too, fake-ass bitch—let's scrap right now!!"
+      : isM2M
+        ? "Eat shit, fucker—deadass square up right now!!"
+        : "Eat shit, fucker—let's throw hands right now!!";
+
+    const winCalmPool = this._pickPairPool(HECKLER_DEESCALATE_WIN, npc);
+    const snapPool = this._pickPairPool(HECKLER_FAIL_SNAP, npc);
+
     const choices = [
       {
-        label: "🕊️ \"Relax man, my bad—I'm just passing through.\" (Try to avoid fight)",
+        label: `🕊️ "${calmLine}" (Try to avoid fight)`,
         cls: "",
         onClick: () => {
-          this._speakThenAdvance("Relax man, my bad—I'm just passing through.", () => {
+          this._speakThenAdvance(calmLine, () => {
             const calmOdds = Math.max(0.45, 0.72 - player.drunk * 0.2);
             if (Math.random() <= calmOdds) {
               this.npcExpr = "cool";
               this.playerExpr = "cool";
               this.sfx.playChime(true);
-              const line = HECKLER_DEESCALATE_WIN[Math.floor(Math.random() * HECKLER_DEESCALATE_WIN.length)];
+              const line = winCalmPool[Math.floor(Math.random() * winCalmPool.length)];
               this._renderState("npc", line, false);
               this._showSingleCloseButton("1. Walk away peacefully →");
             } else {
-              this._triggerConfrontationBrawl(npc, HECKLER_FAIL_SNAP[0]);
+              this._triggerConfrontationBrawl(npc, snapPool[0]);
             }
           });
         }
       },
       {
-        label: "😂 \"Easy tough guy—save that rage for the yellow cabs.\" (Defuse with humor)",
+        label: `😂 "${jokeLine}" (Defuse with humor)`,
         cls: "flirt",
         onClick: () => {
-          this._speakThenAdvance("Easy tough guy—save that rage for the yellow cabs.", () => {
+          this._speakThenAdvance(jokeLine, () => {
             if (Math.random() <= 0.75) {
               this.npcExpr = "blush";
               this.playerExpr = "blush";
@@ -648,17 +783,17 @@ export class CourtingSystem {
               this._renderState("npc", line, false);
               this._showSingleCloseButton("1. Laugh it off & walk away →");
             } else {
-              this._triggerConfrontationBrawl(npc, HECKLER_FAIL_SNAP[1]);
+              this._triggerConfrontationBrawl(npc, snapPool[1 % snapPool.length]);
             }
           });
         }
       },
       {
-        label: "🥊 \"Eat shit, fucker—let's throw hands right now!\" (Start Brawl!)",
+        label: `🥊 "${fightLine}" (Start Brawl!)`,
         cls: "fight",
         onClick: () => {
-          this._speakThenAdvance("Eat shit, fucker—let's throw hands right now!", () => {
-            this._triggerConfrontationBrawl(npc, HECKLER_FAIL_SNAP[2]);
+          this._speakThenAdvance(fightLine, () => {
+            this._triggerConfrontationBrawl(npc, snapPool[2 % snapPool.length]);
           });
         }
       }
@@ -932,10 +1067,11 @@ export class CourtingSystem {
     const replyCount = readyForApt ? 1 : 2;
     const freshReplies = this._drawFreshReplies(!!inBar, replyCount);
     freshReplies.forEach((rep) => {
+      const spoken = (npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
       choices.push({
-        label: `"${rep.text}"`,
+        label: `"${spoken}"`,
         cls: "flirt",
-        onClick: () => this._chooseFlirtReply(rep)
+        onClick: () => this._chooseFlirtReply({ ...rep, text: spoken })
       });
     });
 
@@ -998,7 +1134,8 @@ export class CourtingSystem {
   }
 
   _triggerHostileSnap(npc) {
-    const snapLine = NOT_INTO_YOU_SNAP[Math.floor(Math.random() * NOT_INTO_YOU_SNAP.length)];
+    const snapPool = this._pickPairPool(NOT_INTO_YOU_SNAP, npc);
+    const snapLine = snapPool[Math.floor(Math.random() * snapPool.length)];
     this.npcExpr = "angry";
     this.playerExpr = "unimpressed";
     this.sfx.playChime(false);
@@ -1036,7 +1173,8 @@ export class CourtingSystem {
         this.npcExpr = "angry";
         this.playerExpr = "unimpressed";
         this.sfx.playChime(false);
-        const warn = NOT_INTO_YOU_WARNINGS[npc.flirtStep % NOT_INTO_YOU_WARNINGS.length];
+        const warnPool = this._pickPairPool(NOT_INTO_YOU_WARNINGS, npc);
+        const warn = warnPool[npc.flirtStep % warnPool.length];
         this._renderState("npc", warn, true);
         return;
       }

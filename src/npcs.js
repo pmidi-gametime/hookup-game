@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=28";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=29";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -36,19 +36,19 @@ const DRUNK_BARKS = [
 ];
 
 const FLIRT_BARKS_AT_MAN = [
-  "Buy me a drink, handsome? ♥",
-  "Well hello there... love the confidence ♥",
-  "Come sit with me, big guy ♥",
-  "Didn't expect someone this cute in Midtown ♥",
-  "You look like trouble... my favorite kind ♥"
+  "Ayy handsome—buy a girl a drink or what? ♥",
+  "Damn papi, love that swag ♥",
+  "Slide over here, big guy ♥",
+  "Ngl, you're lowkey the finest dude in Midtown ♥",
+  "You look like trouble... deadass my favorite kind ♥"
 ];
 
 const FLIRT_BARKS_AT_WOMAN = [
-  "Can I buy you a cocktail, gorgeous? ♥",
-  "Best view in Manhattan just walked in ♥",
-  "Care to escape this crowd with me? ♥",
-  "You've got serious main-character energy ♥",
-  "One drink with me—I promise I'm fun ♥"
+  "Yo gorgeous, let me put a drink in your hand ♥",
+  "Damn ma, best view in Manhattan just walked in ♥",
+  "Ayy shorty, tryna dip outta this crowd with me? ♥",
+  "No cap, you got serious baddie energy ♥",
+  "One drink with me, babe—promise I ain't boring ♥"
 ];
 
 const VELVET_DRINK_IDS = ["martini", "old_fashioned", "velvet_shot"];
@@ -571,12 +571,23 @@ export class NPCManager {
             npc.ambushedPlayer = true;
             npc.mood = "hostile";
             npc.attackCooldown = 0.85;
-            const shouts = [
-              "HEY ASSHOLE!! CATCH THESE HANDS!!",
-              "WRONG BLOCK, FUCKER!!",
-              "YOU LOOKIN' AT ME?! YOU'RE DEAD!!",
-              "TIME TO FLY DOWN 5TH AVENUE!!"
-            ];
+            const shouts = (npc.gender === "woman" && player.gender === "woman")
+              ? [
+                "FUCK YOU BITCH, WITCHA FAKE HAIR!!",
+                "YO SIS, CATCH THESE HANDS!!",
+                "BOUT TO SNATCH THAT WIG INTO TRAFFIC!!"
+              ]
+              : (npc.gender === "man" && player.gender === "man")
+                ? [
+                  "YO BRO, CATCH THIS FADE RIGHT NOW!!",
+                  "WRONG BLOCK, SON!! SQUARE UP!!",
+                  "HEY ASSHOLE!! TIME TO FLY DOWN 5TH AVE!!"
+                ]
+                : [
+                  "HEY ASSHOLE!! CATCH THESE HANDS!!",
+                  "WRONG BLOCK, FUCKER!!",
+                  "DEADASS TIME TO FLY DOWN 5TH AVENUE!!"
+                ];
             npc.barkText = shouts[Math.floor(Math.random() * shouts.length)];
             npc.barkType = "angry";
             npc.barkTimer = 3.5;
@@ -596,7 +607,10 @@ export class NPCManager {
           && distPlayer > 2.6 && distPlayer < 9.0 && Math.abs(player.pos.y - npc.pos.y) < 1.3 && onFlirtApproach) {
           if (onFlirtApproach(npc, false)) {
             npc.mood = "approaching_flirt";
-            npc.barkText = ["Wait—hold up! Let me talk to you ♥", "Hey cutie, don't walk away! ♥", "Hold on, I HAVE to meet you ♥"][Math.floor(Math.random() * 3)];
+            const approachBarks = player.gender === "man"
+              ? ["Yo handsome, hold up! Let me talk to you ♥", "Wait papi, don't curve me! ♥", "Ayy big guy, I HAVE to meet you ♥"]
+              : ["Ayy shorty, hold up! Let me talk to you ♥", "Wait ma, don't walk off! ♥", "Yo gorgeous, I HAVE to shoot my shot ♥"];
+            npc.barkText = approachBarks[Math.floor(Math.random() * approachBarks.length)];
             npc.barkType = "flirt";
             npc.barkTimer = 3.6;
           }

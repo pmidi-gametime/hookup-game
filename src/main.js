@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=26";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
 import { TrafficSystem } from "./traffic.js?v=26";
-import { NPCManager } from "./npcs.js?v=28";
-import { SocialSystem } from "./social.js?v=28";
-import { SoundFX } from "./audio.js?v=28";
-import { HookupMinigame } from "./minigame.js?v=28";
-import { CourtingSystem } from "./courting.js?v=28";
+import { NPCManager } from "./npcs.js?v=29";
+import { SocialSystem } from "./social.js?v=29";
+import { SoundFX } from "./audio.js?v=29";
+import { HookupMinigame } from "./minigame.js?v=29";
+import { CourtingSystem } from "./courting.js?v=29";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
