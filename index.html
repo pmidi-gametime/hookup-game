@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HOOKUP — Manhattan 3rd-Person Social Brawler</title>
-  <link rel="stylesheet" href="styles.css?v=44" />
+  <link rel="stylesheet" href="styles.css?v=45" />
   <script type="importmap">
   {
     "imports": {
@@ -84,6 +84,15 @@
         </button>
       </div>
 
+      <div id="saveResumeBox" class="save-resume-box hidden">
+        <div class="save-resume-eyebrow">💾 AUTO-SAVED GAME FOUND</div>
+        <div id="saveSummaryText" class="save-resume-summary">Man · Day 1 · ♥ 0 Hookups · Single in Midtown</div>
+        <div class="save-resume-actions">
+          <button id="continueSaveBtn" class="btn-start">▶ CONTINUE SAVED GAME</button>
+          <button id="newGameBtn" class="btn-new-game">✨ START NEW GAME</button>
+        </div>
+      </div>
+
       <button id="startGameBtn" class="btn-start">▶ HIT THE STREETS</button>
 
       <div class="title-controls-strip">
@@ -122,6 +131,7 @@
         <span>🥊 Launches: <b id="statLaunches">0</b></span>
         <span>📏 Best: <b id="statBestDist">0m</b></span>
         <span>♥ Hookups: <b id="statHookups">0</b></span>
+        <span>🛍️ Gifts: <b id="statGifts">0</b></span>
       </div>
     </div>
 
@@ -319,6 +329,8 @@
           <button class="btn-warp" data-warp="rooftop">🏙️ Jumpable Rooftops</button>
           <button class="btn-warp" data-warp="apartment">🏠 Your Midtown Loft (Home)</button>
           <button class="btn-warp" data-warp="vinyl">🎵 Bleeker Vinyl &amp; Cafe</button>
+          <button class="btn-warp" data-warp="boutique">👜 SoHo Style Boutique</button>
+          <button class="btn-warp" data-warp="bodega">🏪 24/7 Midtown Bodega</button>
           <button id="testMinigameBtn" class="btn-warp" style="border-color: rgba(255, 79, 216, 0.55);">🎮 Test Bed Minigame</button>
           <button id="testDrinkBtn" class="btn-warp" style="border-color: rgba(255, 184, 56, 0.55);">🍸 Test Drink Pour</button>
           <button id="testThreesomeBtn" class="btn-warp" style="grid-column: span 2; border-color: rgba(255, 212, 71, 0.65);">🍾 Test 3-Way Champagne Pop!</button>
@@ -349,8 +361,9 @@
       </div>
 
       <div class="pause-footer">
+        <button id="saveNowBtn" class="btn-secondary">💾 Save Now</button>
         <button id="soberUpBtn" class="btn-secondary">☕ Sober Up</button>
-        <button id="backTitleBtn" class="btn-danger">Switch Man / Woman</button>
+        <button id="backTitleBtn" class="btn-danger">Title / Load</button>
       </div>
     </div>
   </div>
@@ -358,6 +371,6 @@
   <!-- Toast notifications -->
   <div id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="src/main.js?v=44"></script>
+  <script type="module" src="src/main.js?v=45"></script>
 </body>
 </html>

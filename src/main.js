@@ -1,13 +1,13 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=43";
+import { ManhattanWorld } from "./world.js?v=45";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=44";
-import { SocialSystem } from "./social.js?v=44";
+import { NPCManager } from "./npcs.js?v=45";
+import { SocialSystem } from "./social.js?v=45";
 import { SoundFX } from "./audio.js?v=43";
 import { HookupMinigame } from "./minigame.js?v=43";
-import { CourtingSystem } from "./courting.js?v=44";
-import { RelationshipSystem } from "./relationship.js?v=44";
+import { CourtingSystem } from "./courting.js?v=45";
+import { RelationshipSystem } from "./relationship.js?v=45";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -64,6 +64,10 @@ const dom = {
   pickManBtn: document.getElementById("pickManBtn"),
   pickWomanBtn: document.getElementById("pickWomanBtn"),
   startGameBtn: document.getElementById("startGameBtn"),
+  saveResumeBox: document.getElementById("saveResumeBox"),
+  saveSummaryText: document.getElementById("saveSummaryText"),
+  continueSaveBtn: document.getElementById("continueSaveBtn"),
+  newGameBtn: document.getElementById("newGameBtn"),
   hud: document.getElementById("hud"),
   locationName: document.getElementById("locationName"),
   locationSub: document.getElementById("locationSub"),
@@ -72,6 +76,7 @@ const dom = {
   statLaunches: document.getElementById("statLaunches"),
   statBestDist: document.getElementById("statBestDist"),
   statHookups: document.getElementById("statHookups"),
+  statGifts: document.getElementById("statGifts"),
   buzzLabel: document.getElementById("buzzLabel"),
   buzzFill: document.getElementById("buzzFill"),
   fpsPill: document.getElementById("fpsPill"),
@@ -109,6 +114,7 @@ const dom = {
   closeBarModalBtn: document.getElementById("closeBarModalBtn"),
   pauseModal: document.getElementById("pauseModal"),
   resumeBtn: document.getElementById("resumeBtn"),
+  saveNowBtn: document.getElementById("saveNowBtn"),
   sensSlider: document.getElementById("sensSlider"),
   invertYToggle: document.getElementById("invertYToggle"),
   muteToggle: document.getElementById("muteToggle"),
@@ -255,6 +261,7 @@ function advanceToNextDay(announce = true) {
   const m = TIME_MOODS[timeMoodIdx];
   dom.timePill.textContent = `[T] ${m.name} · DAY ${currentDay}`;
   const woken = npcManager ? npcManager.wakePassedOutNpcs(currentDay) : [];
+  if (typeof saveGame === "function") saveGame(true);
   if (announce) {
     if (woken.length > 0) {
       const names = woken.map((n) => n.name).join(", ");
@@ -313,6 +320,7 @@ const player = {
   grounded: true,
   speed: 0,
   drunk: 0,               // 0..1
+  gifts: [],              // Purchased Midtown store gifts!
   action: "none",         // none | punch_left | punch_right | kick | duck | dodge | stumble_fall | get_up | ragdoll
   actionTime: 0,
   actionDur: 0.35,
@@ -578,6 +586,7 @@ function startPostHookupBedRest(partnersInput, building) {
     }
   }
   if (gameStarted && !isPaused) safePointerLock();
+  saveGame(true);
 }
 
 const minigame = new HookupMinigame(
@@ -778,11 +787,13 @@ const relationship = new RelationshipSystem(dom, sfx, world, {
   onToast: (m) => showToast(m),
   onBreakupComplete: () => {
     updateDateBanner();
+    saveGame(true);
   },
   onStartMarriedLife: (spouse) => {
     spouse.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
     spouse.vel.set(0, 0, 0);
     updateDateBanner();
+    saveGame(true);
   },
   onSpouseCrawlToBed: (spouse) => {
     const apt = world.playerApt || world.buildings.find((b) => b.kind === "apartment");
@@ -833,7 +844,16 @@ const courting = new CourtingSystem(dom, sfx, {
   isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
   getThreesomeWaiter: () => player.threesomeWaiter,
   hasActiveRelationship: () => !!relationship.activePartner,
-  onStartPhase1: (npc) => relationship.startPhase1(npc),
+  onStartPhase1: (npc) => {
+    relationship.startPhase1(npc);
+    saveGame(true);
+  },
+  onConsumeGift: (giftId) => {
+    const idx = player.gifts.indexOf(giftId);
+    if (idx !== -1) player.gifts.splice(idx, 1);
+    if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
+    saveGame(true);
+  },
   onPlayerFlirtedWhileMarried: (flirtNpc) => {
     if (relationship.phase !== 4 || !relationship.activePartner || relationship.activePartner === flirtNpc) return false;
     const spouse = relationship.activePartner;
@@ -928,6 +948,14 @@ const social = new SocialSystem(dom, sfx, {
   onStartDrinkPour: (drink) => {
     document.exitPointerLock?.();
     minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
+  },
+  onBuyGift: (item) => {
+    if (!player.gifts.includes(item.id)) {
+      player.gifts.push(item.id);
+      if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
+      saveGame(true);
+      showToast(`🛍️ Bought ${item.icon} ${item.name}! Gift it while flirting to boost chemistry!`);
+    }
   },
   onStartBuddyDrinks: (buddyNpc) => {
     if (player.drinkingBuddy && player.drinkingBuddy !== buddyNpc) {
@@ -1101,6 +1129,290 @@ window.addEventListener("mousemove", (e) => {
 window.addEventListener("blur", () => { lastMouseX = null; lastMouseY = null; });
 document.addEventListener("mouseleave", () => { lastMouseX = null; lastMouseY = null; });
 
+// ---------------- SINGLE-SLOT AUTO-SAVE & LOAD GAME (localStorage) ----------------
+const SAVE_KEY = "hookup_nyc_autosave_v1";
+let autoSaveTimer = 0;
+
+function readSavedGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && data.version === 1 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveGame(silent = true) {
+  if (!gameStarted) return false;
+  try {
+    const npcStates = {};
+    for (const n of npcManager.npcs) {
+      if (n.isBartender) continue;
+      npcStates[n.id] = {
+        chemistry: n.chemistry,
+        vibe: n.vibe,
+        drunk: Math.round(n.drunk * 100) / 100,
+        hookupCount: n.hookupCount || 0,
+        relStage: n.relStage || "casual",
+        exHighestPhase: n.exHighestPhase || 0,
+        isSuperficial: !!n.isSuperficial,
+        desiredGiftId: n.desiredGiftId || null,
+        askedForGift: !!n.askedForGift,
+        giftReceived: !!n.giftReceived,
+        passedOutDay: n.passedOutDay || 0,
+        action: n.action === "passed_out" ? "passed_out" : "none"
+      };
+    }
+
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      player: {
+        gender: player.gender,
+        pos: [player.pos.x, player.pos.y, player.pos.z],
+        yaw: player.yaw,
+        camYaw,
+        camPitch,
+        drunk: Math.round(player.drunk * 100) / 100,
+        gifts: [...(player.gifts || [])]
+      },
+      stats: { ...stats },
+      worldState: { currentDay, timeMoodIdx },
+      settings: { mouseSensitivity, invertY, muted: sfx.muted },
+      relationship: {
+        activePartnerId: relationship.activePartner ? relationship.activePartner.id : null,
+        activePartnerName: relationship.activePartner ? relationship.activePartner.name : null,
+        phase: relationship.phase,
+        bond: relationship.bond,
+        sanity: relationship.sanity,
+        phaseStepsDone: relationship.phaseStepsDone,
+        bossRound: relationship.bossRound,
+        flakedCount: relationship.flakedCount,
+        cheatedCount: relationship.cheatedCount,
+        pendingSpouseBed: !!relationship.pendingSpouseBed,
+        currentMeetup: relationship.currentMeetup ? { ...relationship.currentMeetup, placedNpc: false } : null,
+        usedCohabIds: [...relationship.usedCohabIds]
+      },
+      npcs: npcStates
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    if (!silent) showToast("💾 Progress saved!");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearSavedGame() {
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
+}
+
+function refreshTitleSaveUI() {
+  const saved = readSavedGame();
+  if (saved) {
+    const gLabel = saved.player?.gender === "woman" ? "Woman" : "Man";
+    const day = saved.worldState?.currentDay || 1;
+    const h = saved.stats?.hookups || 0;
+    const gCount = (saved.player?.gifts || []).length;
+    const rp = saved.relationship;
+    const relStr = rp?.phase === 4 && rp.activePartnerName
+      ? `💍 Married to ${rp.activePartnerName}`
+      : rp?.phase === 3 && rp.activePartnerName
+        ? `⚔️ Engaged to ${rp.activePartnerName}`
+        : rp?.phase === 2 && rp.activePartnerName
+          ? `🏠 Living w/ ${rp.activePartnerName}`
+          : rp?.phase === 1 && rp.activePartnerName
+            ? `💕 Dating ${rp.activePartnerName}`
+            : "Single in Midtown";
+    dom.saveSummaryText.textContent = `${gLabel} · Day ${day} · ♥ ${h} Hookups · 🛍️ ${gCount} Gifts · ${relStr}`;
+    dom.saveResumeBox.classList.remove("hidden");
+    dom.startGameBtn.classList.add("hidden");
+  } else {
+    dom.saveResumeBox.classList.add("hidden");
+    dom.startGameBtn.classList.remove("hidden");
+  }
+}
+
+function loadSavedGame(data) {
+  if (!data) return;
+  sfx.ensure();
+
+  selectGender(data.player?.gender === "woman" ? "woman" : "man");
+  if (Array.isArray(data.player?.pos) && data.player.pos.length === 3) {
+    player.pos.set(data.player.pos[0], data.player.pos[1], data.player.pos[2]);
+  }
+  player.yaw = data.player?.yaw ?? 0;
+  camYaw = data.player?.camYaw ?? Math.PI;
+  camPitch = data.player?.camPitch ?? 0.24;
+  player.vel.set(0, 0, 0);
+  player.drunk = data.player?.drunk ?? 0;
+  player.gifts = Array.isArray(data.player?.gifts) ? [...data.player.gifts] : [];
+  player.action = "none";
+  player.isRagdoll = false;
+  player.followingDate = null;
+  player.drinkingBuddy = null;
+  player.threesomeWaiter = null;
+  player.threesomeRecruit = null;
+  player.aptPartners = [];
+
+  stats.launches = data.stats?.launches || 0;
+  stats.bestDist = data.stats?.bestDist || 0;
+  stats.hookups = data.stats?.hookups || 0;
+  dom.statLaunches.textContent = String(stats.launches);
+  dom.statBestDist.textContent = String(stats.bestDist) + "m";
+  dom.statHookups.textContent = String(stats.hookups);
+  if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
+
+  currentDay = data.worldState?.currentDay || 1;
+  applyTimeMood(data.worldState?.timeMoodIdx ?? 1, false);
+  if (data.settings) {
+    mouseSensitivity = data.settings.mouseSensitivity ?? 1.0;
+    invertY = data.settings.invertY ?? true;
+    dom.sensSlider.value = String(mouseSensitivity);
+    dom.invertYToggle.checked = invertY;
+    dom.muteToggle.checked = !!data.settings.muted;
+    sfx.setMuted(!!data.settings.muted);
+  }
+
+  const npcMap = data.npcs || {};
+  for (const n of npcManager.npcs) {
+    const st = npcMap[n.id];
+    if (!st) continue;
+    n.chemistry = st.chemistry ?? n.chemistry;
+    n.vibe = st.vibe ?? n.vibe;
+    n.drunk = st.drunk ?? n.drunk;
+    n.hookupCount = st.hookupCount || 0;
+    n.relStage = st.relStage || "casual";
+    n.exHighestPhase = st.exHighestPhase || 0;
+    n.isSuperficial = !!st.isSuperficial;
+    n.desiredGiftId = st.desiredGiftId || null;
+    n.askedForGift = !!st.askedForGift;
+    n.giftReceived = !!st.giftReceived;
+    n.passedOutDay = st.passedOutDay || 0;
+    if (st.action === "passed_out" && currentDay <= n.passedOutDay) {
+      npcManager.passOutNpc(n, n.passedOutDay);
+    } else {
+      n.action = "none";
+      n.mood = "chill";
+    }
+  }
+
+  const rp = data.relationship;
+  relationship.activePartner = null;
+  relationship.marriedPartner = null;
+  relationship.phase = 0;
+  relationship.currentMeetup = null;
+  relationship.currentCohabEvent = null;
+  world.setDirtyDishesVisible(false);
+
+  if (rp && rp.phase > 0 && rp.activePartnerId) {
+    const partner = npcManager.npcs.find((n) => n.id === rp.activePartnerId);
+    if (partner) {
+      relationship.activePartner = partner;
+      relationship.phase = rp.phase;
+      relationship.bond = rp.bond ?? 60;
+      relationship.sanity = rp.sanity ?? 100;
+      relationship.phaseStepsDone = rp.phaseStepsDone || 0;
+      relationship.bossRound = rp.bossRound || 0;
+      relationship.flakedCount = rp.flakedCount || 0;
+      relationship.cheatedCount = rp.cheatedCount || 0;
+      relationship.pendingSpouseBed = !!rp.pendingSpouseBed;
+      relationship.usedCohabIds = new Set(rp.usedCohabIds || []);
+
+      if (rp.phase === 1) {
+        partner.relStage = "phase1_dating";
+        relationship.currentMeetup = rp.currentMeetup || null;
+        if (!relationship.currentMeetup) relationship._scheduleNextMeetup();
+      } else if (rp.phase === 2) {
+        partner.relStage = "phase2_cohab";
+        partner.mood = "cohab_partner";
+        relationship._queueNextCohabEvent();
+      } else if (rp.phase === 3) {
+        partner.relStage = "phase3_engaged";
+        partner.mood = "cohab_partner";
+        if (world.playerApt?.couchPos) partner.pos.copy(world.playerApt.couchPos);
+      } else if (rp.phase === 4) {
+        relationship.marriedPartner = partner;
+        partner.relStage = "married";
+        partner.mood = "spouse_follow";
+        partner.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+      }
+    }
+  }
+  relationship.updateHud();
+  updateDateBanner();
+
+  gameStarted = true;
+  dom.titleScreen.classList.add("hidden");
+  dom.hud.classList.remove("hidden");
+  safePointerLock();
+  showToast(`💾 Loaded saved game — Welcome back to Day ${currentDay} in Manhattan!`);
+}
+
+function startFreshNewGame() {
+  clearSavedGame();
+  sfx.ensure();
+  selectGender(selectedGender);
+  if (world.playerApt?.playerSpawnPos) {
+    player.pos.copy(world.playerApt.playerSpawnPos);
+    camYaw = Math.PI;
+    camPitch = 0.24;
+    player.yaw = 0;
+  }
+  player.vel.set(0, 0, 0);
+  player.drunk = 0;
+  player.gifts = [];
+  player.action = "none";
+  player.isRagdoll = false;
+  player.followingDate = null;
+  player.drinkingBuddy = null;
+  player.threesomeWaiter = null;
+  player.threesomeRecruit = null;
+  player.aptPartners = [];
+  stats.launches = 0;
+  stats.bestDist = 0;
+  stats.hookups = 0;
+  dom.statLaunches.textContent = "0";
+  dom.statBestDist.textContent = "0m";
+  dom.statHookups.textContent = "0";
+  if (dom.statGifts) dom.statGifts.textContent = "0";
+  currentDay = 1;
+  applyTimeMood(1, false);
+  if (relationship.activePartner) {
+    relationship.activePartner.relStage = "casual";
+    relationship.activePartner.mood = "chill";
+  }
+  relationship.activePartner = null;
+  relationship.marriedPartner = null;
+  relationship.phase = 0;
+  relationship.currentMeetup = null;
+  relationship.currentCohabEvent = null;
+  world.setDirtyDishesVisible(false);
+  relationship.updateHud();
+  updateDateBanner();
+  for (const n of npcManager.npcs) {
+    if (n.isBartender) continue;
+    n.hookupCount = 0;
+    n.relStage = "casual";
+    n.mood = "chill";
+    n.action = "none";
+    n.passedOutDay = 0;
+    n.giftReceived = false;
+    n.askedForGift = false;
+  }
+
+  gameStarted = true;
+  dom.titleScreen.classList.add("hidden");
+  dom.hud.classList.remove("hidden");
+  safePointerLock();
+  saveGame(true);
+  showToast("🏠 Welcome to Your Midtown Loft! Head downstairs to 5th Ave & The Velvet Tap — auto-save enabled!");
+}
+
+window.addEventListener("beforeunload", () => saveGame(true));
+
 // ---------------- TITLE SCREEN & PAUSE MENU UI ----------------
 function selectGender(g) {
   selectedGender = g;
@@ -1112,19 +1424,16 @@ function selectGender(g) {
 dom.pickManBtn.addEventListener("click", () => selectGender("man"));
 dom.pickWomanBtn.addEventListener("click", () => selectGender("woman"));
 
-dom.startGameBtn.addEventListener("click", () => {
-  sfx.ensure();
-  gameStarted = true;
-  dom.titleScreen.classList.add("hidden");
-  dom.hud.classList.remove("hidden");
-  safePointerLock();
-  showToast("🏠 Welcome to Your Midtown Loft! Head downstairs to 5th Ave & The Velvet Tap — or sleep on your bed [E]!");
-});
+dom.startGameBtn.addEventListener("click", () => startFreshNewGame());
+dom.continueSaveBtn.addEventListener("click", () => loadSavedGame(readSavedGame()));
+dom.newGameBtn.addEventListener("click", () => startFreshNewGame());
+refreshTitleSaveUI();
 
 function setPaused(p) {
   isPaused = p;
   dom.pauseModal.classList.toggle("hidden", !p);
   if (p) {
+    saveGame(true);
     document.exitPointerLock?.();
   } else {
     safePointerLock();
@@ -1132,6 +1441,7 @@ function setPaused(p) {
 }
 
 dom.resumeBtn.addEventListener("click", () => setPaused(false));
+dom.saveNowBtn.addEventListener("click", () => saveGame(false));
 dom.sensSlider.addEventListener("input", () => { mouseSensitivity = Number(dom.sensSlider.value); });
 dom.invertYToggle.addEventListener("change", () => { invertY = dom.invertYToggle.checked; });
 dom.muteToggle.addEventListener("change", () => { sfx.setMuted(dom.muteToggle.checked); });
@@ -1142,10 +1452,12 @@ dom.soberUpBtn.addEventListener("click", () => {
   setPaused(false);
 });
 dom.backTitleBtn.addEventListener("click", () => {
+  saveGame(true);
   isPaused = false;
   gameStarted = false;
   dom.pauseModal.classList.add("hidden");
   dom.hud.classList.add("hidden");
+  refreshTitleSaveUI();
   dom.titleScreen.classList.remove("hidden");
   document.exitPointerLock?.();
 });
@@ -1234,6 +1546,7 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     const velvet = world.buildings.find((b) => b.barId === "velvet");
     const omalleys = world.buildings.find((b) => b.barId === "omalleys");
     const bodega = world.buildings.find((b) => b.id === "nw_bodega");
+    const boutique = world.buildings.find((b) => b.id === "sw_boutique");
     const vinyl = world.buildings.find((b) => b.id === "sw_vinyl");
     const mercer = world.buildings.find((b) => b.id === "nw_mercer_apts");
 
@@ -1251,7 +1564,8 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
     else if (dest === "rooftop" && velvet) { player.pos.copy(velvet.roofSpawn); camYaw = -2.4; camPitch = 0.2; player.yaw = 0.7; }
     else if (dest === "apartment" && mercer) { player.pos.copy(mercer.playerSpawnPos || mercer.aptPos); camYaw = Math.PI; player.yaw = 0; }
     else if (dest === "vinyl" && vinyl) { player.pos.set(vinyl.cx, vinyl.floor1Y + 0.1, vinyl.cz - 5.5); camYaw = Math.PI; player.yaw = 0; }
-    else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx, bodega.floor1Y + 0.1, bodega.cz); camYaw = 0; }
+    else if (dest === "boutique" && boutique) { player.pos.set(boutique.cx - 4.2, boutique.floor1Y + 0.1, boutique.cz); camYaw = Math.PI / 2; player.yaw = -Math.PI / 2; }
+    else if (dest === "bodega" && bodega) { player.pos.set(bodega.cx - 4.2, bodega.floor1Y + 0.1, bodega.cz); camYaw = Math.PI / 2; player.yaw = -Math.PI / 2; }
 
     if (player.aptPartners.length) {
       player.aptPartners.forEach((p, i) => {
@@ -1443,6 +1757,16 @@ function findBestInteraction() {
           label: inter.label
         };
       }
+    } else if (inter.type === "store_clerk") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          type: "store_clerk",
+          inter,
+          label: inter.label
+        };
+      }
     } else if (inter.type === "apartment_bed" && inter.isPlayerHome && player.location?.floor === "apartment") {
       const d = player.pos.distanceTo(inter.pos);
       if (d < 2.6 && d < bestDist) {
@@ -1556,6 +1880,8 @@ function triggerInteract() {
     social.openBarMenu(target.inter.barId, dateNearby, buddyNearby);
   } else if (target.type === "cafe_barista") {
     social.openBarMenu("bleeker_cafe");
+  } else if (target.type === "store_clerk") {
+    social.openStoreMenu(target.inter.storeTheme, target.inter.barName);
   } else if (target.type === "npc") {
     // Check if this NPC is our active Phase 1/2/3 partner or an Ex offering to get back together!
     if (relationship.tryInteractWithNpc(target.npc)) return;
@@ -2426,6 +2752,11 @@ function loop(now) {
     if (gameStarted) {
       updateHud();
       if (frameCount % 3 === 0) renderMinimap();
+      autoSaveTimer += rawDt;
+      if (autoSaveTimer >= 10.0) {
+        autoSaveTimer = 0;
+        saveGame(true);
+      }
     }
   }
 

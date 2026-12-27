@@ -1033,16 +1033,167 @@ export class ManhattanWorld {
       return;
     }
     const y0 = b.floor1Y;
-    this.addBox(1.3, 1.05, 5.5, b.cx - 6.8, y0 + 0.525, b.cz, this.matWoodMid, true, "counter");
-    const shelfColors = {
-      bodega: 0x38ad64, pizza: 0xe65830, tech: 0x2e87d6,
-      cafe: 0x9e6330, boutique: 0xd44697, pharmacy: 0x35b8cc
-    };
-    const smat = this._lambert(shelfColors[b.storeTheme] || 0x557799);
-    [-2.5, 1.2].forEach((ox) => {
-      this.addBox(1.1, 1.85, 6.2, b.cx + ox, y0 + 0.925, b.cz + 2.2, smat, true, "shelf");
+    const cxBar = b.cx - 6.8;
+    const matBrass = this._lambert(0xe5bd57, 0x5c4312, 0.25);
+    const matMarble = this._lambert(0xf0f4fa);
+    const matWalnut = this._lambert(0x52311f);
+    const matTile = new THREE.MeshLambertMaterial({ map: createMarbleTileTexture() });
+    const matWarmGlow = this._basic(0xffe9b5);
+    const matPlant = this._lambert(0x2da859);
+
+    if (b.storeTheme === "bodega") {
+      // === 24/7 MIDTOWN BODEGA — Checkered Tile, Glowing Drink Coolers, Flowers & Sleeping 3D Bodega Cat! ===
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x276b43), true, "counter");
+      this.addBox(1.42, 0.08, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+      // Sleeping orange 3D Bodega Cat right on the deli counter!!
+      this._pushStatic(new THREE.BoxGeometry(0.42, 0.20, 0.30), this._lambert(0xe88b35), cxBar + 0.12, y0 + 1.22, b.cz + 1.65);
+      this._pushStatic(new THREE.BoxGeometry(0.22, 0.18, 0.22), this._lambert(0xf29f4b), cxBar + 0.34, y0 + 1.26, b.cz + 1.65);
+      this._pushStatic(new THREE.ConeGeometry(0.05, 0.10, 4), this._lambert(0xe88b35), cxBar + 0.36, y0 + 1.40, b.cz + 1.58);
+      this._pushStatic(new THREE.ConeGeometry(0.05, 0.10, 4), this._lambert(0xe88b35), cxBar + 0.36, y0 + 1.40, b.cz + 1.72);
+      // Fresh bodega rose bucket by the counter
+      this._pushStatic(new THREE.CylinderGeometry(0.22, 0.18, 0.42, 7), this._lambert(0x1f7d47), cxBar + 0.10, y0 + 1.32, b.cz - 1.8);
+      this._pushStatic(new THREE.SphereGeometry(0.24, 7, 7), this.matRed, cxBar + 0.10, y0 + 1.62, b.cz - 1.8);
+      // Neon DELI sign + glowing cold drink coolers along west & south walls
+      const matDeliSign = new THREE.MeshBasicMaterial({ map: createSignTexture("CHOPPED CHEESE · FLOWERS", "#0a2414", "#b8ffce", "#34e878") });
+      this._pushStatic(new THREE.BoxGeometry(0.12, 0.85, 5.2), matDeliSign, b.cx - 10.12, y0 + 3.2, b.cz);
+      for (let c = 0; c < 4; c++) {
+        const cz = b.cz - 4.2 + c * 2.8;
+        this._pushStatic(new THREE.BoxGeometry(0.65, 2.5, 2.3), this._lambert(0x1e2c3a), b.cx - 9.8, y0 + 1.25, cz);
+        this._pushStatic(new THREE.BoxGeometry(0.08, 2.1, 2.0), this._basic(c % 2 === 0 ? 0x62e8ff : 0x6bffa8), b.cx - 9.42, y0 + 1.3, cz);
+      }
+      // Colorful snack & grocery aisles (exact same shelf colliders -> NPCs never get stuck!)
+      const packCols = [0xff4c65, 0xffb838, 0x43f07d, 0x48e5ff, 0xff7be0];
+      [-2.5, 1.2].forEach((ox, ri) => {
+        this.addBox(1.1, 1.85, 6.2, b.cx + ox, y0 + 0.925, b.cz + 2.2, this._lambert(0x28543d), true, "shelf");
+        for (let k = 0; k < 10; k++) {
+          this._pushStatic(new THREE.BoxGeometry(1.18, 0.28, 0.42), this._lambert(packCols[(k + ri * 2) % packCols.length]), b.cx + ox, y0 + 0.72 + (k % 2) * 0.65, b.cz - 0.3 + k * 0.54);
+        }
+      });
+      this._pushStatic(new THREE.BoxGeometry(7.2, 0.10, 0.65), this._basic(0xe6fff2), b.cx - 1.5, y0 + 4.1, b.cz + 1.0);
+    } else if (b.storeTheme === "pizza") {
+      // === JOE'S LATE-NIGHT PIZZA — Red-Checkered Tile, Brick Wood-Fired Oven, Giant 3D Pepperoni Slices! ===
+      const matPizzaFloor = new THREE.MeshLambertMaterial({ map: createMarbleTileTexture() });
+      const matPizzaSign = new THREE.MeshBasicMaterial({ map: createSignTexture("HOT SLICES $3 · HEART PIES", "#2b0d06", "#ffe39c", "#ff5e24") });
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPizzaFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x8c2a1e), true, "counter");
+      this.addBox(1.42, 0.10, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+      // Glass warm display case with 3 giant 3D pepperoni pizzas!
+      this._pushStatic(new THREE.BoxGeometry(0.85, 0.46, 3.8), this.matGlass, cxBar + 0.08, y0 + 1.35, b.cz);
+      for (const pz of [-1.2, 0.0, 1.2]) {
+        this._pushStatic(new THREE.CylinderGeometry(0.46, 0.46, 0.06, 12), this._lambert(0xe3a84b), cxBar + 0.08, y0 + 1.20, b.cz + pz);
+        this._pushStatic(new THREE.CylinderGeometry(0.38, 0.38, 0.07, 12), this._lambert(0xffcf4d), cxBar + 0.08, y0 + 1.21, b.cz + pz);
+        this._pushStatic(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 6), this.matRed, cxBar + 0.18, y0 + 1.22, b.cz + pz + 0.12);
+      }
+      // Glowing brick wood-fired pizza oven on west wall!
+      this.addBox(1.4, 2.6, 4.4, b.cx - 9.6, y0 + 1.3, b.cz, this._lambert(0x7d3426), true, "shelf");
+      this._pushStatic(new THREE.BoxGeometry(0.16, 0.85, 1.8), this._basic(0xff7724), b.cx - 8.85, y0 + 1.25, b.cz);
+      this._pushStatic(new THREE.BoxGeometry(0.12, 0.85, 5.2), matPizzaSign, b.cx - 10.12, y0 + 3.28, b.cz);
+      // Classic pizzeria red-checkered dining booths/islands (same aisle footprints!)
+      [-2.5, 1.2].forEach((ox) => {
+        this.addBox(1.1, 0.92, 6.2, b.cx + ox, y0 + 0.46, b.cz + 2.2, this._lambert(0x78231a), true, "shelf");
+        this._pushStatic(new THREE.BoxGeometry(1.18, 0.08, 6.28), this._lambert(0xe84838), b.cx + ox, y0 + 0.95, b.cz + 2.2);
+        for (const tz of [0.0, 2.2, 4.4]) {
+          this._pushStatic(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 6), matMarble, b.cx + ox - 0.15, y0 + 1.08, b.cz + tz);
+          this._pushStatic(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 6), this.matRed, b.cx + ox + 0.15, y0 + 1.08, b.cz + tz);
+        }
+      });
+      // Warm hanging red pizzeria pendant globes
+      for (const [lx, lz] of [[-2.5, 1.0], [1.2, 3.2], [-6.6, 0]]) {
+        this._pushStatic(new THREE.SphereGeometry(0.24, 7, 7), matWarmGlow, b.cx + lx, y0 + 3.25, b.cz + lz);
+      }
+    } else if (b.storeTheme === "tech") {
+      // === NEON TECH & GADGETS — Sleek Futuristic Cyan-White Apple/Cyber Showroom! ===
+      const matTechFloor = this._lambert(0xdfe8f5);
+      const matCyanGlow = this._basic(0x48e5ff);
+      const matTechSign = new THREE.MeshBasicMaterial({ map: createSignTexture("NEON TECH · LUXURY GEAR", "#061426", "#99f5ff", "#00d9ff") });
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTechFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x162136), true, "counter");
+      this.addBox(1.42, 0.08, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+      this._pushStatic(new THREE.BoxGeometry(0.06, 0.06, 5.5), matCyanGlow, cxBar + 0.72, y0 + 1.00, b.cz);
+      this._pushStatic(new THREE.BoxGeometry(0.12, 1.05, 5.8), matTechSign, b.cx - 10.12, y0 + 2.8, b.cz);
+      // Sleek illuminated glass gadget display islands with glowing gold smartwatches, laptops & VR headsets!
+      [-2.5, 1.2].forEach((ox) => {
+        this.addBox(1.1, 0.96, 6.2, b.cx + ox, y0 + 0.48, b.cz + 2.2, matMarble, true, "shelf");
+        this._pushStatic(new THREE.BoxGeometry(1.16, 0.06, 6.26), matCyanGlow, b.cx + ox, y0 + 0.96, b.cz + 2.2);
+        for (let g = 0; g < 5; g++) {
+          const gz = b.cz - 0.1 + g * 1.15;
+          this._pushStatic(new THREE.BoxGeometry(0.46, 0.05, 0.34), this._lambert(0x1c2230), b.cx + ox, y0 + 1.02, gz);
+          this._pushStatic(new THREE.BoxGeometry(0.44, 0.32, 0.05), g % 2 === 0 ? matCyanGlow : matBrass, b.cx + ox, y0 + 1.18, gz - 0.16, -0.2, 0, 0);
+        }
+      });
+      // Futuristic cyan neon ceiling light bars
+      for (const lz of [-3.5, 1.5, 6.5]) {
+        this._pushStatic(new THREE.BoxGeometry(9.0, 0.08, 0.22), matCyanGlow, b.cx - 1.0, y0 + 4.05, b.cz + lz);
+      }
+    } else if (b.storeTheme === "boutique") {
+      // === SOHO STYLE BOUTIQUE — Pink Marble, Brass Designer Racks, Velvet Handbag Pedestals & Gold Mirror! ===
+      const matBoutiqueFloor = this._lambert(0xf7e4ef);
+      const matPinkGlow = this._basic(0xff7be5);
+      const matBoutiqueSign = new THREE.MeshBasicMaterial({ map: createSignTexture("SOHO COUTURE · LUXURY", "#240a1d", "#ffd6f4", "#ff4fd8") });
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matBoutiqueFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x4a1638), true, "counter");
+      this.addBox(1.42, 0.09, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+      this._pushStatic(new THREE.BoxGeometry(0.12, 0.95, 5.2), matBoutiqueSign, b.cx - 10.12, y0 + 3.1, b.cz);
+      // Luxury velvet designer handbag pedestals & brass clothing racks (same aisle footprints!)
+      const dressCols = [0xff4fd8, 0x222638, 0xd63649, 0xe5bd57, 0x48e5ff];
+      [-2.5, 1.2].forEach((ox, ri) => {
+        this.addBox(1.1, 0.92, 6.2, b.cx + ox, y0 + 0.46, b.cz + 2.2, this._lambert(0x6e1f52), true, "shelf");
+        this._pushStatic(new THREE.BoxGeometry(1.16, 0.07, 6.26), matBrass, b.cx + ox, y0 + 0.94, b.cz + 2.2);
+        // Brass overhead garment rail + hanging designer outfits & luxury handbags!
+        this._pushStatic(new THREE.CylinderGeometry(0.035, 0.035, 6.0, 6), matBrass, b.cx + ox, y0 + 2.15, b.cz + 2.2, Math.PI / 2, 0, 0);
+        for (let k = 0; k < 6; k++) {
+          const kz = b.cz - 0.2 + k * 0.95;
+          const dc = dressCols[(k + ri * 2) % dressCols.length];
+          this._pushStatic(new THREE.BoxGeometry(0.52, 0.72, 0.14), this._lambert(dc), b.cx + ox, y0 + 1.65, kz);
+          // Designer handbag on pedestal top
+          this._pushStatic(new THREE.BoxGeometry(0.32, 0.26, 0.16), this._lambert(k % 2 === 0 ? 0xff4fd8 : 0xe5bd57), b.cx + ox, y0 + 1.12, kz);
+        }
+      });
+      // Full-length gold-framed dressing mirror on south wall + chandelier!
+      this._pushStatic(new THREE.BoxGeometry(2.4, 2.8, 0.10), matBrass, b.cx - 1.0, y0 + 1.65, b.cz + 10.14);
+      this._pushStatic(new THREE.BoxGeometry(2.1, 2.5, 0.08), this._basic(0xd9f5ff), b.cx - 1.0, y0 + 1.65, b.cz + 10.08);
+      this._pushStatic(new THREE.CylinderGeometry(0.75, 0.75, 0.07, 10), matBrass, b.cx - 0.6, y0 + 3.55, b.cz + 2.2);
+      this._pushStatic(new THREE.SphereGeometry(0.18, 7, 7), matPinkGlow, b.cx - 0.6, y0 + 3.45, b.cz + 2.2);
+    } else {
+      // === 24H MIDTOWN PHARMACY — Crisp Mint/White Tile, Glowing RX & Luxury Perfume Counter! ===
+      const matRxFloor = this._lambert(0xe4f5f7);
+      const matRxGlow = this._basic(0x3be8ff);
+      const matRxSign = new THREE.MeshBasicMaterial({ map: createSignTexture("24H RX · LUXURY PERFUME", "#07212b", "#b8f7ff", "#2de2ff") });
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matRxFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x1f6478), true, "counter");
+      this.addBox(1.42, 0.09, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
+      // Glowing glass perfume display case with jewel-toned luxury fragrance bottles!
+      this._pushStatic(new THREE.BoxGeometry(0.75, 0.54, 2.8), this.matGlass, cxBar + 0.06, y0 + 1.38, b.cz);
+      [0xff4fd8, 0x48e5ff, 0xffd447, 0xb36bff].forEach((pc, pi) => {
+        this._pushStatic(new THREE.CylinderGeometry(0.08, 0.11, 0.24, 7), this._lambert(pc, pc, 0.45), cxBar + 0.06, y0 + 1.24, b.cz - 0.9 + pi * 0.6);
+      });
+      this._pushStatic(new THREE.BoxGeometry(0.12, 0.95, 5.2), matRxSign, b.cx - 10.12, y0 + 3.1, b.cz);
+      // Bright stocked pharmacy & wellness aisles (exact same colliders!)
+      const boxCols = [0x3be8ff, 0x43f07d, 0xff6b8a, 0xffd447, 0xffffff];
+      [-2.5, 1.2].forEach((ox, ri) => {
+        this.addBox(1.1, 1.85, 6.2, b.cx + ox, y0 + 0.925, b.cz + 2.2, matMarble, true, "shelf");
+        for (let k = 0; k < 10; k++) {
+          this._pushStatic(new THREE.BoxGeometry(1.18, 0.25, 0.42), this._lambert(boxCols[(k + ri) % boxCols.length]), b.cx + ox, y0 + 0.72 + (k % 2) * 0.62, b.cz - 0.3 + k * 0.54);
+        }
+      });
+      this._pushStatic(new THREE.BoxGeometry(7.2, 0.10, 0.7), matRxGlow, b.cx - 1.5, y0 + 4.1, b.cz + 1.0);
+    }
+
+    // Potted greenery in corner + Store Clerk Interactable for buying luxury gifts to impress dates!
+    this._pushStatic(new THREE.CylinderGeometry(0.28, 0.22, 0.5, 7), matMarble, b.cx + 8.8, y0 + 0.25, b.cz + 8.8);
+    this._pushStatic(new THREE.DodecahedronGeometry(0.58, 0), matPlant, b.cx + 8.8, y0 + 0.98, b.cz + 8.8);
+
+    this.interactables.push({
+      id: `store_${b.id}`,
+      type: "store_clerk",
+      storeTheme: b.storeTheme,
+      storeId: b.id,
+      barName: b.name,
+      pos: new THREE.Vector3(cxBar + 1.5, y0 + 1.0, b.cz),
+      bartenderPos: new THREE.Vector3(cxBar - 1.2, y0, b.cz),
+      label: `🛍️ Shop Gifts at ${b.name}`
     });
-    this._pushStatic(new THREE.BoxGeometry(5.5, 0.12, 0.7), this._basic(0xf0f6ff), b.cx - 1.5, y0 + 4.1, b.cz);
   }
 
   // === BLEEKER VINYL & CAFE — Artisanal Espresso Bar, Flip-Through Vinyl Crates & Spinning Hi-Fi Turntable! ===
@@ -1176,11 +1327,50 @@ export class ManhattanWorld {
     }
   }
 
+  // Fancy NYC Apartment Lobbies (3 distinct architectural styles matching each building's facade!)
   _furnishLobbyInterior(b) {
     const y0 = b.floor1Y;
-    this.addBox(1.4, 1.1, 4.8, b.cx - 6.5, y0 + 0.55, b.cz, this.matWoodDark, true, "counter");
-    this.addBox(0.5, 1.8, 3.6, b.cx - 10.1, y0 + 1.4, b.cz - 5.2, this.matGold, false, "decor");
-    this._pushStatic(new THREE.BoxGeometry(4.2, 0.14, 0.8), this._basic(0xffe8bd), b.cx - 1.5, y0 + 4.1, b.cz);
+    const matBrass = this._lambert(0xe5bd57, 0x5c4312, 0.25);
+    const matMarble = this._lambert(0xedf2fa);
+    const matTile = new THREE.MeshLambertMaterial({ map: createMarbleTileTexture() });
+    const matRug = new THREE.MeshLambertMaterial({ map: createLoftRugTexture() });
+    const matArt = new THREE.MeshBasicMaterial({ map: createSkylineArtTexture(b.style === "deco" ? "#ffb838" : "#48e5ff") });
+    const matWarmGlow = this._basic(0xffe9b5);
+    const matPlant = this._lambert(0x2da859);
+
+    // Polished marble tile floor + ornate lobby rug in center!
+    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(6.8, 5.4), matRug, b.cx + 0.8, y0 + 0.075, b.cz + 1.0, -Math.PI / 2, 0, 0);
+
+    // Upgraded concierge reception desk (exact same collider -> NPCs walk smoothly around it!)
+    const deskMat = b.style === "brick" ? this._lambert(0x522b1a) : b.style === "deco" ? this._lambert(0x2d243b) : this._lambert(0x1f344d);
+    this.addBox(1.4, 1.1, 4.8, b.cx - 6.5, y0 + 0.55, b.cz, deskMat, true, "counter");
+    this.addBox(1.52, 0.09, 4.95, b.cx - 6.5, y0 + 1.12, b.cz, matMarble, false, "decor");
+    this._pushStatic(new THREE.BoxGeometry(0.08, 0.08, 4.6), matBrass, b.cx - 5.75, y0 + 0.96, b.cz);
+    // Brass concierge lamp & floral vase on desk
+    this._pushStatic(new THREE.CylinderGeometry(0.06, 0.11, 0.30, 6), matBrass, b.cx - 6.4, y0 + 1.32, b.cz - 1.5);
+    this._pushStatic(new THREE.SphereGeometry(0.18, 7, 7), matWarmGlow, b.cx - 6.4, y0 + 1.54, b.cz - 1.5);
+    this._pushStatic(new THREE.CylinderGeometry(0.12, 0.09, 0.28, 7), matMarble, b.cx - 6.4, y0 + 1.30, b.cz + 1.4);
+    this._pushStatic(new THREE.SphereGeometry(0.19, 7, 7), this._lambert(b.accent), b.cx - 6.4, y0 + 1.52, b.cz + 1.4);
+
+    // Brass NYC apartment mailbox bank on west wall + framed Manhattan skyline art!
+    this.addBox(0.5, 1.9, 3.6, b.cx - 10.1, y0 + 1.45, b.cz - 5.2, matBrass, false, "decor");
+    this._pushStatic(new THREE.BoxGeometry(0.10, 1.75, 3.2), matBrass, b.cx - 10.12, y0 + 2.15, b.cz + 4.4);
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.52, 2.95), matArt, b.cx - 10.06, y0 + 2.15, b.cz + 4.4);
+
+    // Hanging lobby chandelier + potted corner palms!
+    this._pushStatic(new THREE.CylinderGeometry(0.035, 0.035, 0.78, 6), matBrass, b.cx - 0.5, y0 + 3.80, b.cz + 0.5);
+    this._pushStatic(new THREE.CylinderGeometry(0.82, 0.82, 0.07, 10), matBrass, b.cx - 0.5, y0 + 3.40, b.cz + 0.5);
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2;
+      this._pushStatic(new THREE.SphereGeometry(0.10, 6, 6), matWarmGlow, b.cx - 0.5 + Math.cos(ang) * 0.78, y0 + 3.46, b.cz + 0.5 + Math.sin(ang) * 0.78);
+    }
+    for (const [px, pz] of [[-8.8, 8.6], [8.6, 8.6]]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.32, 0.24, 0.58, 8), matMarble, b.cx + px, y0 + 0.29, b.cz + pz);
+      this._pushStatic(new THREE.DodecahedronGeometry(0.68, 0), matPlant, b.cx + px, y0 + 1.15, b.cz + pz);
+    }
+    // Cozy lobby waiting bench tucked along SE wall (well clear of doorways & stairs!)
+    this.addBox(1.1, 0.56, 3.2, b.cx + 8.6, y0 + 0.28, b.cz + 4.2, this._lambert(b.accent), true, "furniture");
   }
 
   _furnishApartmentFloor(b) {

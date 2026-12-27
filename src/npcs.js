@@ -53,6 +53,7 @@ const FLIRT_BARKS_AT_WOMAN = [
 
 const VELVET_DRINK_IDS = ["martini", "old_fashioned", "velvet_shot"];
 const OMALLEY_DRINK_IDS = ["stout", "boilermaker", "rocket_fuel"];
+const SUPERFICIAL_GIFT_IDS = ["handbag", "smartwatch", "perfume", "roses", "heart_pizza"];
 
 // ============================================================================
 // EXACT MANHATTAN SIDEWALK & ZEBRA CROSSWALK GRAPH
@@ -611,6 +612,11 @@ export class NPCManager {
       const winnable = chemRoll > 17;
       const wantsThreesome = cfg.wantsThreesome ?? (winnable && Math.random() < 0.22);
       const upForThreesome = cfg.upForThreesome ?? (winnable && (wantsThreesome || Math.random() < 0.55));
+      // ~30% of winnable NPCs are superficial / materialistic (ask for store gifts & usually flake on dates!)
+      const isSuperficial = cfg.isSuperficial ?? (winnable && !cfg.isBartender && Math.random() < 0.30);
+      const desiredGiftId = isSuperficial
+        ? SUPERFICIAL_GIFT_IDS[(idCounter + Math.floor(Math.random() * SUPERFICIAL_GIFT_IDS.length)) % SUPERFICIAL_GIFT_IDS.length]
+        : null;
 
       // Natural NYC walking pace: brisk commuters, normal strollers, & slower drunk walkers
       const drunk = cfg.drunk ?? 0;
@@ -640,6 +646,10 @@ export class NPCManager {
         chemistry: chemRoll,
         wantsThreesome,
         upForThreesome,
+        isSuperficial,
+        desiredGiftId,
+        askedForGift: false,
+        giftReceived: false,
         vibe: cfg.vibe ?? (chemRoll >= 88 ? 78 : chemRoll >= 70 ? 52 : chemRoll <= 17 ? 10 : Math.round(18 + chemRoll * 0.35)),
         favDrinks: {
           velvet: VELVET_DRINK_IDS[favIdx],
@@ -710,6 +720,25 @@ export class NPCManager {
           yaw: Math.PI / 2,
           drunk: 0.0
         });
+      } else if (inter.type === "store_clerk") {
+        const clerkNames = {
+          bodega: ["Sal (Bodega Owner)", "man"],
+          pizza: ["Tony (Pizza Chef)", "man"],
+          tech: ["Kai (Tech Specialist)", "man"],
+          boutique: ["Celine (Stylist)", "woman"],
+          pharmacy: ["Priya (Pharmacist)", "woman"]
+        };
+        const [cName, cGender] = clerkNames[inter.storeTheme] || ["Midtown Clerk", "man"];
+        addNpc({
+          name: cName,
+          gender: cGender,
+          role: `${inter.barName} Clerk`,
+          barId: inter.storeId,
+          isBartender: true,
+          pos: inter.bartenderPos.clone(),
+          yaw: Math.PI / 2,
+          drunk: 0.0
+        });
       }
     }
 
@@ -739,6 +768,7 @@ export class NPCManager {
           pos: new THREE.Vector3(px, bar.floor1Y, pz),
           drunk: startDrunk,
           chemistry: chem,
+          isSuperficial: (i === 1 || i === 4) ? true : undefined, // guarantees 1 man & 1 woman superficial gift-lover in each bar!
           wantsThreesome: i === 3 || i === 4 ? true : undefined,
           upForThreesome: (i === 5 || i === 6 || i === 7) ? true : undefined
         });

@@ -2,6 +2,54 @@
 // HOOKUP — Bars, Drinking Menu, Gender-Aware Flirting, Insult Swaps & Hookups
 // ============================================================================
 
+export const STORE_GIFTS = {
+  bodega: {
+    storeName: "24/7 Midtown Bodega",
+    clerkName: "Sal (Bodega Owner)",
+    items: [
+      { id: "roses", icon: "🌹", name: "Fresh Bodega Roses", price: "$25", storeName: "24/7 Midtown Bodega", desc: "Classic Midtown romance straight from the corner bucket." },
+      { id: "chopped_cheese", icon: "🥪", name: "Deluxe Chopped Cheese", price: "$12", storeName: "24/7 Midtown Bodega", desc: "Sizzling NYC delicacy wrapped in foil. Instant street cred." }
+    ]
+  },
+  pizza: {
+    storeName: "Joe's Late-Night Pizza",
+    clerkName: "Tony (Pizza Chef)",
+    items: [
+      { id: "heart_pizza", icon: "🍕", name: "Heart-Shaped Pepperoni Pie", price: "$32", storeName: "Joe's Late-Night Pizza", desc: "Piping hot brick-oven pie shaped like a heart." },
+      { id: "garlic_knots", icon: "🧄", name: "Hot Garlic Knots Box", price: "$14", storeName: "Joe's Late-Night Pizza", desc: "Bold choice on a date—elite Midtown flavor." }
+    ]
+  },
+  tech: {
+    storeName: "Neon Tech & Gadgets",
+    clerkName: "Kai (Tech Specialist)",
+    items: [
+      { id: "smartwatch", icon: "⌚", name: "Gold SmartWatch Ultra", price: "$899", storeName: "Neon Tech & Gadgets", desc: "Flashy 5th Avenue flex that superficial dates obsess over." },
+      { id: "earbuds", icon: "🎧", name: "Studio Noise-Canceling Buds", price: "$349", storeName: "Neon Tech & Gadgets", desc: "Sleek luxury earbuds for tuning out NYC sirens." }
+    ]
+  },
+  boutique: {
+    storeName: "SoHo Style Boutique",
+    clerkName: "Celine (Stylist)",
+    items: [
+      { id: "handbag", icon: "👜", name: "Designer SoHo Handbag", price: "$1,450", storeName: "SoHo Style Boutique", desc: "Ultimate high-maintenance status symbol. Huge chemistry boost!" },
+      { id: "silk_scarf", icon: "🧣", name: "Velvet Couture Scarf", price: "$420", storeName: "SoHo Style Boutique", desc: "Paris-meets-Manhattan runway drip." }
+    ]
+  },
+  pharmacy: {
+    storeName: "24H Midtown Pharmacy",
+    clerkName: "Priya (Pharmacist)",
+    items: [
+      { id: "perfume", icon: "💎", name: "Midnight Designer Perfume", price: "$280", storeName: "24H Midtown Pharmacy", desc: "Smells like rooftop champagne & poor financial decisions." },
+      { id: "spa_kit", icon: "🛁", name: "Luxury Midtown Spa Set", price: "$95", storeName: "24H Midtown Pharmacy", desc: "Eucalyptus bath bombs & silk sleep mask." }
+    ]
+  }
+};
+
+export const ALL_GIFTS_BY_ID = {};
+Object.values(STORE_GIFTS).forEach((s) => {
+  s.items.forEach((item) => { ALL_GIFTS_BY_ID[item.id] = item; });
+});
+
 export const BAR_MENUS = {
   velvet: {
     title: "THE VELVET TAP",
@@ -235,6 +283,43 @@ export class SocialSystem {
         } else {
           this.cb.onDrink(drink);
         }
+      });
+      this.dom.drinkList.appendChild(btn);
+    });
+
+    this.dom.barModal.classList.remove("hidden");
+  }
+
+  openStoreMenu(storeTheme, storeName) {
+    const catalog = STORE_GIFTS[storeTheme] || STORE_GIFTS.boutique;
+    const player = this.cb.getPlayer();
+    this.activeBarId = storeTheme;
+    this.activeNpc = null;
+    this.dom.dialogueModal.classList.add("hidden");
+    this.dom.barModalTitle.textContent = `🛍️ ${(storeName || catalog.storeName).toUpperCase()}`;
+    this.dom.barModalSub.textContent = "Buy luxury gifts to impress dates & boost chemistry with superficial New Yorkers!";
+    this.dom.drinkList.innerHTML = "";
+
+    const owned = player.gifts || [];
+    catalog.items.forEach((item) => {
+      const hasIt = owned.includes(item.id);
+      const btn = document.createElement("button");
+      btn.className = `drink-item ${hasIt ? "" : "fav-drink"}`;
+      btn.innerHTML = `
+        <div>
+          <div class="drink-name">${item.icon} ${item.name} ${hasIt ? '<span class="fav-tag" style="background:#43f07d;">IN BAG ✓</span>' : ""}</div>
+          <div class="drink-desc">${item.desc}</div>
+        </div>
+        <div class="drink-strength">${hasIt ? "OWNED" : item.price}</div>
+      `;
+      btn.addEventListener("click", () => {
+        if (hasIt) {
+          this.cb.onToast?.(`🛍️ You already have ${item.icon} ${item.name} in your bag — gift it during flirting!`);
+          return;
+        }
+        this.sfx.playChime(true);
+        if (this.cb.onBuyGift) this.cb.onBuyGift(item);
+        this.openStoreMenu(storeTheme, storeName); // refresh OWNED badge!
       });
       this.dom.drinkList.appendChild(btn);
     });

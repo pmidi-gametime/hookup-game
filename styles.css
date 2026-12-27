@@ -299,6 +299,58 @@ html, body {
   filter: brightness(1.08);
 }
 
+.save-resume-box {
+  background: rgba(72, 229, 255, 0.10);
+  border: 1.5px solid rgba(72, 229, 255, 0.45);
+  border-radius: 16px;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+}
+
+.save-resume-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  margin-bottom: 4px;
+}
+
+.save-resume-summary {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #edf4ff;
+  margin-bottom: 10px;
+}
+
+.save-resume-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.save-resume-actions .btn-start {
+  margin-bottom: 0;
+}
+
+.btn-new-game {
+  width: 100%;
+  padding: 11px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: #edf2ff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-new-game:hover {
+  background: rgba(255, 79, 216, 0.18);
+  border-color: var(--pink);
+}
+
 .title-controls-strip {
   display: flex;
   flex-wrap: wrap;

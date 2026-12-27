@@ -1,4 +1,4 @@
-import { BAR_MENUS } from "./social.js?v=30";
+import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=45";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -1013,9 +1013,10 @@ export class CourtingSystem {
       : prof.label;
 
     const locTag = inBar ? inBar.name : "Street";
+    const supTag = (npc.isSuperficial && !npc.giftReceived && !this.confrontationMode) ? " · 🛍️ High-Maintenance" : "";
     this.dom.courtNpcSub.textContent = this.confrontationMode
       ? `${locTag} · NYC Hothead · Picking a Fight!`
-      : `${locTag} · ${drunkState} · ${moodLabel}`;
+      : `${locTag} · ${drunkState} · ${moodLabel}${supTag}`;
 
     this.dom.courtSpeakerTag.textContent = speaker === "player" ? "YOU SAY:" : `${npc.name.toUpperCase()} SAYS:`;
     this.dom.courtSpeakerTag.classList.toggle("player-turn", speaker === "player");
@@ -1192,6 +1193,61 @@ export class CourtingSystem {
       }
     }
 
+    // SUPERFICIAL / GIFT FLIRT OPTIONS! Buy store gifts to skyrocket chemistry & vibe!
+    const ownedGifts = this.cb.getPlayer().gifts || [];
+    const desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
+    if (prof.tier !== "not_into_you" && !npc.giftReceived) {
+      if (desiredGift && ownedGifts.includes(desiredGift.id)) {
+        // Player actually bought the EXACT gift this superficial NPC wanted!
+        choices.push({
+          label: `🎁 "Got you a ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!" (+Huge Chemistry!)`,
+          cls: "hookup",
+          onClick: () => this._giveStoreGift(npc, desiredGift, true)
+        });
+      } else if (ownedGifts.length > 0) {
+        // Player has a store gift in their bag they can give to impress this NPC!
+        const giftObj = ALL_GIFTS_BY_ID[ownedGifts[0]];
+        if (giftObj) {
+          choices.push({
+            label: `🎁 "Surprise—brought you a ${giftObj.icon} ${giftObj.name}!" (+Chemistry & Vibe)`,
+            cls: "hookup",
+            onClick: () => this._giveStoreGift(npc, giftObj, npc.isSuperficial && npc.desiredGiftId === giftObj.id)
+          });
+        }
+      } else if (npc.isSuperficial && desiredGift && !readyForApt) {
+        // Superficial NPC asks you to go buy them a specific luxury item at a Midtown store!
+        const askGiftLine = npc.askedForGift
+          ? `Remind me—you wanted that ${desiredGift.name} from ${desiredGift.storeName}?`
+          : "Talk is cheap in Midtown—what can I buy you from a store to impress you?";
+        choices.push({
+          label: `🛍️ "${askGiftLine}"`,
+          cls: "flirt",
+          onClick: () => {
+            this._speakThenAdvance(askGiftLine, () => {
+              if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+                this.close();
+                return;
+              }
+              npc.askedForGift = true;
+              this.npcExpr = "blush";
+              this.sfx.playChime(true);
+              const demand = `Ooh, finally someone with taste! Go buy me a ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName} and bring it back—I'll be WAY more into you ♥`;
+              this._renderState("npc", demand, false);
+              this.dom.courtChoices.innerHTML = "";
+              const goBtn = document.createElement("button");
+              goBtn.className = "dlg-choice-btn hookup";
+              goBtn.textContent = `1. 🛍️ Go Buy ${desiredGift.name} at ${desiredGift.storeName} →`;
+              goBtn.addEventListener("click", () => {
+                this.close();
+                this.cb.onToast?.(`🛍️ ${npc.name} wants ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!`);
+              });
+              this.dom.courtChoices.appendChild(goBtn);
+            });
+          }
+        });
+      }
+    }
+
     // Add varied multi-location Drink / Bar action BEFORE filling remaining flirt slots so it's never cut!
     let drinkAction = null;
     if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
@@ -1358,6 +1414,30 @@ export class CourtingSystem {
         this._showSingleCloseButton("1. Walk away →");
       }
     }, "angry");
+  }
+
+  _giveStoreGift(npc, gift, isExactMatch) {
+    const spoken = `Surprise—picked up this ${gift.name} from ${gift.storeName} just for you ♥`;
+    this._speakThenAdvance(spoken, () => {
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
+      this.cb.onConsumeGift?.(gift.id);
+      npc.giftReceived = true;
+      const chemGain = isExactMatch ? 30 : 16;
+      const vibeGain = isExactMatch ? 44 : 26;
+      npc.chemistry = Math.min(98, npc.chemistry + chemGain);
+      npc.vibe = Math.min(100, npc.vibe + vibeGain);
+      this.npcExpr = "smitten";
+      this.playerExpr = "blush";
+      this.sfx.playSparkleWin();
+      const reply = isExactMatch
+        ? `OMG STOP EVERYTHING!! You actually bought me the ${gift.icon} ${gift.name}?! Okay, NOW you're speaking my love language!! ♥♥`
+        : `Whoa—a ${gift.icon} ${gift.name} from ${gift.storeName}?! Okay, you definitely know how to spoil somebody ♥`;
+      this._renderState("npc", reply, true);
+      this.cb.onToast?.(`🎁 Gifted ${gift.icon} ${gift.name} to ${npc.name}! (+${chemGain}% Chemistry, +${vibeGain}% Vibe)`);
+    });
   }
 
   _triggerHostileSnap(npc) {

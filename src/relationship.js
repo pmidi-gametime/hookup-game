@@ -1,4 +1,4 @@
-import { drawCharacterHeadshot } from "./courting.js?v=44";
+import { drawCharacterHeadshot } from "./courting.js?v=45";
 
 // ============================================================================
 // HOOKUP — Serious Relationship Progression (Phases 1 -> 2 -> 3 Marriage Boss!)
@@ -316,13 +316,17 @@ export class RelationshipSystem {
   // Compatibility assessment for Phase 3 ("know if they are the right person or not"!)
   getCompatibility(npc) {
     if (!npc) return { level: "mid", label: "Work In Progress ♥♥", good: true };
-    if (npc.chemistry >= 64) {
+    const supNote = npc.isSuperficial ? " · Superficial Flake ⚠️" : "";
+    if (npc.chemistry >= 64 && !npc.isSuperficial) {
       return { level: "soulmate", label: "Soulmate Match ♥♥♥ (Truly Right For You!)", good: true };
     }
-    if (npc.chemistry >= 38) {
+    if (npc.chemistry >= 38 && !npc.isSuperficial) {
       return { level: "mid", label: "Real Work Required ♥♥ (Can Work With Compromise)", good: true };
     }
-    return { level: "red_flag", label: "Major Red Flags ⚠️ (Incompatible — Think Twice!)", good: false };
+    if (npc.isSuperficial) {
+      return { level: "red_flag", label: `High-Maintenance / Superficial ⚠️ (Loves Gifts, Flakes on Dates!)`, good: false };
+    }
+    return { level: "red_flag", label: `Major Red Flags ⚠️ (Incompatible — Think Twice!)${supNote}`, good: false };
   }
 
   // Start Phase 1: Evolving beyond a fling after 3+ hookups (or Pause Menu test!)
@@ -355,8 +359,9 @@ export class RelationshipSystem {
     const npc = this.activePartner;
     if (!npc) return;
     const pick = PHASE1_MEETUPS[(this.phaseStepsDone + Math.floor(Math.random() * 2)) % PHASE1_MEETUPS.length];
-    // ~38% chance the partner flakes on a meetup (tests trust & commitment!)
-    const willFlake = this.phaseStepsDone === 1 ? (Math.random() < 0.65) : (Math.random() < 0.30);
+    // Superficial gift-demanding partners USUALLY flake on dates (~85%!) vs normal ~35%!
+    const flakeOdds = npc.isSuperficial ? 0.85 : (this.phaseStepsDone === 1 ? 0.65 : 0.30);
+    const willFlake = Math.random() < flakeOdds;
     this.currentMeetup = {
       ...pick,
       timeName: TIME_NAMES[pick.timeIdx],
@@ -941,11 +946,14 @@ export class RelationshipSystem {
   openPhase1FlakeModal(m) {
     const npc = this.activePartner;
     this.sfx.playChime(false);
+    const flakeText = npc.isSuperficial
+      ? `[TEXT FROM ${npc.name.toUpperCase()}]: Omg sooo sorry babe!! Got invited to a VIP rooftop sample sale 😭 I totally flaked! Buy me something cute from SoHo Boutique to make it up to me??`
+      : `[TEXT FROM ${npc.name.toUpperCase()}]: Omg sooo sorry babe!! My subway got stuck / my friend had a huge meltdown 😭 I totally flaked—can we please make it up next date??`;
     this._openModal({
-      badge: "📱 PHASE 1: THEY FLAKED!!",
+      badge: npc.isSuperficial ? "📱 PHASE 1: SUPERFICIAL FLAKE!!" : "📱 PHASE 1: THEY FLAKED!!",
       title: `Stood Up at ${m.buildingName}?!`,
       sub: `You arrived on time (${m.timeName}) — ${npc.name} is nowhere to be found!`,
-      speech: `[TEXT FROM ${npc.name.toUpperCase()}]: Omg sooo sorry babe!! My subway got stuck / my friend had a huge meltdown 😭 I totally flaked—can we please make it up next date??`,
+      speech: flakeText,
       npcExpr: "unimpressed",
       playerExpr: "angry",
       choices: [
