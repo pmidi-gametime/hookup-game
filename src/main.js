@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=45";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
-import { NPCManager } from "./npcs.js?v=46";
+import { NPCManager } from "./npcs.js?v=47";
 import { SocialSystem } from "./social.js?v=46";
 import { SoundFX } from "./audio.js?v=43";
 import { HookupMinigame } from "./minigame.js?v=43";
@@ -264,8 +264,13 @@ function advanceToNextDay(announce = true) {
   if (typeof saveGame === "function") saveGame(true);
   if (announce) {
     if (woken.length > 0) {
-      const names = woken.map((n) => n.name).join(", ");
-      showToast(`☀️ Good morning — Day ${currentDay}! ${names} finally woke up hungover!`);
+      const marriedWoken = woken.find((n) => n.relStage === "married");
+      if (marriedWoken) {
+        showToast(`☀️ Good morning — Day ${currentDay}! Your spouse ${marriedWoken.name} woke up hungover and is running to find you! 💍🏃`);
+      } else {
+        const names = woken.map((n) => n.name).join(", ");
+        showToast(`☀️ Good morning — Day ${currentDay}! ${names} finally woke up hungover!`);
+      }
     } else {
       showToast(`☀️ Good morning — Day ${currentDay} in Manhattan!`);
     }
@@ -929,8 +934,13 @@ const courting = new CourtingSystem(dom, sfx, {
     if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
     if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
     updateDateBanner();
+    saveGame(true);
     sfx.playBoing();
-    showToast(`🥴 Too many drinks! ${npc.name} passed out on the floor until Day ${currentDay + 1}! (Press [T] to cycle to Bright Day)`);
+    if (npc.relStage === "married") {
+      showToast(`💍🥴 Your spouse ${npc.name} had too many drinks and passed out until Day ${currentDay + 1}! They'll run to find you tomorrow!`);
+    } else {
+      showToast(`🥴 Too many drinks! ${npc.name} passed out on the floor until Day ${currentDay + 1}! (Press [T] to cycle to Bright Day)`);
+    }
     if (gameStarted && !isPaused) safePointerLock();
   },
   onStartFight: (npc) => beginDialogBrawl(npc),
@@ -983,8 +993,13 @@ const social = new SocialSystem(dom, sfx, {
     npcManager.passOutNpc(buddyNpc, currentDay);
     if (player.drinkingBuddy === buddyNpc) player.drinkingBuddy = null;
     updateDateBanner();
+    saveGame(true);
     sfx.playSparkleWin();
-    showToast(`🏆 YOU OUTDRANK ${buddyNpc.name}!! They passed out cold on the floor until Day ${currentDay + 1}! 🍻`);
+    if (buddyNpc.relStage === "married") {
+      showToast(`💍🥴 Your spouse ${buddyNpc.name} had too many drinks and passed out until Day ${currentDay + 1}! They'll run to find you tomorrow!`);
+    } else {
+      showToast(`🏆 YOU OUTDRANK ${buddyNpc.name}!! They passed out cold on the floor until Day ${currentDay + 1}! 🍻`);
+    }
     if (gameStarted && !isPaused) safePointerLock();
   },
   onServeDateDrink: (dateNpc, barId, drink, isFav) => {
@@ -1341,8 +1356,10 @@ function loadSavedGame(data) {
       } else if (rp.phase === 4) {
         relationship.marriedPartner = partner;
         partner.relStage = "married";
-        partner.mood = "spouse_follow";
-        partner.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+        if (partner.action !== "passed_out") {
+          partner.mood = "spouse_follow";
+          partner.pos.set(player.pos.x + 1.4, player.pos.y, player.pos.z + 1.4);
+        }
       }
     }
   }
@@ -2621,7 +2638,7 @@ function loop(now) {
           }
         } else {
           // Normal payback landed -> NPC calms down & stops chasing you!
-          attacker.mood = "chill";
+          attacker.mood = attacker.relStage === "married" ? "spouse_follow" : "chill";
           attacker.vibe = Math.max(attacker.vibe, 35);
           attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
           attacker.barkType = "normal";

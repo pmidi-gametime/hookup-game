@@ -856,14 +856,29 @@ export class NPCManager {
       if (npc.action === "passed_out" && newDay > (npc.passedOutDay || 0)) {
         npc.action = "get_up";
         npc.actionTime = 0;
-        npc.actionDur = 1.85;
-        npc.mood = "chill";
+        npc.actionDur = npc.relStage === "married" ? 1.45 : 1.85;
         npc.drunk = 0.18;
         npc.drinksBought = 0;
+        npc.drinkLimit = 3 + Math.floor(Math.random() * 3);
         npc.passedOutDay = 0;
-        npc.barkText = "Ughh... my head... did I pass out on the bar floor?!";
-        npc.barkType = "drunk";
-        npc.barkTimer = 6.0;
+        npc.followStuckTime = 0;
+        if (npc.relStage === "married") {
+          npc.mood = "spouse_follow";
+          npc.spouseSeekingPlayer = true;
+          npc.barkText = "Ughh... my head!! Where's my spouse?! Running to find you, babe!! 💍🏃";
+          npc.barkType = "flirt";
+          npc.barkTimer = 6.5;
+        } else if (npc.relStage === "phase2_cohab" || npc.relStage === "phase3_engaged") {
+          npc.mood = "cohab_partner";
+          npc.barkText = "Ughh... my head... heading back to our loft!";
+          npc.barkType = "drunk";
+          npc.barkTimer = 6.0;
+        } else {
+          npc.mood = "chill";
+          npc.barkText = "Ughh... my head... did I pass out on the bar floor?!";
+          npc.barkType = "drunk";
+          npc.barkTimer = 6.0;
+        }
         woken.push(npc);
       }
     }
@@ -1350,41 +1365,85 @@ export class NPCManager {
           }
 
           const onRoad = Math.abs(npc.pos.x) < 7.5 || Math.abs(npc.pos.z) < 7.5;
-          targetSpeed = distPlayer > 7.5 ? 7.6 : (onRoad || dy > 1.2) ? 6.4 : 4.8;
+          if (npc.spouseSeekingPlayer) {
+            targetSpeed = 8.6; // visibly sprinting across Midtown to find their spouse!
+          } else {
+            targetSpeed = distPlayer > 7.5 ? 7.6 : (onRoad || dy > 1.2) ? 6.4 : 4.8;
+          }
         }
 
-        const farBehind = distPlayer > 22 || (dy > 4.6 && distPlayer > 11);
-        if (farBehind || (npc.followStuckTime || 0) > 1.85) {
-          const back = 2.0 + slotIdx * 0.65;
-          const lat = (slotIdx === 0 ? -0.75 : 0.75);
-          const fwdX = Math.sin(player.yaw);
-          const fwdZ = Math.cos(player.yaw);
-          const rightX = Math.cos(player.yaw);
-          const rightZ = -Math.sin(player.yaw);
-          npc.pos.set(
-            player.pos.x - fwdX * back + rightX * lat,
-            player.pos.y + 0.05,
-            player.pos.z - fwdZ * back + rightZ * lat
-          );
-          npc.vel.set(0, 0, 0);
-          npc.followStuckTime = 0;
-          npc.steerDir = -(npc.steerDir || 1);
-          this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+        // Spouse who just woke up from passing out reunites with player!
+        if (npc.spouseSeekingPlayer && dy < 1.5 && distPlayer < 3.4) {
+          npc.spouseSeekingPlayer = false;
+          npc.barkText = "Found you, babe!! Never letting you pour me that many shots again! 💍";
+          npc.barkType = "flirt";
+          npc.barkTimer = 5.5;
+        }
+
+        const farDistLimit = npc.spouseSeekingPlayer ? 48 : 22;
+        const farBehind = distPlayer > farDistLimit || (dy > 4.6 && distPlayer > (npc.spouseSeekingPlayer ? 15 : 11));
+        const stuckLimit = npc.spouseSeekingPlayer ? 2.4 : 1.85;
+        if (farBehind || (npc.followStuckTime || 0) > stuckLimit) {
+          if (npc.spouseSeekingPlayer) {
+            // Drop spouse ~10.5m away on your floor/street so you visibly watch them run right up to you!
+            const pLoc = this.world.getLocationAt(player.pos);
+            const pb = pLoc.building;
+            if (pb && pLoc.floor === "ground") {
+              const inDoor = this._getDoorPoint(pb, true);
+              npc.pos.set(inDoor.x, pb.floor1Y + 0.05, inDoor.z);
+            } else if (pb && pLoc.floor === "apartment") {
+              npc.pos.set(pb.cx + 5.8, pb.floor2Y + 0.05, pb.cz - 8.8);
+            } else if (pb && pLoc.floor === "roof") {
+              npc.pos.set(pb.cx + 8.8, pb.roofY + 0.05, pb.cz - 1.4);
+            } else {
+              const fwdX = Math.sin(player.yaw);
+              const fwdZ = Math.cos(player.yaw);
+              const rightX = Math.cos(player.yaw);
+              const rightZ = -Math.sin(player.yaw);
+              npc.pos.set(
+                player.pos.x + fwdX * 9.5 + rightX * 2.5,
+                player.pos.y + 0.05,
+                player.pos.z + fwdZ * 9.5 + rightZ * 2.5
+              );
+            }
+            npc.vel.set(0, 0, 0);
+            npc.followStuckTime = 0;
+            npc.steerDir = -(npc.steerDir || 1);
+            this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+          } else {
+            const back = 2.0 + slotIdx * 0.65;
+            const lat = (slotIdx === 0 ? -0.75 : 0.75);
+            const fwdX = Math.sin(player.yaw);
+            const fwdZ = Math.cos(player.yaw);
+            const rightX = Math.cos(player.yaw);
+            const rightZ = -Math.sin(player.yaw);
+            npc.pos.set(
+              player.pos.x - fwdX * back + rightX * lat,
+              player.pos.y + 0.05,
+              player.pos.z - fwdZ * back + rightZ * lat
+            );
+            npc.vel.set(0, 0, 0);
+            npc.followStuckTime = 0;
+            npc.steerDir = -(npc.steerDir || 1);
+            this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+          }
         }
 
         if (npc.barkTimer <= 0) {
-          const lines = npc.mood === "spouse_follow"
-            ? ["Love walking Midtown with you, babe 💍", "Don't even THINK about flirting with anyone! 💍", "We have food at home, you know! ♥", "Hold my hand crossing 5th Ave! 💍"]
-            : npc.mood === "buddy_drinks"
-              ? ["Lead me to O'Malley's or The Velvet Tap! 🍺", "Let's see who passes out first! 🍻", "First round's gonna hit crazy! 🥃"]
-              : npc.mood === "bar_date"
-                ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
-                : npc.mood === "threesome_recruit"
-                  ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
-                  : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
+          const lines = npc.spouseSeekingPlayer
+            ? ["Babe!! Wait up, I just woke up!! 💍🏃", "Running to find you, babe!! 💍🏃", "Don't leave me at the bar again!! 💍🏃"]
+            : npc.mood === "spouse_follow"
+              ? ["Love walking Midtown with you, babe 💍", "Don't even THINK about flirting with anyone! 💍", "We have food at home, you know! ♥", "Hold my hand crossing 5th Ave! 💍"]
+              : npc.mood === "buddy_drinks"
+                ? ["Lead me to O'Malley's or The Velvet Tap! 🍺", "Let's see who passes out first! 🍻", "First round's gonna hit crazy! 🥃"]
+                : npc.mood === "bar_date"
+                  ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
+                  : npc.mood === "threesome_recruit"
+                    ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
+                    : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
           npc.barkText = lines[Math.floor(Math.random() * lines.length)];
           npc.barkType = npc.mood === "buddy_drinks" ? "drunk" : "flirt";
-          npc.barkTimer = 5.4;
+          npc.barkTimer = npc.spouseSeekingPlayer ? 3.2 : 5.4;
         }
       } else if (npc.mood === "hostile" && distPlayer < 22 && Math.abs(player.pos.y - npc.pos.y) < 2.2) {
         if (distPlayer > 1.75) {
@@ -1402,8 +1461,8 @@ export class NPCManager {
           }
         }
         if (distPlayer > 20) {
-          npc.mood = "chill";
-          this._rejoinNetwork(npc);
+          npc.mood = npc.relStage === "married" ? "spouse_follow" : "chill";
+          if (npc.mood === "chill") this._rejoinNetwork(npc);
         }
       } else {
         // === AUTHENTIC NYC FOOT TRAFFIC & CLEAN INDOOR ROUTING ===
