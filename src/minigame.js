@@ -1,6 +1,6 @@
 // ============================================================================
 // HOOKUP — Apartment Bed Comedy Minigames (Stylized Arcade Canvas 2D)
-// 1. Man:   "Steaming Bun" timing game (Hot Dog into swaying steaming bun -> ketchup squirts!)
+// 1. Man:   "Steaming Bun" timing game (Hot Dog into swaying steaming bun 3x -> mayo squirts!)
 // 2. Woman: "Cucumber Wash" W/S rhythm game (starts slow, speeds up -> sparkling soap finish!)
 // ============================================================================
 
@@ -124,12 +124,12 @@ export class HookupMinigame {
     if (this.onComplete) this.onComplete(pName, bName, skipped, { mode, drink, ...(extra || {}) });
   }
 
-  // ==================== MINIGAME 1: HOT DOG & STEAMING BUN (3x SLIDE IN/OUT -> KETCHUP!) ====================
+  // ==================== MINIGAME 1: HOT DOG & STEAMING BUN (3x SLIDE IN/OUT -> MAYO!) ====================
   _initHotDogState() {
     const W = this.canvas.width;
     const H = this.canvas.height;
     this.state = {
-      phase: "aim", // aim | launch | miss | slip_in | slip_out | ketchup | done
+      phase: "aim", // aim | launch | miss | slip_in | slip_out | mayo | done
       t: 0,
       hitsDone: 0,
       hitsGoal: 3,
@@ -164,24 +164,24 @@ export class HookupMinigame {
     this.sfx.playWhoosh(1.1);
   }
 
-  _spawnKetchupSplatters() {
+  _spawnMayoSplatters() {
     const W = this.canvas.width;
     const H = this.canvas.height;
     const s = this.state;
     s.splatters = [];
-    for (let i = 0; i < 16; i++) {
-      const cx = W * 0.14 + Math.random() * W * 0.72;
-      const cy = H * 0.14 + Math.random() * H * 0.68;
+    for (let i = 0; i < 18; i++) {
+      const cx = W * 0.12 + Math.random() * W * 0.76;
+      const cy = H * 0.12 + Math.random() * H * 0.70;
       const blobs = Array.from({ length: 6 }, () => ({
         ang: Math.random() * Math.PI * 2,
-        dist: 10 + Math.random() * 28,
-        r: 7 + Math.random() * 14
+        dist: 11 + Math.random() * 30,
+        r: 8 + Math.random() * 15
       }));
       s.splatters.push({
         x: cx,
         y: cy,
-        r: 18 + Math.random() * 26,
-        delay: i * 0.055,
+        r: 20 + Math.random() * 26,
+        delay: i * 0.05,
         drip: 0,
         dripSpeed: 18 + Math.random() * 34,
         blobs
@@ -267,12 +267,12 @@ export class HookupMinigame {
             : "SLIDING OUT... ONE LAST TIME FOR THE FINALE!";
           s.feedbackTimer = 1.4;
         } else {
-          // 3RD TIME'S THE CHARM — KETCHUP SQUIRT FINALE!!
-          s.phase = "ketchup";
+          // 3RD TIME'S THE CHARM — CREAMY MAYO SQUIRT FINALE!!
+          s.phase = "mayo";
           s.phaseTimer = 0;
-          s.feedback = "SPLASH!! 3 / 3 PERFECT FIT! ★";
+          s.feedback = "SPLASH!! EXTRA MAYO — 3 / 3 PERFECT FIT! ★";
           s.feedbackTimer = 2.4;
-          this._spawnKetchupSplatters();
+          this._spawnMayoSplatters();
           this.sfx.playSquirt();
           setTimeout(() => { if (this.active) this.sfx.playSquirt(); }, 220);
           setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 460);
@@ -299,7 +299,7 @@ export class HookupMinigame {
           s.dogY = launchY;
         }
       }
-    } else if (s.phase === "ketchup") {
+    } else if (s.phase === "mayo") {
       s.phaseTimer += dt;
       for (const sp of s.splatters) {
         if (s.phaseTimer > sp.delay) {
@@ -455,17 +455,26 @@ export class HookupMinigame {
     });
     ctx.restore();
 
-    // KETCHUP SQUIRT SPLATTERS ACROSS THE SCREEN!!
-    if (s.phase === "ketchup" || s.phase === "done") {
+    // THICK CREAMY MAYO SQUIRT SPLATTERS & DRIPS ACROSS THE SCREEN!!
+    if (s.phase === "mayo" || s.phase === "done") {
       for (const sp of s.splatters) {
         if (s.phaseTimer < sp.delay) continue;
         const grow = Math.min(1, (s.phaseTimer - sp.delay) * 9);
         ctx.save();
-        ctx.fillStyle = "#e01b24";
+        // Warm creamy mayonnaise outer shadow rim so thick dollops pop cleanly
+        ctx.fillStyle = "rgba(232, 224, 196, 0.96)";
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y + 2, (sp.r + 2) * grow, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(sp.x - sp.r * 0.28, sp.y, sp.r * 0.56, sp.drip * grow + 2, 9);
+        ctx.fill();
+
+        // Rich ivory-white mayo dollop & blobs
+        ctx.fillStyle = "#fffdf2";
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, sp.r * grow, 0, Math.PI * 2);
         ctx.fill();
-        // Ketchup drip running down the screen!
         ctx.beginPath();
         ctx.roundRect(sp.x - sp.r * 0.24, sp.y, sp.r * 0.48, sp.drip * grow, 8);
         ctx.fill();
@@ -474,10 +483,10 @@ export class HookupMinigame {
           ctx.arc(sp.x + Math.cos(b.ang) * b.dist * grow, sp.y + Math.sin(b.ang) * b.dist * grow, b.r * grow, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Glossy wet ketchup shine
-        ctx.fillStyle = "rgba(255, 195, 195, 0.55)";
+        // Glossy wet mayo highlight sheen
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
         ctx.beginPath();
-        ctx.arc(sp.x - sp.r * 0.28, sp.y - sp.r * 0.28, sp.r * 0.22 * grow, 0, Math.PI * 2);
+        ctx.arc(sp.x - sp.r * 0.26, sp.y - sp.r * 0.26, sp.r * 0.24 * grow, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
