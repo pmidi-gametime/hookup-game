@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=30";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=31";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -300,7 +300,114 @@ export class NPCManager {
     return new THREE.Vector3(ax + (Math.random() - 0.5) * 2.4, 0.22, az + (Math.random() - 0.5) * 2.4);
   }
 
+  // Helper: point cleanly outside or inside a building's swinging/sliding street door
+  _getDoorPoint(b, inside = false) {
+    const dist = inside ? -1.9 : 2.1;
+    const p = b.doorPos.clone();
+    if (b.doorSide === "south") p.z += dist;
+    else if (b.doorSide === "north") p.z -= dist;
+    else if (b.doorSide === "east") p.x += dist;
+    else if (b.doorSide === "west") p.x -= dist;
+    return p;
+  }
+
+  // Intelligent multi-building, doorway, & switchback stairwell router for following dates (1 or 2 partners!)
+  _computeSmartFollowTarget(npc, player, followSlotIdx) {
+    const npcLoc = this.world.getLocationAt(npc.pos);
+    const pLoc = this.world.getLocationAt(player.pos);
+    const nb = npcLoc.building;
+    const pb = pLoc.building;
+
+    // Staggered formation slot behind player so 2 partners in a 3-way don't collide with each other!
+    const sideSign = followSlotIdx === 0 ? -1 : 1;
+    const backDist = 1.9 + followSlotIdx * 0.45;
+    const sideDist = followSlotIdx === 0 ? 0.65 : 0.95;
+    const fwdX = Math.sin(player.yaw);
+    const fwdZ = Math.cos(player.yaw);
+    const rightX = Math.cos(player.yaw);
+    const rightZ = -Math.sin(player.yaw);
+    const playerSlot = new THREE.Vector3(
+      player.pos.x - fwdX * backDist + rightX * sideSign * sideDist,
+      player.pos.y,
+      player.pos.z - fwdZ * backDist + rightZ * sideSign * sideDist
+    );
+
+    // Helper: route inside a building between 1F <-> 2F Apartment <-> Rooftop via exact stairwell waypoints!
+    const routeStairs = (b, fromFloor, wantUp) => {
+      const f1Entry = new THREE.Vector3(b.cx + 6.3, b.floor1Y, b.cz - 0.8);
+      const land2F = new THREE.Vector3(b.cx + 6.3, b.floor2Y, b.cz - 9.4);
+      const aptExit2F = new THREE.Vector3(b.cx + 3.6, b.floor2Y, b.cz - 8.6);
+      const f2Start = new THREE.Vector3(b.cx + 9.0, b.floor2Y, b.cz - 9.4);
+      const roofExit = new THREE.Vector3(b.cx + 9.0, b.roofY, b.cz - 0.8);
+
+      if (fromFloor === "ground" && wantUp) {
+        // Approach Flight 1 mouth first, then climb straight north to 2F landing!
+        if (npc.pos.x < b.cx + 4.9 || npc.pos.z > b.cz - 0.4) return f1Entry;
+        return land2F;
+      }
+      if (fromFloor === "apartment" && wantUp) {
+        // Walk to Flight 2 north start, then climb straight south to rooftop!
+        if (npc.pos.x < b.cx + 7.6 || npc.pos.z > b.cz - 8.2) return f2Start;
+        return roofExit;
+      }
+      if (fromFloor === "roof" && !wantUp) {
+        // Walk to Flight 2 top mouth on roof, then descend north to 2F landing!
+        if (npc.pos.x < b.cx + 7.6 || npc.pos.z < b.cz - 2.2) return roofExit;
+        return f2Start;
+      }
+      if (fromFloor === "apartment" && !wantUp) {
+        // Walk to Flight 1 top landing on 2F, then descend south to 1F!
+        if (npc.pos.x < b.cx + 4.9 || npc.pos.z > b.cz - 8.0) return land2F;
+        return f1Entry;
+      }
+      return aptExit2F;
+    };
+
+    // CASE 1: Same building!
+    if (nb && pb && nb.id === pb.id) {
+      if (npcLoc.floor === pLoc.floor) {
+        // If NPC just stepped off 2F landing onto 2F apartment, guide cleanly past stair rail into room
+        if (npcLoc.floor === "apartment" && npc.pos.x > nb.cx + 4.8 && player.pos.x < nb.cx + 4.5) {
+          return new THREE.Vector3(nb.cx + 3.5, nb.floor2Y, nb.cz - 8.6);
+        }
+        return playerSlot;
+      }
+      const floorRank = { ground: 0, apartment: 1, roof: 2 };
+      const wantUp = (floorRank[pLoc.floor] ?? 0) > (floorRank[npcLoc.floor] ?? 0);
+      return routeStairs(nb, npcLoc.floor, wantUp);
+    }
+
+    // CASE 2: NPC is inside a building `nb`, but player left it (outside or in another building)
+    if (nb && (!pb || pb.id !== nb.id)) {
+      if (npcLoc.floor !== "ground") {
+        return routeStairs(nb, npcLoc.floor, false);
+      }
+      const outDoor = this._getDoorPoint(nb, false);
+      const inDoor = this._getDoorPoint(nb, true);
+      // Aim through the interior door threshold first, then straight outside!
+      if (Math.hypot(npc.pos.x - inDoor.x, npc.pos.z - inDoor.z) > 2.0 && Math.hypot(npc.pos.x - nb.doorPos.x, npc.pos.z - nb.doorPos.z) > 2.2) {
+        return inDoor;
+      }
+      return outDoor;
+    }
+
+    // CASE 3: NPC is outside, player entered building `pb`!
+    if (!nb && pb) {
+      const outDoor = this._getDoorPoint(pb, false);
+      const inDoor = this._getDoorPoint(pb, true);
+      // Walk to outside door approach (opens sliding/swinging door!), then walk right inside!
+      if (Math.hypot(npc.pos.x - pb.doorPos.x, npc.pos.z - pb.doorPos.z) > 2.6) {
+        return outDoor;
+      }
+      return inDoor;
+    }
+
+    // CASE 4: Both outside on streets/sidewalks!
+    return playerSlot;
+  }
+
   update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach) {
+    let followSlotCounter = 0;
     for (const npc of this.npcs) {
       if (npc.carImmunity > 0) npc.carImmunity -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
@@ -500,23 +607,63 @@ export class NPCManager {
           npc.barkTimer = 5.2;
         }
       } else if (isFollowing) {
-        const dy = player.pos.y - npc.pos.y;
-        const followStopDist = npc.mood === "apt_date" ? 2.4 : 2.2;
-        if (distPlayer > followStopDist) {
-          moveDirX = toPlayerX / distPlayer;
-          moveDirZ = toPlayerZ / distPlayer;
-          targetSpeed = distPlayer > 6.5 ? 6.5 : 4.4;
+        const slotIdx = followSlotCounter++;
+        const followTarget = this._computeSmartFollowTarget(npc, player, slotIdx);
+        const fx = followTarget.x - npc.pos.x;
+        const fz = followTarget.z - npc.pos.z;
+        const fDist = Math.hypot(fx, fz);
+        const dy = Math.abs(player.pos.y - npc.pos.y);
+
+        // Only pause when actually on the same floor AND close to player!
+        const arrivedAtPlayer = dy < 1.5 && distPlayer < (2.1 + slotIdx * 0.45);
+        if (!arrivedAtPlayer && fDist > 0.35) {
+          moveDirX = fx / fDist;
+          moveDirZ = fz / fDist;
+
+          // Obstacle sidestep steering if briefly rubbing against a bar counter, doorframe, or corner!
+          if ((npc.followStuckTime || 0) > 0.35) {
+            const steerSign = (npc.steerDir || 1);
+            const ang = steerSign * 0.95; // ~55 deg smooth slide around obstacle
+            const c = Math.cos(ang);
+            const s = Math.sin(ang);
+            const sx = moveDirX * c - moveDirZ * s;
+            const sz = moveDirX * s + moveDirZ * c;
+            moveDirX = sx;
+            moveDirZ = sz;
+          }
+
+          // Sprint briskly when catching up, crossing streets, or climbing stairs!
+          const onRoad = Math.abs(npc.pos.x) < 7.5 || Math.abs(npc.pos.z) < 7.5;
+          targetSpeed = distPlayer > 7.5 ? 7.6 : (onRoad || dy > 1.2) ? 6.4 : 4.8;
         }
-        // Smoothly warp up stairs if player sprints ahead vertically
-        if (Math.abs(dy) > 3.2 && distPlayer < 10) {
-          npc.pos.lerp(new THREE.Vector3(player.pos.x - 1.1, player.pos.y, player.pos.z - 1.1), 0.14);
+
+        // Fail-safe intelligent catch-up: if truly stuck (>1.8s) or player sprinted >22m away / jumped rooftops,
+        // smoothly reposition right behind the player on their exact floor so dates/3-ways NEVER get lost!
+        const farBehind = distPlayer > 22 || (dy > 4.6 && distPlayer > 11);
+        if (farBehind || (npc.followStuckTime || 0) > 1.85) {
+          const back = 2.0 + slotIdx * 0.65;
+          const lat = (slotIdx === 0 ? -0.75 : 0.75);
+          const fwdX = Math.sin(player.yaw);
+          const fwdZ = Math.cos(player.yaw);
+          const rightX = Math.cos(player.yaw);
+          const rightZ = -Math.sin(player.yaw);
+          npc.pos.set(
+            player.pos.x - fwdX * back + rightX * lat,
+            player.pos.y + 0.05,
+            player.pos.z - fwdZ * back + rightZ * lat
+          );
+          npc.vel.set(0, 0, 0);
+          npc.followStuckTime = 0;
+          npc.steerDir = -(npc.steerDir || 1);
+          this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
         }
+
         if (npc.barkTimer <= 0) {
           const lines = npc.mood === "bar_date"
             ? ["Lead me to a bar! 🍸", "The Velvet Tap or O'Malley's? 🍸", "Can't wait for that drink!"]
             : npc.mood === "threesome_recruit"
               ? ["Lead me back to your friend! ♥♥", "A 3-way in Midtown?! Let's go! ♥♥", "Where are they waiting? ♥♥"]
-              : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Watch out for cabs! ♥"];
+              : ["Lead the way ♥", "Any nearby 2F Apartment! ♥", "Right behind you! ♥"];
           npc.barkText = lines[Math.floor(Math.random() * lines.length)];
           npc.barkType = "flirt";
           npc.barkTimer = 4.8;
@@ -668,7 +815,17 @@ export class NPCManager {
       const actualMoved = Math.hypot(npc.pos.x - prevX, npc.pos.z - prevZ) / Math.max(0.001, dt);
       npc.speed = actualMoved < 0.18 ? 0 : Math.min(targetSpeed, actualMoved);
 
-      // If an NPC is walking into a counter/wall and stuck, immediately pick a clean new waypoint
+      // Track stuck time for following NPCs (drives obstacle sidestep & fail-safe catch-up!)
+      if (isFollowing) {
+        if (targetSpeed > 0.5 && actualMoved < 0.45) {
+          npc.followStuckTime = (npc.followStuckTime || 0) + dt;
+          if (!npc.steerDir) npc.steerDir = Math.random() > 0.5 ? 1 : -1;
+        } else {
+          npc.followStuckTime = Math.max(0, (npc.followStuckTime || 0) - dt * 2.5);
+        }
+      }
+
+      // If a roaming NPC is walking into a counter/wall and stuck, immediately pick a clean new waypoint
       if (targetSpeed > 0.5 && actualMoved < 0.35 && !isFollowing && npc.mood !== "hostile") {
         npc.stuckTime = (npc.stuckTime || 0) + dt;
         if (npc.stuckTime > 0.65) {
