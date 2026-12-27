@@ -60,7 +60,7 @@ export class HookupMinigame {
 
     if (this.mode === "man") {
       this.dom.minigameTitle.textContent = "🌭 SPECIAL DELIVERY";
-      this.dom.minigameHint.textContent = "Press [SPACE] or CLICK when the hot dog lines up with the swaying steaming bun!";
+      this.dom.minigameHint.textContent = "Press [SPACE] or CLICK to slip the hot dog into the swaying steaming bun 3 times!";
       this._initHotDogState();
     } else {
       this.dom.minigameTitle.textContent = "🥒 SQUEAKY CLEAN RHYTHM";
@@ -124,20 +124,23 @@ export class HookupMinigame {
     if (this.onComplete) this.onComplete(pName, bName, skipped, { mode, drink, ...(extra || {}) });
   }
 
-  // ==================== MINIGAME 1: HOT DOG & STEAMING BUN ====================
+  // ==================== MINIGAME 1: HOT DOG & STEAMING BUN (3x SLIDE IN/OUT -> KETCHUP!) ====================
   _initHotDogState() {
     const W = this.canvas.width;
     const H = this.canvas.height;
     this.state = {
-      phase: "aim", // aim | launch | miss | slip_in | ketchup | done
+      phase: "aim", // aim | launch | miss | slip_in | slip_out | ketchup | done
       t: 0,
+      hitsDone: 0,
+      hitsGoal: 3,
+      bunPhase: 0,
       bunX: W / 2,
-      bunY: 122,
-      bunSpeed: 2.35,
+      bunY: 128,
+      bunSpeed: 2.25,
       bunAmp: 155,
       dogX: W / 2,
-      dogY: H - 95,
-      dogTargetY: 122,
+      dogY: H - 92,
+      dogTargetY: 128,
       slipProgress: 0,
       phaseTimer: 0,
       feedback: "",
@@ -203,23 +206,28 @@ export class HookupMinigame {
     }
 
     if (s.phase === "aim") {
-      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
+      s.bunPhase += dt * s.bunSpeed;
+      s.bunX = W / 2 + Math.sin(s.bunPhase) * s.bunAmp;
       s.dogX = W / 2;
       s.dogY = H - 92;
     } else if (s.phase === "launch") {
       // Bun keeps swaying slightly as hot dog rushes upward!
-      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
-      s.dogY -= 560 * dt;
+      s.bunPhase += dt * s.bunSpeed;
+      s.bunX = W / 2 + Math.sin(s.bunPhase) * s.bunAmp;
+      s.dogY -= 580 * dt;
       if (s.dogY <= s.bunY + 78) {
         const diff = Math.abs(s.dogX - s.bunX);
         if (diff <= 48) {
-          // HIT TARGET! Lock bun & slowly slip hot dog inside!
+          // HIT TARGET! Lock bun & smoothly slide hot dog inside!
+          s.hitsDone++;
           s.phase = "slip_in";
           s.phaseTimer = 0;
           s.slipProgress = 0;
           s.dogX = s.bunX;
-          s.feedback = "RIGHT ON TARGET! 🌭";
-          s.feedbackTimer = 1.6;
+          s.feedback = s.hitsDone >= s.hitsGoal
+            ? "3 / 3 — ALL THE WAY IN!! 🌭🔥"
+            : `${s.hitsDone} / ${s.hitsGoal} — RIGHT ON TARGET! 🌭`;
+          s.feedbackTimer = 1.4;
           this.sfx.playChime(true);
         } else {
           // Missed the opening!
@@ -231,7 +239,8 @@ export class HookupMinigame {
         }
       }
     } else if (s.phase === "miss") {
-      s.bunX = W / 2 + Math.sin(s.t * s.bunSpeed) * s.bunAmp;
+      s.bunPhase += dt * s.bunSpeed;
+      s.bunX = W / 2 + Math.sin(s.bunPhase) * s.bunAmp;
       s.phaseTimer += dt;
       s.dogY += 280 * dt;
       s.dogX += (s.dogX >= s.bunX ? 1 : -1) * 140 * dt;
@@ -242,19 +251,53 @@ export class HookupMinigame {
       }
     } else if (s.phase === "slip_in") {
       s.phaseTimer += dt;
-      s.slipProgress = Math.min(1, s.phaseTimer / 1.45);
-      // Smoothly ease hot dog slowly into the steaming bun
+      const slideDur = s.hitsDone >= s.hitsGoal ? 1.25 : 0.9;
+      s.slipProgress = Math.min(1, s.phaseTimer / slideDur);
+      // Smoothly ease hot dog into the steaming bun
       const ease = 1 - Math.pow(1 - s.slipProgress, 2.2);
       s.dogY = (s.bunY + 78) - ease * 82;
       if (s.slipProgress >= 1) {
-        s.phase = "ketchup";
-        s.phaseTimer = 0;
-        s.feedback = "SPLASH!! PERFECT FIT! ★";
-        s.feedbackTimer = 2.4;
-        this._spawnKetchupSplatters();
-        this.sfx.playSquirt();
-        setTimeout(() => { if (this.active) this.sfx.playSquirt(); }, 220);
-        setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 460);
+        if (s.hitsDone < s.hitsGoal) {
+          // Slide back OUT of the bun for the next round!
+          s.phase = "slip_out";
+          s.phaseTimer = 0;
+          s.slipOutStartX = s.dogX;
+          s.feedback = s.hitsDone === 1
+            ? "SLIDING OUT... GET READY FOR ROUND 2!"
+            : "SLIDING OUT... ONE LAST TIME FOR THE FINALE!";
+          s.feedbackTimer = 1.4;
+        } else {
+          // 3RD TIME'S THE CHARM — KETCHUP SQUIRT FINALE!!
+          s.phase = "ketchup";
+          s.phaseTimer = 0;
+          s.feedback = "SPLASH!! 3 / 3 PERFECT FIT! ★";
+          s.feedbackTimer = 2.4;
+          this._spawnKetchupSplatters();
+          this.sfx.playSquirt();
+          setTimeout(() => { if (this.active) this.sfx.playSquirt(); }, 220);
+          setTimeout(() => { if (this.active) this.sfx.playSparkleWin(); }, 460);
+        }
+      }
+    } else if (s.phase === "slip_out") {
+      s.phaseTimer += dt;
+      const holdDur = 0.16;
+      const outDur = 0.78;
+      if (s.phaseTimer > holdDur) {
+        const p = Math.min(1, (s.phaseTimer - holdDur) / outDur);
+        const ease = p * p * (3 - 2 * p); // smoothstep out of the bun & down to launch pad
+        const deepY = s.bunY - 4;
+        const launchY = H - 92;
+        s.dogY = deepY + (launchY - deepY) * ease;
+        // Once clear of the bun mouth, glide back to center launch position
+        const centerBlend = Math.max(0, (p - 0.55) / 0.45);
+        s.dogX = s.slipOutStartX + (W / 2 - s.slipOutStartX) * centerBlend;
+        if (p >= 1) {
+          // Speed up the swaying bun slightly each round!
+          s.bunSpeed = s.hitsDone === 1 ? 2.95 : 3.65;
+          s.phase = "aim";
+          s.dogX = W / 2;
+          s.dogY = launchY;
+        }
       }
     } else if (s.phase === "ketchup") {
       s.phaseTimer += dt;
@@ -282,6 +325,31 @@ export class HookupMinigame {
     bg.addColorStop(1, "#0d0f1f");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
+
+    // Top 3-Hit Progress Tracker (1 / 3 -> 2 / 3 -> 3 / 3!)
+    ctx.save();
+    const pipW = 74;
+    const pipGap = 12;
+    const totalPipW = s.hitsGoal * pipW + (s.hitsGoal - 1) * pipGap;
+    const startPipX = (W - totalPipW) / 2;
+    for (let i = 0; i < s.hitsGoal; i++) {
+      const done = i < s.hitsDone;
+      const px = startPipX + i * (pipW + pipGap);
+      ctx.fillStyle = done ? "rgba(67, 240, 125, 0.25)" : "rgba(255, 255, 255, 0.08)";
+      ctx.strokeStyle = done ? "#43f07d" : "rgba(255, 255, 255, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(px, 12, pipW, 26, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "900 13px Inter, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = done ? "#43f07d" : "#9ea8c7";
+      ctx.fillText(done ? `🌭 #${i + 1} ✓` : `🌭 #${i + 1}`, px + pipW / 2, 25);
+    }
+    ctx.restore();
 
     // Subtle vertical center aim guide rail
     ctx.save();
@@ -415,16 +483,25 @@ export class HookupMinigame {
       }
     }
 
-    // Bottom prompt / feedback banner
-    ctx.font = "900 20px Inter, Arial, sans-serif";
+    // Bottom prompt / feedback banner (strong shadow so it pops cleanly over ketchup splatters!)
+    ctx.save();
+    ctx.font = "900 18px Inter, Arial, sans-serif";
     ctx.textAlign = "center";
+    ctx.shadowColor = "rgba(8, 12, 24, 0.95)";
+    ctx.shadowBlur = 10;
     if (s.feedbackTimer > 0) {
       ctx.fillStyle = "#fff24c";
-      ctx.fillText(s.feedback, W / 2, H - 22);
+      ctx.fillText(s.feedback, W / 2, H - 20, W - 28);
     } else if (s.phase === "aim") {
       ctx.fillStyle = aligned ? "#43f07d" : "#9ea8c7";
-      ctx.fillText(aligned ? "NOW! PRESS [SPACE] OR CLICK!" : "WAIT FOR ALIGNMENT...", W / 2, H - 22);
+      ctx.fillText(
+        aligned ? `NOW! PRESS [SPACE] OR CLICK! (${s.hitsDone + 1} / ${s.hitsGoal})` : `ROUND ${s.hitsDone + 1} / ${s.hitsGoal} — WAIT FOR ALIGNMENT...`,
+        W / 2,
+        H - 20,
+        W - 28
+      );
     }
+    ctx.restore();
   }
 
   // ==================== MINIGAME 2: CUCUMBER WASH RHYTHM (W / S) ====================
