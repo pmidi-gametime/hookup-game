@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=45";
+import { ManhattanWorld } from "./world.js?v=48";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
 import { NPCManager } from "./npcs.js?v=47";
 import { SocialSystem } from "./social.js?v=46";
-import { SoundFX } from "./audio.js?v=43";
+import { SoundFX } from "./audio.js?v=48";
 import { HookupMinigame } from "./minigame.js?v=43";
 import { CourtingSystem } from "./courting.js?v=46";
 import { RelationshipSystem } from "./relationship.js?v=46";
@@ -2490,9 +2490,12 @@ function updateHud() {
   player.location = world.getLocationAt(player.pos);
   dom.locationName.textContent = player.location.name.toUpperCase();
   const isVinylCafe = player.location.building?.id === "sw_vinyl" && player.location.floor === "ground";
+  const isOmalleysBar = player.location.building?.id === "omalleys_dive" && player.location.floor === "ground";
   dom.locationSub.textContent = isVinylCafe
     ? "☕ Artisanal Coffee (Sober Up) · ♪ Spinning Live Vinyl!"
-    : player.location.sub;
+    : isOmalleysBar
+      ? "🎷 LIVE BAND ON STAGE: Peter Gunn · Talk, Drink & Brawl"
+      : player.location.sub;
   updateDateBanner();
 
   // Move single dynamic interior light inside whichever building the player is currently in!
@@ -2769,6 +2772,20 @@ function loop(now) {
         if (dDoor < 6.5) musicVol = 0.16 * (1 - dDoor / 6.5);
       }
       sfx.updateCafeMusic(rawDt, musicVol);
+
+      // Loop live Peter Gunn band recording inside O'Malley's Dive (with warm street bleed outside!)
+      const omalleysB = world.buildings.find((x) => x.id === "omalleys_dive");
+      const inOmalleys = player.location?.building?.id === "omalleys_dive" && player.location.floor === "ground";
+      let barVol = 0;
+      if (inOmalleys) {
+        barVol = 0.68;
+      } else if (omalleysB && player.pos.y < 2.0) {
+        const dDoor = player.pos.distanceTo(omalleysB.doorPos);
+        if (dDoor < 7.5) barVol = 0.20 * (1 - dDoor / 7.5);
+      }
+      sfx.updateBarMusic(rawDt, barVol);
+      // Animate O'Malley's Dive 3-piece live band (Bari Sax, Guitar, Drums) in sync with Peter Gunn!
+      world.updateLiveBand(simDt, sfx.getBarBandState(), inOmalleys || barVol > 0.01);
     }
 
     if (gameStarted) {

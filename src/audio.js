@@ -7,6 +7,107 @@ export class SoundFX {
     this.ambienceStarted = false;
     this.cafeAudio = null;
     this.cafeVol = 0;
+    this.barAudio = null;
+    this.barVol = 0;
+    this.barSource = null;
+    this.barAnalyser = null;
+    this.barGain = null;
+    this.barFreqData = null;
+  }
+
+  _initBarMusic() {
+    if (this.barAudio) return this.barAudio;
+    const a = new Audio("assets/music/omalleys_peter_gunn.mp3");
+    a.loop = true;
+    a.preload = "auto";
+    a.volume = 0;
+    this.barAudio = a;
+    return a;
+  }
+
+  _attachBarAnalyser() {
+    if (this.barAnalyser || !this.barAudio || !this.ctx) return;
+    try {
+      const src = this.ctx.createMediaElementSource(this.barAudio);
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      const gain = this.ctx.createGain();
+      gain.gain.value = this.barVol;
+      src.connect(analyser).connect(gain).connect(this.ctx.destination);
+      this.barAudio.volume = 1; // GainNode now controls live volume cleanly!
+      this.barSource = src;
+      this.barAnalyser = analyser;
+      this.barGain = gain;
+      this.barFreqData = new Uint8Array(analyser.frequencyBinCount);
+    } catch (_) {
+      // Fallback: plain HTMLAudio volume still works seamlessly
+    }
+  }
+
+  // Smooth spatial fade-in/out for the user's live Peter Gunn MP3 at O'Malley's Dive!
+  updateBarMusic(dt, targetVol) {
+    const goal = this.muted ? 0 : Math.max(0, Math.min(1, targetVol));
+    if (goal <= 0.005 && !this.barAudio) return;
+    const a = this._initBarMusic();
+
+    if (goal > 0.01) {
+      if (this.ctx && this.ctx.state === "running") {
+        this._attachBarAnalyser();
+      } else if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().then(() => this._attachBarAnalyser()).catch(() => {});
+      }
+      if (a.paused) a.play().catch(() => {});
+    }
+
+    this.barVol += (goal - this.barVol) * Math.min(1, dt * 3.5);
+    if (this.barVol < 0.004 && goal <= 0.005) {
+      this.barVol = 0;
+      if (this.barGain) this.barGain.gain.value = 0;
+      else a.volume = 0;
+      if (!a.paused) a.pause();
+    } else {
+      const v = Math.max(0, Math.min(1, this.barVol));
+      if (this.barGain) this.barGain.gain.value = v;
+      else a.volume = v;
+    }
+  }
+
+  // Real-time audio timing + FFT bass/mid/high energy for O'Malley's Dive live band animation!
+  getBarBandState() {
+    if (!this.barAudio || this.barAudio.paused || this.muted || this.barVol <= 0.005) {
+      return { playing: false, time: 0, bass: 0, mid: 0, high: 0, energy: 0 };
+    }
+    let bass = 0;
+    let mid = 0;
+    let high = 0;
+    if (this.barAnalyser && this.barFreqData) {
+      this.barAnalyser.getByteFrequencyData(this.barFreqData);
+      const d = this.barFreqData;
+      // fftSize 256 -> 128 bins (~172 Hz/bin at 44.1kHz):
+      // Bass: bins 0..3 (kick drum, bass guitar, low bari sax)
+      // Mid:  bins 4..16 (bari sax growl & electric guitar body)
+      // High: bins 17..48 (cymbals, snare crack, guitar twang)
+      let bSum = 0;
+      for (let i = 0; i <= 3; i++) bSum += d[i];
+      bass = bSum / (4 * 255);
+
+      let mSum = 0;
+      for (let i = 4; i <= 16; i++) mSum += d[i];
+      mid = mSum / (13 * 255);
+
+      let hSum = 0;
+      for (let i = 17; i <= 48; i++) hSum += d[i];
+      high = hSum / (32 * 255);
+    }
+    return {
+      playing: true,
+      time: this.barAudio.currentTime || 0,
+      bass: Math.min(1, bass * 1.25),
+      mid: Math.min(1, mid * 1.45),
+      high: Math.min(1, high * 1.75),
+      energy: Math.min(1, (bass + mid + high) * 0.5)
+    };
   }
 
   _initCafeMusic() {
@@ -56,6 +157,11 @@ export class SoundFX {
     if (this.muted && this.cafeAudio && !this.cafeAudio.paused) {
       this.cafeAudio.volume = 0;
       this.cafeAudio.pause();
+    }
+    if (this.muted && this.barAudio && !this.barAudio.paused) {
+      if (this.barGain) this.barGain.gain.value = 0;
+      else this.barAudio.volume = 0;
+      this.barAudio.pause();
     }
   }
 

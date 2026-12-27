@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LiveBand } from "./band.js?v=48";
 
 // ============================================================================
 // HOOKUP — 4-Block Detailed Manhattan 3D World Generator (Batched for 60 FPS)
@@ -1000,10 +1001,39 @@ export class ManhattanWorld {
       this._pushStatic(new THREE.BoxGeometry(0.95, 1.4, 0.08), this._basic(0xffb838), b.cx + 2.5, y0 + 1.05, b.cz - 7.32);
       this._pushStatic(new THREE.BoxGeometry(0.72, 0.55, 0.08), this._basic(0x48e5ff), b.cx + 2.5, y0 + 1.35, b.cz - 7.28);
 
-      // Pub Dartboard on south wall + 2 cozy whiskey-barrel high-top tables along SE wall!
-      this._pushStatic(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12), this._lambert(0x161820), b.cx - 2.0, y0 + 1.95, b.cz + 10.12, Math.PI / 2, 0, 0);
-      this._pushStatic(new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12), this.matRed, b.cx - 2.0, y0 + 1.95, b.cz + 10.10, Math.PI / 2, 0, 0);
-      this._pushStatic(new THREE.CylinderGeometry(0.16, 0.16, 0.10, 10), this._lambert(0x28b85a), b.cx - 2.0, y0 + 1.95, b.cz + 10.08, Math.PI / 2, 0, 0);
+      // === LIVE MUSIC STAGE ON BACK (SOUTH) WALL + 3-PIECE PETER GUNN BAND! ===
+      const sx = b.cx - 0.1;
+      const sz = b.cz + 8.15;
+      const stageH = 0.55;
+      const matStageDeck = this._lambert(0x3a2013);
+      const matCurtain = this._lambert(0x5c1120);
+      const matStageSign = new THREE.MeshBasicMaterial({
+        map: createSignTexture("★ LIVE AT O'MALLEY'S ★", "#081c11", "#ffe680", "#43f07d")
+      });
+
+      // Raised hardwood stage platform (clear of pool table z=+3.1 & NPC aisle z<=+6.0!)
+      this.addBox(8.0, stageH, 3.4, sx, y0 + stageH / 2, sz, matMahogany, true, "furniture");
+      this._pushStatic(new THREE.BoxGeometry(7.92, 0.04, 3.32), matStageDeck, sx, y0 + stageH + 0.01, sz);
+      this._pushStatic(new THREE.BoxGeometry(8.06, 0.08, 0.08), matBrass, sx, y0 + stageH - 0.02, sz - 1.70);
+      // Side wooden step so player can hop onto the stage if desired
+      this.addBox(0.75, 0.28, 1.15, sx + 4.35, y0 + 0.14, sz - 0.55, matWalnut, true, "furniture");
+
+      // Deep crimson velvet stage backdrop curtain + pleated columns + mahogany frame + glowing neon banner!
+      this._pushStatic(new THREE.BoxGeometry(7.8, 3.35, 0.12), matCurtain, sx, y0 + stageH + 1.67, b.cz + 10.02);
+      for (let cxOff = -3.4; cxOff <= 3.41; cxOff += 0.85) {
+        this._pushStatic(new THREE.CylinderGeometry(0.11, 0.11, 3.32, 6), matCurtain, sx + cxOff, y0 + stageH + 1.66, b.cz + 9.94);
+      }
+      this._pushStatic(new THREE.BoxGeometry(0.24, 3.55, 0.24), matMahogany, sx - 3.95, y0 + stageH + 1.77, b.cz + 9.96);
+      this._pushStatic(new THREE.BoxGeometry(0.24, 3.55, 0.24), matMahogany, sx + 3.95, y0 + stageH + 1.77, b.cz + 9.96);
+      this._pushStatic(new THREE.BoxGeometry(4.6, 0.68, 0.10), matStageSign, sx, y0 + 3.44, b.cz + 9.86);
+
+      // Instantiate animated 3-piece live band (Bari Sax, Electric Guitar, Drums)!
+      this.omalleysBand = new LiveBand(this.scene, { cx: sx, y: y0 + stageH, cz: sz });
+
+      // Pub Dartboard moved neatly to east wall + 2 cozy whiskey-barrel high-top tables along SE wall!
+      this._pushStatic(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12), this._lambert(0x161820), b.cx + 10.12, y0 + 1.95, b.cz + 6.4, 0, 0, Math.PI / 2);
+      this._pushStatic(new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12), this.matRed, b.cx + 10.10, y0 + 1.95, b.cz + 6.4, 0, 0, Math.PI / 2);
+      this._pushStatic(new THREE.CylinderGeometry(0.16, 0.16, 0.10, 10), this._lambert(0x28b85a), b.cx + 10.08, y0 + 1.95, b.cz + 6.4, 0, 0, Math.PI / 2);
       for (const bzOff of [4.8, 8.0]) {
         this.addBox(1.1, 1.02, 1.1, b.cx + 8.0, y0 + 0.51, b.cz + bzOff, matWalnut, true, "furniture");
         this._pushStatic(new THREE.CylinderGeometry(0.58, 0.58, 0.08, 10), this.matWoodMid, b.cx + 8.0, y0 + 1.04, b.cz + bzOff);
@@ -1324,6 +1354,12 @@ export class ManhattanWorld {
   updateVinylSpin(dt) {
     if (this.vinylRecordMesh) {
       this.vinylRecordMesh.rotation.y += dt * 1.85;
+    }
+  }
+
+  updateLiveBand(dt, bandAudioState, isPlayerInside) {
+    if (this.omalleysBand) {
+      this.omalleysBand.update(dt, bandAudioState, isPlayerInside);
     }
   }
 
