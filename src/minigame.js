@@ -64,7 +64,7 @@ export class HookupMinigame {
       this._initHotDogState();
     } else {
       this.dom.minigameTitle.textContent = "🥒 SQUEAKY CLEAN RHYTHM";
-      this.dom.minigameHint.textContent = "Wash the cucumber in rhythm! Press [W] for UP and [S] for DOWN — starts slow, gets faster!";
+      this.dom.minigameHint.textContent = "Wash the cucumber in rhythm! Move MOUSE UP/DOWN (or press [W] / [S]) — starts slow, gets faster!";
       this._initCucumberState();
     }
 
@@ -423,7 +423,10 @@ export class HookupMinigame {
       handY: 0.5,        // 0 (top) .. 1 (bottom)
       handTargetY: 0.78,
       handPulse: 0,
-      feedback: "START SLOW — PRESS [W] ON THE BEAT!",
+      lastMouseY: null,
+      mouseStrokeAccum: 0,
+      mouseStrokeCd: 0,
+      feedback: "START SLOW — MOVE MOUSE UP or PRESS [W] ON THE BEAT!",
       feedbackColor: "#48e5ff",
       feedbackTimer: 2.2,
       doneTimer: 0,
@@ -538,6 +541,7 @@ export class HookupMinigame {
     s.t += dt;
     if (s.feedbackTimer > 0) s.feedbackTimer -= dt;
     if (s.handPulse > 0) s.handPulse = Math.max(0, s.handPulse - dt * 4);
+    if (s.mouseStrokeCd > 0) s.mouseStrokeCd = Math.max(0, s.mouseStrokeCd - dt);
 
     // Smooth fast hand slide up and down holding the cucumber
     s.handY += (s.handTargetY - s.handY) * Math.min(1, dt * 18);
@@ -817,11 +821,39 @@ export class HookupMinigame {
   }
 
   _handleMouseMove(e) {
-    if (!this.active || this.mode !== "drink" || !this.state) return;
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const ny = (e.clientY - rect.top) / rect.height;
-    this.state.mouseNormY = Math.max(0, Math.min(1, ny));
+    if (!this.active || !this.state) return;
+    if (this.mode === "drink") {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const ny = (e.clientY - rect.top) / rect.height;
+      this.state.mouseNormY = Math.max(0, Math.min(1, ny));
+    } else if (this.mode === "woman" && this.state.phase === "play") {
+      const s = this.state;
+      if (s.lastMouseY === null) {
+        s.lastMouseY = e.clientY;
+        return;
+      }
+      const dy = e.clientY - s.lastMouseY;
+      s.lastMouseY = e.clientY;
+      if (s.mouseStrokeCd > 0 || Math.abs(dy) < 1) return;
+
+      // Reset accumulator on direction change so up/down mouse strokes feel crisp & natural
+      if ((dy < 0 && s.mouseStrokeAccum > 0) || (dy > 0 && s.mouseStrokeAccum < 0)) {
+        s.mouseStrokeAccum = 0;
+      }
+      s.mouseStrokeAccum += dy;
+
+      const THRESH = 32;
+      if (s.mouseStrokeAccum <= -THRESH && s.expectedKey === "W") {
+        s.mouseStrokeAccum = 0;
+        s.mouseStrokeCd = 0.14;
+        this._handleCucumberKey("W");
+      } else if (s.mouseStrokeAccum >= THRESH && s.expectedKey === "S") {
+        s.mouseStrokeAccum = 0;
+        s.mouseStrokeCd = 0.14;
+        this._handleCucumberKey("S");
+      }
+    }
   }
 
   _updateDrink(dt) {
