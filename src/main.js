@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=26";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
 import { TrafficSystem } from "./traffic.js?v=26";
-import { NPCManager } from "./npcs.js?v=26";
-import { SocialSystem } from "./social.js?v=26";
-import { SoundFX } from "./audio.js?v=26";
-import { HookupMinigame } from "./minigame.js?v=27";
-import { CourtingSystem } from "./courting.js?v=26";
+import { NPCManager } from "./npcs.js?v=28";
+import { SocialSystem } from "./social.js?v=28";
+import { SoundFX } from "./audio.js?v=28";
+import { HookupMinigame } from "./minigame.js?v=28";
+import { CourtingSystem } from "./courting.js?v=28";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -329,6 +329,7 @@ let flashAmount = 0;
 let titleOrbitAngle = 0;
 let hecklerCooldown = 6.0; // short grace period on start before first street heckler picks a fight!
 let streetAmbushCooldown = 8.0; // grace period before random hostile street brawlers rush you!
+let flirtApproachCooldown = 9.0; // spontaneous opposite-gender admirers walking up to hit on you!
 
 // ---------------- 3D FLOATING WAVING HEARTS PARTICLE SYSTEM (BED SCENE) ----------------
 function createHeartTexture() {
@@ -1763,6 +1764,7 @@ function loop(now) {
     if (gameStarted && !anyUiModalOpen()) {
       if (hecklerCooldown > 0) hecklerCooldown -= rawDt;
       if (streetAmbushCooldown > 0) streetAmbushCooldown -= rawDt;
+      if (flirtApproachCooldown > 0) flirtApproachCooldown -= rawDt;
     }
 
     traffic.update(
@@ -1841,6 +1843,21 @@ function loop(now) {
         }
         streetAmbushCooldown = 18.0;
         showToast(`🥊 ${brawlerNpc.name} jumped you on the street! Swing back or dodge!`);
+        return true;
+      },
+      (admirerNpc, arrived) => {
+        // Opposite-gender admirer walks right up out of the blue to hit on the player!
+        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed";
+        if (busy) return false;
+        if (!arrived) {
+          // Request permission to begin walking over (don't interrupt if player is already escorting a date!)
+          if (flirtApproachCooldown > 0 || player.followingDate || player.aptPartners.length > 0) return false;
+          flirtApproachCooldown = 26.0;
+          return true;
+        }
+        // Arrived right next to player -> pop open the Courting Headshot dialog!
+        document.exitPointerLock?.();
+        courting.openApproachedFlirt(admirerNpc);
         return true;
       }
     );

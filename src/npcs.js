@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=26";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=28";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (Sober & Drunk Animation, Stumble/Fall/Get-Up,
@@ -116,7 +116,8 @@ export class NPCManager {
         heckledPlayer: false,
         isStreetHostile: !!cfg.isStreetHostile,
         ambushedPlayer: false,
-        mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | waiting_threesome | threesome_recruit | drunk
+        approachedPlayer: false,
+        mood: cfg.mood || "chill",      // chill | flirting | hostile | bar_date | apt_date | waiting_threesome | threesome_recruit | approaching_flirt | drunk
         action: "none",                 // none | stumble_fall | get_up | ragdoll | punch_left | punch_right
         actionTime: 0,
         actionDur: 0.4,
@@ -299,7 +300,7 @@ export class NPCManager {
     return new THREE.Vector3(ax + (Math.random() - 0.5) * 2.4, 0.22, az + (Math.random() - 0.5) * 2.4);
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush) {
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach) {
     for (const npc of this.npcs) {
       if (npc.carImmunity > 0) npc.carImmunity -= dt;
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
@@ -458,21 +459,36 @@ export class NPCManager {
 
       const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
       const isWaiting = npc.mood === "waiting_threesome";
+      const isApproachingFlirt = npc.mood === "approaching_flirt";
 
       // Far-away non-active NPCs skip full limb animation until closer
-      if (!isVisible && !isFollowing && !isWaiting) {
+      if (!isVisible && !isFollowing && !isWaiting && !isApproachingFlirt) {
         continue;
       }
 
       const distPlayer = Math.sqrt(distSq);
       const isOppositeGender = npc.gender !== player.gender;
 
-      // 4. BEHAVIOR STATES: Waiting for Threesome | Following Date | Hostile Brawler | Roaming
+      // 4. BEHAVIOR STATES: Waiting | Approaching to Hit on Player | Following | Hostile | Roaming
       let moveDirX = 0;
       let moveDirZ = 0;
       let targetSpeed = 0;
 
-      if (isWaiting) {
+      if (isApproachingFlirt) {
+        // Eager admirer walks straight up to the player to hit on them!
+        if (distPlayer > 12.5 || Math.abs(player.pos.y - npc.pos.y) > 2.2) {
+          npc.mood = "chill";
+        } else if (distPlayer > 2.3) {
+          moveDirX = toPlayerX / distPlayer;
+          moveDirZ = toPlayerZ / distPlayer;
+          targetSpeed = 4.2;
+        } else {
+          npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          npc.mood = "chill";
+          npc.approachedPlayer = true;
+          if (onFlirtApproach) onFlirtApproach(npc, true); // arrived -> open flirting popup!
+        }
+      } else if (isWaiting) {
         // Stand patiently waiting for the player to bring back a 3rd!
         if (distPlayer < 10) npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
         if (npc.barkTimer <= 0 && distPlayer < 15) {
@@ -572,6 +588,17 @@ export class NPCManager {
           if (onHecklerConfront(npc)) {
             npc.heckledPlayer = true;
             npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
+          }
+        }
+
+        // Spontaneous Opposite-Gender Admirers: sometimes walk right up out of the blue to hit on you!
+        if (isOppositeGender && npc.chemistry >= 58 && !npc.approachedPlayer && !npc.isHeckler && !npc.isStreetHostile
+          && distPlayer > 2.6 && distPlayer < 9.0 && Math.abs(player.pos.y - npc.pos.y) < 1.3 && onFlirtApproach) {
+          if (onFlirtApproach(npc, false)) {
+            npc.mood = "approaching_flirt";
+            npc.barkText = ["Wait—hold up! Let me talk to you ♥", "Hey cutie, don't walk away! ♥", "Hold on, I HAVE to meet you ♥"][Math.floor(Math.random() * 3)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 3.6;
           }
         }
 

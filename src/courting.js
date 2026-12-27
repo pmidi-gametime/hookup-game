@@ -1,4 +1,4 @@
-import { BAR_MENUS } from "./social.js?v=26";
+import { BAR_MENUS } from "./social.js?v=28";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -437,6 +437,20 @@ const HECKLER_FAIL_SNAP = [
   "I don't give a fuck—you're about to fly down 5th Avenue!!"
 ];
 
+const APPROACH_FLIRT_AT_MAN = [
+  "Hold up, handsome—I saw you from across the room and couldn't let you walk past ♥",
+  "Okay, sorry to be bold, but you're way too cute for me NOT to come say hi ♥",
+  "Wait a second! Tell me you're free tonight—I had to come hit on you ♥",
+  "Whoa, stop walking—my friends dared me to talk to the hottest guy in Midtown ♥"
+];
+
+const APPROACH_FLIRT_AT_WOMAN = [
+  "Hold up, gorgeous—I saw you walk by and had to come introduce myself ♥",
+  "Sorry to interrupt, but you're easily the most stunning woman on all four blocks ♥",
+  "Wait—don't disappear on me! Buy you a drink or sweep you off your feet? ♥",
+  "I don't usually do this, but I'd hate myself if I didn't come hit on you tonight ♥"
+];
+
 export class CourtingSystem {
   constructor(dom, sfx, callbacks) {
     this.dom = dom;
@@ -569,6 +583,18 @@ export class CourtingSystem {
 
     this._renderState("npc", line, true);
     this.dom.courtingModal.classList.remove("hidden");
+  }
+
+  // Spontaneous admirer walked right up to hit on the player out of the blue!
+  openApproachedFlirt(npc) {
+    const player = this.cb.getPlayer();
+    npc.vibe = Math.min(100, Math.max(npc.vibe, 45) + 12);
+    const pool = player.gender === "man" ? APPROACH_FLIRT_AT_MAN : APPROACH_FLIRT_AT_WOMAN;
+    const opener = pool[Math.floor(Math.random() * pool.length)];
+    this.sfx.playChime(true);
+    this.open(npc, opener);
+    this.npcExpr = npc.vibe >= 72 ? "smitten" : "blush";
+    this._renderState("npc", opener, true);
   }
 
   // Auto-triggered Street Heckler Confrontation Popup (try to avoid fight OR brawl!)
