@@ -4,7 +4,7 @@ import { createCharacterRig, animateCharacterRig } from "./character.js?v=56";
 import { TrafficSystem } from "./traffic.js?v=50";
 import { NPCManager } from "./npcs.js?v=56";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
-import { SoundFX } from "./audio.js?v=50";
+import { SoundFX } from "./audio.js?v=57";
 import { HookupMinigame } from "./minigame.js?v=55";
 import { CourtingSystem } from "./courting.js?v=49";
 import { RelationshipSystem } from "./relationship.js?v=46";
@@ -3105,6 +3105,24 @@ function loop(now) {
         if (dDoor < 7.5) barVol = 0.20 * (1 - dDoor / 7.5);
       }
       sfx.updateBarMusic(rawDt, barVol);
+
+      // 1. Outdoor NYC street & rooftop ambience (city_sounds.mp3) anytime player is outside!
+      const locB = player.location?.building;
+      const locFloor = player.location?.floor;
+      const isOutside = !locB || locFloor === "roof";
+      const cityVol = !locB ? 0.48 : (locFloor === "roof" ? 0.34 : 0);
+      sfx.updateCityAmbience(rawDt, cityVol);
+
+      // 2. Ipanema_Daydream inside any store, apartment lobby, or 2F apartment that doesn't already have music!
+      const inOtherStore = !!(locB && locB.kind === "store" && locB.id !== "sw_vinyl" && locFloor === "ground");
+      const inAptLobby = !!(locB && locB.kind === "apartment" && locFloor === "ground");
+      const inAny2FApt = !!(locB && locFloor === "apartment");
+      let loungeVol = 0;
+      if (!isOutside && (inOtherStore || inAptLobby || inAny2FApt)) {
+        loungeVol = tvWatching ? 0.24 : inOtherStore ? 0.46 : inAny2FApt ? 0.42 : 0.38;
+      }
+      sfx.updateLoungeMusic(rawDt, loungeVol);
+
       // Animate O'Malley's Dive 3-piece live band (also animates live when tuned to CH 3 on Loft TV!)
       const tvOnOmalleys = tvWatching && !tvBreakingNpc && tvChannelIdx === 2;
       world.updateLiveBand(simDt, sfx.getBarBandState(), inOmalleys || barVol > 0.01 || tvOnOmalleys);

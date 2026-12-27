@@ -7,6 +7,10 @@ export class SoundFX {
     this.ambienceStarted = false;
     this.cafeAudio = null;
     this.cafeVol = 0;
+    this.cityAudio = null;
+    this.cityVol = 0;
+    this.loungeAudio = null;
+    this.loungeVol = 0;
     this.barAudio = null;
     this.barVol = 0;
     this.barSource = null;
@@ -110,33 +114,44 @@ export class SoundFX {
     };
   }
 
-  _initCafeMusic() {
-    if (this.cafeAudio) return this.cafeAudio;
-    const a = new Audio("assets/music/vinyl_cafe_loop.mp3");
-    a.loop = true;
-    a.preload = "auto";
-    a.volume = 0;
-    this.cafeAudio = a;
-    return a;
-  }
-
-  // Smooth spatial fade-in/out for the custom looping jazz-blues vinyl track inside Bleeker Vinyl & Cafe!
-  updateCafeMusic(dt, targetVol) {
+  _updateSimpleLoop(audioKey, volKey, srcUrl, dt, targetVol, fadeRate = 3.2) {
     const goal = this.muted ? 0 : Math.max(0, Math.min(1, targetVol));
-    if (goal <= 0.005 && !this.cafeAudio) return;
-    const a = this._initCafeMusic();
+    if (goal <= 0.005 && !this[audioKey]) return;
+    let a = this[audioKey];
+    if (!a) {
+      a = new Audio(srcUrl);
+      a.loop = true;
+      a.preload = "auto";
+      a.volume = 0;
+      this[audioKey] = a;
+    }
 
     if (goal > 0.01 && a.paused) {
       a.play().catch(() => {});
     }
-    this.cafeVol += (goal - this.cafeVol) * Math.min(1, dt * 3.5);
-    if (this.cafeVol < 0.004 && goal <= 0.005) {
-      this.cafeVol = 0;
+    this[volKey] += (goal - this[volKey]) * Math.min(1, dt * fadeRate);
+    if (this[volKey] < 0.004 && goal <= 0.005) {
+      this[volKey] = 0;
       a.volume = 0;
       if (!a.paused) a.pause();
     } else {
-      a.volume = Math.max(0, Math.min(1, this.cafeVol));
+      a.volume = Math.max(0, Math.min(1, this[volKey]));
     }
+  }
+
+  // Smooth spatial fade-in/out for the custom looping jazz-blues vinyl track inside Bleeker Vinyl & Cafe!
+  updateCafeMusic(dt, targetVol) {
+    this._updateSimpleLoop("cafeAudio", "cafeVol", "assets/music/vinyl_cafe_loop.mp3", dt, targetVol, 3.5);
+  }
+
+  // Looping NYC outdoor city street & rooftop ambience!
+  updateCityAmbience(dt, targetVol) {
+    this._updateSimpleLoop("cityAudio", "cityVol", "assets/music/city_sounds.mp3", dt, targetVol, 2.8);
+  }
+
+  // Looping Ipanema Daydream bossa-jazz track inside stores, lobbies & apartments without other music!
+  updateLoungeMusic(dt, targetVol) {
+    this._updateSimpleLoop("loungeAudio", "loungeVol", "assets/music/ipanema_daydream.mp3", dt, targetVol, 3.0);
   }
 
   ensure() {
@@ -154,14 +169,18 @@ export class SoundFX {
 
   setMuted(m) {
     this.muted = !!m;
-    if (this.muted && this.cafeAudio && !this.cafeAudio.paused) {
-      this.cafeAudio.volume = 0;
-      this.cafeAudio.pause();
-    }
-    if (this.muted && this.barAudio && !this.barAudio.paused) {
-      if (this.barGain) this.barGain.gain.value = 0;
-      else this.barAudio.volume = 0;
-      this.barAudio.pause();
+    if (this.muted) {
+      for (const a of [this.cafeAudio, this.cityAudio, this.loungeAudio]) {
+        if (a && !a.paused) {
+          a.volume = 0;
+          a.pause();
+        }
+      }
+      if (this.barAudio && !this.barAudio.paused) {
+        if (this.barGain) this.barGain.gain.value = 0;
+        else this.barAudio.volume = 0;
+        this.barAudio.pause();
+      }
     }
   }
 
