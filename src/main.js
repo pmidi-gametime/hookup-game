@@ -5,8 +5,8 @@ import { TrafficSystem } from "./traffic.js?v=23";
 import { NPCManager } from "./npcs.js?v=23";
 import { SocialSystem } from "./social.js?v=23";
 import { SoundFX } from "./audio.js?v=23";
-import { HookupMinigame } from "./minigame.js?v=23";
-import { CourtingSystem } from "./courting.js?v=23";
+import { HookupMinigame } from "./minigame.js?v=24";
+import { CourtingSystem } from "./courting.js?v=24";
 
 // ============================================================================
 // HOOKUP — Main Game Loop, 3rd-Person Camera, Drunk Warble Shader & Combat
@@ -30,7 +30,6 @@ const dom = {
   minigameTitle: document.getElementById("minigameTitle"),
   minigameHint: document.getElementById("minigameHint"),
   minigameCanvas: document.getElementById("minigameCanvas"),
-  minigameSkipBtn: document.getElementById("minigameSkipBtn"),
   testMinigameBtn: document.getElementById("testMinigameBtn"),
   testDrinkBtn: document.getElementById("testDrinkBtn"),
   titleScreen: document.getElementById("titleScreen"),
@@ -620,6 +619,10 @@ const courting = new CourtingSystem(dom, sfx, {
   isInBar: () => (player.location?.building?.kind === "bar" ? player.location.building : null),
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
+  onOpenBarForDate: (barId, npc) => {
+    document.exitPointerLock?.();
+    social.openBarMenu(barId, npc);
+  },
   onStartFight: (npc) => beginDialogBrawl(npc),
   onClose: () => {
     if (gameStarted && !isPaused) safePointerLock();

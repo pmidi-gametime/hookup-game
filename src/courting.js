@@ -469,12 +469,12 @@ export class CourtingSystem {
     return !this.dom.courtingModal.classList.contains("hidden");
   }
 
-  close() {
+  close(silent = false) {
     clearTimeout(this.advanceTimer);
     this.pendingAdvance = null;
     this.activeNpc = null;
     this.dom.courtingModal.classList.add("hidden");
-    if (this.cb.onClose) this.cb.onClose();
+    if (!silent && this.cb.onClose) this.cb.onClose();
   }
 
   handleNumberKey(num) {
@@ -830,44 +830,52 @@ export class CourtingSystem {
       });
     });
 
-    // Add varied multi-location Drink / Bar action as the 3rd option!
-    if (!readyForApt) {
-      if (!inBar && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
-        const barInvites = [
-          "Let me buy you a drink at a bar nearby?",
-          "First round's on me—walk with me to a bar?",
-          "Come grab a cocktail with me at The Velvet Tap or O'Malley's?"
-        ];
-        const inv = barInvites[Math.floor(Math.random() * barInvites.length)];
-        choices.push({
-          label: `🍸 "${inv}"`,
-          cls: "flirt",
-          onClick: () => this._chooseInviteToBar(inv)
-        });
-      } else if (inBar && !npc.askedDrinkPref) {
-        const askLines = [
-          "What are you drinking? Let me grab it from the bartender.",
-          "What's your poison tonight? Next round's on me.",
-          "Tell me your favorite drink here and I'll go order it."
-        ];
-        const ask = askLines[Math.floor(Math.random() * askLines.length)];
-        choices.push({
-          label: `🍸 "${ask}"`,
-          cls: "flirt",
-          onClick: () => this._chooseAskFavoriteDrink(inBar, ask)
-        });
-      } else if (inBar) {
-        choices.push({
-          label: "🍸 Go Order Their Drink at the Bartender →",
-          cls: "flirt",
-          onClick: () => {
-            npc.mood = "bar_date";
-            this.cb.onStartBarDate(npc);
+    // Add varied multi-location Drink / Bar action!
+    if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
+      const barInvites = [
+        "Let me buy you a drink at a bar nearby?",
+        "First round's on me—walk with me to a bar?",
+        "Come grab a cocktail with me at The Velvet Tap or O'Malley's?"
+      ];
+      const inv = barInvites[Math.floor(Math.random() * barInvites.length)];
+      choices.push({
+        label: `🍸 "${inv}"`,
+        cls: "flirt",
+        onClick: () => this._chooseInviteToBar(inv)
+      });
+    } else if (inBar && !npc.askedDrinkPref && !readyForApt) {
+      const askLines = [
+        "What are you drinking? Let me grab it from the bartender.",
+        "What's your poison tonight? Next round's on me.",
+        "Tell me your favorite drink here and I'll go order it."
+      ];
+      const ask = askLines[Math.floor(Math.random() * askLines.length)];
+      choices.push({
+        label: `🍸 "${ask}"`,
+        cls: "flirt",
+        onClick: () => this._chooseAskFavoriteDrink(inBar, ask)
+      });
+    } else if (inBar && (npc.drinksBought > 0 || npc.askedDrinkPref)) {
+      const anotherLabel = npc.drinksBought > 0
+        ? `🍸 "Let me buy you another drink!" (Order from Bartender)`
+        : `🍸 Order Their Drink at the Bartender →`;
+      choices.push({
+        label: anotherLabel,
+        cls: "flirt",
+        onClick: () => {
+          npc.mood = "bar_date";
+          this.cb.onStartBarDate(npc);
+          if (npc.drinksBought > 0 && this.cb.onOpenBarForDate) {
+            // Direct shortcut straight to bartender's drink menu for another round!
+            const targetNpc = npc;
+            this.close(true);
+            this.cb.onOpenBarForDate(inBar.barId, targetNpc);
+          } else {
             this.close();
             this.cb.onToast(`🍸 Walk up to the bartender [E] inside ${inBar.name} to order for ${npc.name}!`);
           }
-        });
-      }
+        }
+      });
     }
 
     this.dom.courtChoices.innerHTML = "";

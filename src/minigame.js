@@ -45,7 +45,6 @@ export class HookupMinigame {
 
     this.canvas.addEventListener("mousedown", this._onPointerDown);
     window.addEventListener("mousemove", this._onMouseMove);
-    dom.minigameSkipBtn.addEventListener("click", () => this._finish(true));
   }
 
   isOpen() {
