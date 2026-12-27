@@ -696,18 +696,18 @@ html, body {
 .court-choices-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 170px;
 }
 
 .court-choices-grid .dlg-choice-btn {
   width: 100%;
   text-align: left;
-  font-size: 16.5px;
+  font-size: 15.5px;
   font-weight: 700;
-  padding: 14px 18px;
-  border-radius: 14px;
-  line-height: 1.35;
+  padding: 11px 16px;
+  border-radius: 13px;
+  line-height: 1.32;
 }
 
 .court-continue-hint {
@@ -847,6 +847,8 @@ html, body {
 
 .dlg-choice-btn.flirt { border-color: rgba(255, 79, 216, 0.5); }
 .dlg-choice-btn.flirt:hover { background: rgba(255, 79, 216, 0.22); border-color: var(--pink); }
+.dlg-choice-btn.reject-nice { border-color: rgba(160, 178, 214, 0.36); color: #dce4f7; }
+.dlg-choice-btn.reject-nice:hover { background: rgba(160, 178, 214, 0.16); border-color: #b7c8eb; }
 .dlg-choice-btn.insult { border-color: rgba(255, 184, 56, 0.45); }
 .dlg-choice-btn.fight { border-color: rgba(255, 76, 101, 0.55); color: #ffd4db; }
 .dlg-choice-btn.fight:hover { background: rgba(255, 76, 101, 0.25); border-color: var(--red); }

@@ -333,6 +333,78 @@ const NOT_INTO_YOU_SNAP = {
   ]
 };
 
+// Polite & Insulting Rejection Pools (always available in every flirting dialog!)
+const REJECT_NICE_PLAYER = {
+  man_to_woman: [
+    "You seem super cool, honestly just flying solo tonight. Have a good one!",
+    "Appreciate the love, fr—just not feeling it tonight. Take care!",
+    "Flattering as hell, honestly, just not my vibe tonight. Stay safe out here.",
+    "No hard feelings at all—just doing my own thing tonight. Catch you around!"
+  ],
+  woman_to_man: [
+    "You seem sweet, honestly just flying solo tonight. Have a good one!",
+    "Appreciate you shooting your shot, fr—just not my vibe tonight. Take care!",
+    "No hard feelings—just not feeling it tonight. Stay safe out here!",
+    "Flattering as hell, honestly, just doing my own thing tonight. Catch you around!"
+  ]
+};
+
+const REJECT_NICE_NPC_REPLY = {
+  not_into_you: [
+    "Pfft, bold of you to turn ME down—good, keep walking.",
+    "Whatever, saves me the headache. Later."
+  ],
+  default: [
+    "Respect the honesty! No sweat—have a wild night in Midtown.",
+    "Fair enough, appreciate you keeping it real. Catch ya around!",
+    "All good! Plenty of people out on 5th Ave—stay safe out here.",
+    "Haha fair play—respect for being straight up. Take it easy!"
+  ]
+};
+
+// Keyed by `${player.gender}_to_${npc.gender}` (what the PLAYER says to roast the NPC!)
+const REJECT_INSULT_PLAYER = {
+  man_to_woman: [
+    "Nah, hard pass—looking like a clearance rack with that fake-ass energy.",
+    "Fuck outta here—ain't enough liquor at O'Malley's to make that happen.",
+    "Deadass no thanks—your whole vibe is screaming 3 AM Craigslist.",
+    "Beat it—I wouldn't hit that with a borrowed ten-foot pole.",
+    "Pass—you got way too much attitude for somebody looking that busted."
+  ],
+  woman_to_man: [
+    "Boy bye—get your dusty broke ass away from me before I gag.",
+    "Fuck outta here, clown—you deadass thought you had a shot with that weak game?!",
+    "Hard pass, bro—looking like a Midtown subway rat in hand-me-downs.",
+    "Deadass wouldn't touch your goofy ass even ten shots deep.",
+    "Beat it, dipshit—ain't nobody trying to downgrade tonight."
+  ]
+};
+
+// Keyed by `${npc.gender}_to_${player.gender}` (how the NPC reacts to getting roasted!)
+const REJECT_INSULT_NPC_SNAP = {
+  woman_to_man: [
+    "OH FUCK YOU, DUSTY ASS BITCH!! CATCH THESE HANDS RIGHT NOW!!",
+    "WHO THE FUCK YOU TALKING TO, CLOWN?! EAT SHIT AND FLY DOWN 5TH AVE!!",
+    "SAY THAT AGAIN TO MY FACE, FUCKER!! IT'S ON NOW!!"
+  ],
+  man_to_woman: [
+    "OH FUCK YOU TOO!! TALKING CRAZY LIKE THAT—CATCH THESE HANDS!!",
+    "EAT SHIT, ASSHOLE!! NOBODY TALKS TO ME LIKE THAT IN MIDTOWN!!",
+    "ALRIGHT, FUCK IT—YOU'RE ABOUT TO FLY ACROSS 42ND STREET!!"
+  ]
+};
+
+const REJECT_INSULT_NPC_STORM_OFF = {
+  woman_to_man: [
+    "Fuck you too, broke-ass loser!! Go die mad about it!",
+    "Eat shit, fucker—you're way too ugly to be acting picky!"
+  ],
+  man_to_woman: [
+    "Fuck you too!! Go choke on a street hot dog, asshole!",
+    "Eat shit—you're doing me a massive favor, trust me!"
+  ]
+};
+
 export function drawCharacterHeadshot(canvas, appearance, expression = "cool", drunk = 0) {
   const ctx = canvas.getContext("2d");
   const W = canvas.width;
@@ -869,9 +941,9 @@ export class CourtingSystem {
   }
 
   // Show YOUR spoken reply (all options disappear!), then smoothly advance to the NPC's reaction & next beat!
-  _speakThenAdvance(playerLine, onNext) {
+  _speakThenAdvance(playerLine, onNext, playerExpression = "blush") {
     clearTimeout(this.advanceTimer);
-    this.playerExpr = "blush";
+    this.playerExpr = playerExpression;
     this._renderState("player", playerLine, false);
 
     // Clear all choices cleanly & show subtle click/auto-continue cue
@@ -1063,19 +1135,8 @@ export class CourtingSystem {
       }
     }
 
-    // Draw 1 or 2 BRAND-NEW never-just-seen flirt replies from the shuffled pool!
-    const replyCount = readyForApt ? 1 : 2;
-    const freshReplies = this._drawFreshReplies(!!inBar, replyCount);
-    freshReplies.forEach((rep) => {
-      const spoken = (npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
-      choices.push({
-        label: `"${spoken}"`,
-        cls: "flirt",
-        onClick: () => this._chooseFlirtReply({ ...rep, text: spoken })
-      });
-    });
-
-    // Add varied multi-location Drink / Bar action!
+    // Add varied multi-location Drink / Bar action BEFORE filling remaining flirt slots so it's never cut!
+    let drinkAction = null;
     if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
       const barInvites = [
         "Let me buy you a drink at a bar nearby?",
@@ -1083,11 +1144,11 @@ export class CourtingSystem {
         "Come grab a cocktail with me at The Velvet Tap or O'Malley's?"
       ];
       const inv = barInvites[Math.floor(Math.random() * barInvites.length)];
-      choices.push({
+      drinkAction = {
         label: `🍸 "${inv}"`,
         cls: "flirt",
         onClick: () => this._chooseInviteToBar(inv)
-      });
+      };
     } else if (inBar && !npc.askedDrinkPref && !readyForApt) {
       const askLines = [
         "What are you drinking? Let me grab it from the bartender.",
@@ -1095,16 +1156,16 @@ export class CourtingSystem {
         "Tell me your favorite drink here and I'll go order it."
       ];
       const ask = askLines[Math.floor(Math.random() * askLines.length)];
-      choices.push({
+      drinkAction = {
         label: `🍸 "${ask}"`,
         cls: "flirt",
         onClick: () => this._chooseAskFavoriteDrink(inBar, ask)
-      });
+      };
     } else if (inBar && (npc.drinksBought > 0 || npc.askedDrinkPref)) {
       const anotherLabel = npc.drinksBought > 0
         ? `🍸 "Let me buy you another drink!" (Order from Bartender)`
         : `🍸 Order Their Drink at the Bartender →`;
-      choices.push({
+      drinkAction = {
         label: anotherLabel,
         cls: "flirt",
         onClick: () => {
@@ -1120,17 +1181,126 @@ export class CourtingSystem {
             this.cb.onToast(`🍸 Walk up to the bartender [E] inside ${inBar.name} to order for ${npc.name}!`);
           }
         }
-      });
+      };
     }
 
+    // Draw 1 or 2 BRAND-NEW never-just-seen flirt replies so we always have 2 crisp positive/contextual choices!
+    const slotsTaken = choices.length + (drinkAction ? 1 : 0);
+    const replyCount = Math.max(1, 2 - slotsTaken);
+    const freshReplies = this._drawFreshReplies(!!inBar, replyCount);
+    freshReplies.forEach((rep) => {
+      const spoken = (npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
+      choices.push({
+        label: `"${spoken}"`,
+        cls: "flirt",
+        onClick: () => this._chooseFlirtReply({ ...rep, text: spoken })
+      });
+    });
+    if (drinkAction) choices.push(drinkAction);
+
+    // Always append Reject Nicely & Reject+Insult so EVERY flirting screen lets you turn them down or roast them!
+    const positiveChoices = choices.slice(0, 3);
+    const player = this.cb.getPlayer();
+    const playerToNpcKey = `${player.gender}_to_${npc.gender}`;
+
+    const nicePool = REJECT_NICE_PLAYER[playerToNpcKey] || REJECT_NICE_PLAYER.man_to_woman;
+    const niceLine = nicePool[Math.floor(Math.random() * nicePool.length)];
+    const insultPool = REJECT_INSULT_PLAYER[playerToNpcKey] || REJECT_INSULT_PLAYER.man_to_woman;
+    const insultLine = insultPool[Math.floor(Math.random() * insultPool.length)];
+
+    const finalChoices = [
+      ...positiveChoices,
+      {
+        label: `👋 "${niceLine}" (Reject nicely)`,
+        cls: "reject-nice",
+        onClick: () => this._chooseRejectNicely(niceLine)
+      },
+      {
+        label: `🖕 "${insultLine}" (Reject & insult!)`,
+        cls: "fight",
+        onClick: () => this._chooseRejectInsult(insultLine)
+      }
+    ];
+
     this.dom.courtChoices.innerHTML = "";
-    choices.slice(0, 3).forEach((c, idx) => {
+    finalChoices.forEach((c, idx) => {
       const btn = document.createElement("button");
       btn.className = `dlg-choice-btn ${c.cls}`;
       btn.textContent = `${idx + 1}. ${c.label}`;
       btn.addEventListener("click", c.onClick);
       this.dom.courtChoices.appendChild(btn);
     });
+  }
+
+  _chooseRejectNicely(spokenLine) {
+    const npc = this.activeNpc;
+    if (!npc) return;
+    const prof = getSpectrumProfile(npc.chemistry);
+
+    this._speakThenAdvance(spokenLine, () => {
+      npc.mood = "chill";
+      npc.vibe = Math.max(10, npc.vibe - 15);
+      this.cb.onRejectNpc?.(npc);
+
+      const pool = prof.tier === "not_into_you" ? REJECT_NICE_NPC_REPLY.not_into_you : REJECT_NICE_NPC_REPLY.default;
+      const reply = pool[Math.floor(Math.random() * pool.length)];
+      this.npcExpr = prof.tier === "not_into_you" ? "unimpressed" : "cool";
+      this.playerExpr = "cool";
+      this.sfx.playChime(true);
+      npc.barkText = reply;
+      npc.barkType = "normal";
+      npc.barkTimer = 4.0;
+      this._renderState("npc", reply, false);
+      this._showSingleCloseButton("1. Part ways peacefully →");
+    }, "cool");
+  }
+
+  _chooseRejectInsult(spokenLine) {
+    const npc = this.activeNpc;
+    if (!npc) return;
+    const prof = getSpectrumProfile(npc.chemistry);
+
+    this._speakThenAdvance(spokenLine, () => {
+      npc.vibe = 0;
+      this.cb.onRejectNpc?.(npc);
+
+      // High chance they snap & try to fight you (always if hostile/not-into-you/buzzed!), otherwise curse you out & storm off!
+      const snapChance = (prof.tier === "not_into_you" || npc.drunk >= 0.45) ? 1.0 : 0.7;
+      if (Math.random() <= snapChance) {
+        const snapPool = this._pickPairPool(REJECT_INSULT_NPC_SNAP, npc);
+        const snapLine = snapPool[Math.floor(Math.random() * snapPool.length)];
+        this.npcExpr = "angry";
+        this.playerExpr = "angry";
+        this.sfx.playChime(false);
+        this._renderState("npc", snapLine, false);
+        this.dom.courtChoices.innerHTML = `<div class="court-continue-hint" style="color:#ff4c65;font-weight:900;">🥊 ${npc.name.toUpperCase()} SNAPPED — INCOMING PUNCH!!</div>`;
+
+        const launchAttack = () => {
+          npc.mood = "hostile";
+          npc.vibe = 0;
+          npc.attackCooldown = 1.25; // clean 1+ second grace window for player to react & fight!
+          npc.barkText = snapLine;
+          npc.barkType = "angry";
+          npc.barkTimer = 3.8;
+          this.close();
+          this.cb.onStartFight(npc);
+        };
+        this.pendingAdvance = launchAttack;
+        this.advanceTimer = setTimeout(() => this._flushPendingAdvance(), 950);
+      } else {
+        const stormPool = this._pickPairPool(REJECT_INSULT_NPC_STORM_OFF, npc);
+        const stormLine = stormPool[Math.floor(Math.random() * stormPool.length)];
+        npc.mood = "chill";
+        this.npcExpr = "angry";
+        this.playerExpr = "unimpressed";
+        this.sfx.playChime(false);
+        npc.barkText = stormLine;
+        npc.barkType = "angry";
+        npc.barkTimer = 4.5;
+        this._renderState("npc", stormLine, false);
+        this._showSingleCloseButton("1. Walk away →");
+      }
+    }, "angry");
   }
 
   _triggerHostileSnap(npc) {
