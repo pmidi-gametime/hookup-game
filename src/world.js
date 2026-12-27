@@ -108,6 +108,97 @@ function createSidewalkTexture() {
   }, 10, 10);
 }
 
+function createHardwoodTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#8a5c38";
+    ctx.fillRect(0, 0, w, h);
+    const plankH = 32;
+    const tones = ["#94653f", "#825432", "#9e6f47", "#7a4e2d", "#8f613b"];
+    for (let row = 0; row < h / plankH; row++) {
+      const y = row * plankH;
+      const offset = (row % 2) * 64;
+      for (let col = -1; col < 3; col++) {
+        ctx.fillStyle = tones[(row * 3 + col + 5) % tones.length];
+        ctx.fillRect(col * 128 + offset, y, 126, plankH - 2);
+        // Subtle wood grain lines
+        ctx.fillStyle = "rgba(50, 26, 10, 0.14)";
+        ctx.fillRect(col * 128 + offset + 6, y + 9, 114, 2);
+        ctx.fillRect(col * 128 + offset + 14, y + 20, 96, 1.5);
+      }
+    }
+  }, 5, 5);
+}
+
+function createLoftRugTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#2b1c40";
+    ctx.fillRect(0, 0, w, h);
+    // Gold geometric penthouse border
+    ctx.strokeStyle = "#e3b659";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.strokeStyle = "#ff5ec4";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(26, 26, w - 52, h - 52);
+    // Art-deco diamond lattice
+    ctx.strokeStyle = "rgba(227, 182, 89, 0.42)";
+    ctx.lineWidth = 2.5;
+    for (let y = 40; y < h - 40; y += 36) {
+      for (let x = 40; x < w - 40; x += 36) {
+        ctx.beginPath();
+        ctx.moveTo(x + 18, y);
+        ctx.lineTo(x + 36, y + 18);
+        ctx.lineTo(x + 18, y + 36);
+        ctx.lineTo(x, y + 18);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  }, 1, 1);
+}
+
+function createSkylineArtTexture(accent = "#ff55c4") {
+  return makeCanvasTexture(256, 128, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#120c2b");
+    g.addColorStop(0.58, "#3e174d");
+    g.addColorStop(1, accent);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Glowing moon
+    ctx.fillStyle = "#fff1c2";
+    ctx.beginPath();
+    ctx.arc(w * 0.78, h * 0.28, 16, 0, Math.PI * 2);
+    ctx.fill();
+    // Stylized Manhattan skyline silhouettes & lit windows
+    const heights = [48, 72, 56, 98, 66, 86, 52, 78, 60, 90, 50];
+    heights.forEach((bh, i) => {
+      const bx = i * 24;
+      ctx.fillStyle = "#0e1020";
+      ctx.fillRect(bx, h - bh, 21, bh);
+      ctx.fillStyle = "#ffe296";
+      for (let wy = h - bh + 6; wy < h - 6; wy += 9) {
+        for (let wx = bx + 3; wx < bx + 18; wx += 6) {
+          if ((wx + wy + i) % 3 !== 0) ctx.fillRect(wx, wy, 3, 4);
+        }
+      }
+    });
+  }, 1, 1);
+}
+
+function createMarbleTileTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = "#e8eef5";
+    ctx.fillRect(0, 0, w, h);
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#f2f5fa" : "#d3dce8";
+        ctx.fillRect(c * 64 + 1, r * 64 + 1, 62, 62);
+      }
+    }
+  }, 3, 3);
+}
+
 // Fast BufferGeometry merger (collapses hundreds of static boxes/cylinders into 1 draw call per material)
 function mergeGeometries(geomList) {
   let totalVerts = 0;
@@ -861,80 +952,222 @@ export class ManhattanWorld {
     });
   }
 
-  // Player's upgraded Midtown Loft (Bedroom + Living Room + TV + Kitchenette + Sink + Bathroom Nook!)
+  // Player's LUXURY MANHATTAN PENTHOUSE LOFT (Herringbone Wood, Brass Chandelier, L-Sectional,
+  // Fireplace & 4K TV, Chef's Marble Kitchenette + Wine Bar, Designer Bedroom Suite, Spa Bathroom!)
   _furnishPlayerLoft(b) {
     this.playerApt = b;
     const y2 = b.floor2Y;
-    const matTile = this._lambert(0xbfd4e0);
-    const matPorcelain = this._lambert(0xf2f6ff);
-    const matSteel = this._lambert(0x9aa6ba);
-    const matSofa = this._lambert(0x2e5b7d);
-    const matRug = this._lambert(0x52316b);
-    const matPlant = this._lambert(0x2d9954);
-    const matCounter = this._lambert(0xdce2ed);
 
-    // 1. PLUSH QUEEN BEDROOM ZONE (same bed coords for seamless hookup & sleep animations!)
+    const matHardwood = new THREE.MeshLambertMaterial({ map: createHardwoodTexture() });
+    const matRug = new THREE.MeshLambertMaterial({ map: createLoftRugTexture() });
+    const matSpaTile = new THREE.MeshLambertMaterial({ map: createMarbleTileTexture() });
+    const matArtPink = new THREE.MeshBasicMaterial({ map: createSkylineArtTexture("#ff4fd8") });
+    const matArtGold = new THREE.MeshBasicMaterial({ map: createSkylineArtTexture("#ffb838") });
+
+    const matPorcelain = this._lambert(0xf6f9ff);
+    const matMarble = this._lambert(0xedf2fa);
+    const matSteel = this._lambert(0xadb8cc);
+    const matBrass = this._lambert(0xe5bd57, 0x5c4312, 0.25);
+    const matWalnut = this._lambert(0x4a2a1b);
+    const matVelvetTeal = this._lambert(0x1f5c78);
+    const matVelvetNavy = this._lambert(0x213b6e);
+    const matVelvetBlush = this._lambert(0xd95b96);
+    const matCream = this._lambert(0xf5efe4);
+    const matPlant = this._lambert(0x2da859);
+    const matWarmGlow = this._basic(0xffe9b5);
+    const matFlame = this._basic(0xff842b);
+    const matFrostedGlass = new THREE.MeshLambertMaterial({
+      color: 0xc2f0ff,
+      emissive: 0x265973,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.52
+    });
+
+    // === 0. LUXURY ARCHITECTURAL FINISHES (Herringbone Floor, Crown Molding, LED Cove, Stair Railing!) ===
+    // Herringbone hardwood floor over living/bedroom/kitchen (cleanly avoids stairwell cutout!)
+    this._pushStatic(new THREE.PlaneGeometry(14.8, 19.8), matHardwood, b.cx - 2.6, y2 + 0.015, b.cz, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(5.6, 11.4), matHardwood, b.cx + 7.6, y2 + 0.015, b.cz + 4.2, -Math.PI / 2, 0, 0);
+
+    // Crisp cream wainscoting/baseboard & ceiling crown molding + glowing warm cove strip!
+    this._pushStatic(new THREE.BoxGeometry(20.0, 0.22, 0.14), matCream, b.cx, y2 + 0.11, b.cz + 10.22);
+    this._pushStatic(new THREE.BoxGeometry(0.14, 0.22, 20.0), matCream, b.cx - 10.22, y2 + 0.11, b.cz);
+    this._pushStatic(new THREE.BoxGeometry(20.0, 0.16, 0.18), matCream, b.cx, y2 + 4.12, b.cz + 10.18);
+    this._pushStatic(new THREE.BoxGeometry(0.18, 0.16, 20.0), matCream, b.cx - 10.18, y2 + 4.12, b.cz);
+    // Warm architectural LED cove strips along west & south ceiling edges
+    this._pushStatic(new THREE.BoxGeometry(14.0, 0.08, 0.12), matWarmGlow, b.cx - 2.5, y2 + 4.02, b.cz + 10.06);
+    this._pushStatic(new THREE.BoxGeometry(0.12, 0.08, 14.0), matWarmGlow, b.cx - 10.06, y2 + 4.02, b.cz + 1.5);
+
+    // Sleek brass loft guardrail along the stairwell edge (west side of stairs, leaves 2F entry open!)
+    this._pushStatic(new THREE.BoxGeometry(0.08, 0.08, 5.8), matBrass, b.cx + 4.95, y2 + 0.98, b.cz - 4.7);
+    for (let rz = -7.2; rz <= -2.0; rz += 1.3) {
+      this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 0.98, 6), matBrass, b.cx + 4.95, y2 + 0.49, b.cz + rz);
+    }
+
+    // === 1. BOUTIQUE HOTEL BEDROOM SUITE (same bed coords for hookups & sleep!) ===
     const bedX = b.cx - 6.5;
     const bedZ = b.cz - 4.8;
-    this.addBox(2.8, 0.55, 3.1, bedX, y2 + 0.275, bedZ, this.matWoodDark, true, "bed");
-    this.addBox(2.8, 1.35, 0.22, bedX, y2 + 0.95, bedZ - 1.55, this.matWoodMid, true, "furniture"); // headboard
-    this.addBox(2.55, 0.26, 2.85, bedX, y2 + 0.66, bedZ, this.matWhite, false, "decor");
-    this.addBox(2.58, 0.14, 1.75, bedX, y2 + 0.78, bedZ + 0.45, this._lambert(0x3a649e), false, "decor"); // duvet throw
-    this.addBox(0.95, 0.22, 0.55, bedX - 0.58, y2 + 0.86, bedZ - 1.0, this.matRed, false, "decor");
-    this.addBox(0.95, 0.22, 0.55, bedX + 0.58, y2 + 0.86, bedZ - 1.0, this.matRed, false, "decor");
-    // Bedside nightstand & warm lamp
-    this.addBox(0.85, 0.65, 0.75, bedX - 2.1, y2 + 0.325, bedZ - 1.1, this.matWoodMid, true, "furniture");
-    this._pushStatic(new THREE.CylinderGeometry(0.14, 0.22, 0.34, 6), this._basic(0xffe09c), bedX - 2.1, y2 + 0.92, bedZ - 1.1);
+    // Soft cream shag rug framing the bed
+    this._pushStatic(new THREE.PlaneGeometry(5.2, 4.6), matCream, bedX, y2 + 0.025, bedZ + 0.3, -Math.PI / 2, 0, 0);
+    // Walnut platform bed with tall brass-inlaid tufted headboard
+    this.addBox(2.9, 0.52, 3.15, bedX, y2 + 0.26, bedZ, matWalnut, true, "bed");
+    this.addBox(3.1, 1.55, 0.22, bedX, y2 + 1.05, bedZ - 1.56, matVelvetNavy, true, "furniture");
+    this._pushStatic(new THREE.BoxGeometry(3.2, 0.08, 0.26), matBrass, bedX, y2 + 1.84, bedZ - 1.56);
+    // Crisp hotel linens, layered navy quilted duvet, & 4 plush accent pillows!
+    this.addBox(2.65, 0.28, 2.9, bedX, y2 + 0.65, bedZ, this.matWhite, false, "decor");
+    this.addBox(2.70, 0.16, 1.85, bedX, y2 + 0.79, bedZ + 0.48, matVelvetNavy, false, "decor");
+    this.addBox(2.72, 0.08, 0.55, bedX, y2 + 0.86, bedZ + 1.05, matVelvetBlush, false, "decor"); // designer throw runner
+    this.addBox(0.95, 0.22, 0.55, bedX - 0.60, y2 + 0.87, bedZ - 1.02, this.matRed, false, "decor");
+    this.addBox(0.95, 0.22, 0.55, bedX + 0.60, y2 + 0.87, bedZ - 1.02, this.matRed, false, "decor");
+    this.addBox(0.62, 0.18, 0.36, bedX - 0.48, y2 + 0.90, bedZ - 0.62, matBrass, false, "decor");
+    this.addBox(0.62, 0.18, 0.36, bedX + 0.48, y2 + 0.90, bedZ - 0.62, matBrass, false, "decor");
+    // Tufted bedroom ottoman bench at foot of bed
+    this.addBox(2.1, 0.44, 0.62, bedX, y2 + 0.22, bedZ + 2.15, matVelvetBlush, true, "furniture");
+    // Twin matching walnut nightstands + glowing brass dome bedside lamps!
+    for (const side of [-2.05, 2.05]) {
+      this.addBox(0.82, 0.64, 0.72, bedX + side, y2 + 0.32, bedZ - 1.15, matWalnut, true, "furniture");
+      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.12, 0.34, 7), matBrass, bedX + side, y2 + 0.80, bedZ - 1.15);
+      this._pushStatic(new THREE.SphereGeometry(0.22, 8, 6), matWarmGlow, bedX + side, y2 + 1.02, bedZ - 1.15);
+    }
 
-    // 2. BATHROOM NOOK (NW corner — porcelain toilet, vanity sink, mirror, & privacy half-wall!)
-    this._pushStatic(new THREE.PlaneGeometry(4.4, 3.2), matTile, b.cx - 8.1, y2 + 0.03, b.cz - 8.8, -Math.PI / 2, 0, 0);
-    this.addBox(3.0, 2.3, 0.24, b.cx - 8.8, y2 + 1.15, b.cz - 7.1, this._lambert(0x636e85), true, "furniture"); // bathroom partition
-    // Porcelain Toilet (tank + bowl + seat)
+    // === 2. SPA-STYLE MARBLE BATHROOM NOOK (NW corner) ===
+    this._pushStatic(new THREE.PlaneGeometry(4.6, 3.4), matSpaTile, b.cx - 8.0, y2 + 0.025, b.cz - 8.7, -Math.PI / 2, 0, 0);
+    // Half-height marble wall + frosted glass privacy screen with brass frame
+    this.addBox(3.1, 1.35, 0.24, b.cx - 8.75, y2 + 0.675, b.cz - 7.05, matMarble, true, "furniture");
+    this._pushStatic(new THREE.BoxGeometry(3.0, 1.35, 0.08), matFrostedGlass, b.cx - 8.75, y2 + 2.02, b.cz - 7.05);
+    this._pushStatic(new THREE.BoxGeometry(3.12, 0.08, 0.14), matBrass, b.cx - 8.75, y2 + 2.72, b.cz - 7.05);
+    // Porcelain Toilet + Chrome Flush Handle + Toilet Paper Roll Holder!
     const tX = b.cx - 9.4;
     const tZ = b.cz - 9.3;
     this.addBox(0.75, 0.95, 0.35, tX, y2 + 0.48, tZ - 0.35, matPorcelain, true, "furniture");
     this.addBox(0.66, 0.46, 0.68, tX, y2 + 0.23, tZ + 0.1, matPorcelain, true, "furniture");
-    // Vanity + glowing bathroom mirror
-    this.addBox(1.5, 0.85, 0.75, b.cx - 6.8, y2 + 0.425, b.cz - 9.8, this.matWoodMid, true, "furniture");
-    this._pushStatic(new THREE.BoxGeometry(1.3, 1.0, 0.08), this._basic(0x9be8ff), b.cx - 6.8, y2 + 1.65, b.cz - 10.12);
+    this._pushStatic(new THREE.BoxGeometry(0.18, 0.05, 0.06), matBrass, tX + 0.42, y2 + 0.86, tZ - 0.35);
+    this._pushStatic(new THREE.CylinderGeometry(0.08, 0.08, 0.14, 7), this.matWhite, b.cx - 8.5, y2 + 0.68, b.cz - 7.22, 0, 0, Math.PI / 2);
+    // Floating Marble Vanity + Vessel Sink + Brass Faucet + Backlit LED Mirror + Plush Towels
+    this.addBox(1.75, 0.82, 0.78, b.cx - 6.75, y2 + 0.41, b.cz - 9.75, matWalnut, true, "furniture");
+    this.addBox(1.82, 0.08, 0.82, b.cx - 6.75, y2 + 0.86, b.cz - 9.75, matMarble, false, "decor");
+    this._pushStatic(new THREE.CylinderGeometry(0.26, 0.20, 0.18, 8), matPorcelain, b.cx - 6.75, y2 + 0.98, b.cz - 9.72);
+    this._pushStatic(new THREE.BoxGeometry(1.52, 1.15, 0.08), matWarmGlow, b.cx - 6.75, y2 + 1.82, b.cz - 10.16);
+    this._pushStatic(new THREE.BoxGeometry(1.36, 1.0, 0.08), this._basic(0xb5f0ff), b.cx - 6.75, y2 + 1.82, b.cz - 10.11);
+    this._pushStatic(new THREE.BoxGeometry(0.45, 0.16, 0.32), matVelvetBlush, b.cx - 6.08, y2 + 0.98, b.cz - 9.75);
 
-    // 3. COZY LIVING ROOM (Area rug, velvet couch, coffee table, glowing Flat-Screen TV, plant!)
-    this._pushStatic(new THREE.PlaneGeometry(6.8, 5.6), matRug, b.cx - 2.0, y2 + 0.03, b.cz + 4.8, -Math.PI / 2, 0, 0);
-    // Couch facing south toward TV
-    this.addBox(3.8, 0.55, 1.3, b.cx - 2.2, y2 + 0.28, b.cz + 4.2, matSofa, true, "furniture");
-    this.addBox(3.8, 0.75, 0.3, b.cx - 2.2, y2 + 0.82, b.cz + 3.7, matSofa, true, "furniture");
-    // Coffee table
-    this.addBox(2.1, 0.42, 1.0, b.cx - 2.2, y2 + 0.21, b.cz + 6.2, this.matWoodMid, true, "furniture");
-    // Media console & glowing Flat-Screen TV against south wall
-    this.addBox(3.4, 0.62, 0.75, b.cx - 2.2, y2 + 0.31, b.cz + 9.4, this.matWoodDark, true, "furniture");
-    this._pushStatic(new THREE.BoxGeometry(2.6, 1.45, 0.12), this._lambert(0x161a24), b.cx - 2.2, y2 + 1.48, b.cz + 9.65);
-    this._pushStatic(new THREE.BoxGeometry(2.4, 1.25, 0.06), this._basic(0x4dc9ff), b.cx - 2.2, y2 + 1.48, b.cz + 9.58);
-    // Potted plant & warm corner floor lamp
-    this._pushStatic(new THREE.CylinderGeometry(0.32, 0.24, 0.55, 7), this._lambert(0xb55a3c), b.cx - 8.6, y2 + 0.28, b.cz + 8.6);
-    this._pushStatic(new THREE.DodecahedronGeometry(0.68, 0), matPlant, b.cx - 8.6, y2 + 1.1, b.cz + 8.6);
-    this._pushStatic(new THREE.CylinderGeometry(0.05, 0.08, 2.0, 6), this.matGold, b.cx - 8.6, y2 + 1.0, b.cz + 5.8);
-    this._pushStatic(new THREE.CylinderGeometry(0.28, 0.36, 0.38, 7), this._basic(0xffe7a8), b.cx - 8.6, y2 + 2.08, b.cz + 5.8);
-    // Framed Midtown neon wall art on west wall
-    this._pushStatic(new THREE.BoxGeometry(0.1, 1.5, 2.8), this.matGold, b.cx - 10.15, y2 + 2.0, b.cz + 2.2);
-    this._pushStatic(new THREE.BoxGeometry(0.08, 1.28, 2.55), this._basic(0xff66cc), b.cx - 10.1, y2 + 2.0, b.cz + 2.2);
+    // === 3. DESIGNER PENTHOUSE LIVING ROOM (Brass Chandelier, L-Sectional, Fireplace, 4K TV, Hi-Fi!) ===
+    this._pushStatic(new THREE.PlaneGeometry(7.2, 6.0), matRug, b.cx - 2.0, y2 + 0.025, b.cz + 5.2, -Math.PI / 2, 0, 0);
 
-    // 4. FULL KITCHENETTE (East-south wing — fridge, sink, stovetop, & cozy 2-seat dining table!)
+    // 3-Tier Brass & Glowing Crystal Chandelier hanging above living room!
+    const chX = b.cx - 2.1;
+    const chZ = b.cz + 5.2;
+    this._pushStatic(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6), matBrass, chX, y2 + 3.85, chZ);
+    this._pushStatic(new THREE.CylinderGeometry(0.95, 0.95, 0.07, 12), matBrass, chX, y2 + 3.42, chZ);
+    this._pushStatic(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 10), matBrass, chX, y2 + 3.22, chZ);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      this._pushStatic(new THREE.SphereGeometry(0.11, 6, 6), matWarmGlow, chX + Math.cos(ang) * 0.92, y2 + 3.52, chZ + Math.sin(ang) * 0.92);
+    }
+    this._pushStatic(new THREE.SphereGeometry(0.16, 7, 7), matWarmGlow, chX, y2 + 3.10, chZ);
+
+    // L-Shaped Velvet Sectional Sofa (main bench + west chaise wing + gold/blush throw pillows!)
+    this.addBox(4.0, 0.52, 1.32, b.cx - 2.1, y2 + 0.26, b.cz + 4.1, matVelvetTeal, true, "furniture");
+    this.addBox(4.0, 0.72, 0.30, b.cx - 2.1, y2 + 0.82, b.cz + 3.58, matVelvetTeal, true, "furniture");
+    this.addBox(1.35, 0.52, 1.55, b.cx - 4.75, y2 + 0.26, b.cz + 4.85, matVelvetTeal, true, "furniture"); // chaise wing
+    this.addBox(0.30, 0.72, 2.2, b.cx - 5.32, y2 + 0.82, b.cz + 4.55, matVelvetTeal, true, "furniture"); // armrest
+    // Plush decorative throw pillows along the sectional
+    this._pushStatic(new THREE.BoxGeometry(0.48, 0.42, 0.22), matVelvetBlush, b.cx - 3.4, y2 + 0.72, b.cz + 3.92, 0.15, 0.2, 0);
+    this._pushStatic(new THREE.BoxGeometry(0.48, 0.42, 0.22), matBrass, b.cx - 0.8, y2 + 0.72, b.cz + 3.92, 0.15, -0.2, 0);
+    this._pushStatic(new THREE.BoxGeometry(0.46, 0.38, 0.22), matCream, b.cx - 2.1, y2 + 0.70, b.cz + 3.90, 0.12, 0.05, 0);
+
+    // Marble & Brass Coffee Table + Champagne Ice Bucket + Coffee-Table Books!
+    this.addBox(2.2, 0.10, 1.1, b.cx - 2.0, y2 + 0.42, b.cz + 6.25, matMarble, true, "furniture");
+    for (const [lx, lz] of [[-0.95, -0.45], [0.95, -0.45], [-0.95, 0.45], [0.95, 0.45]]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.035, 0.035, 0.40, 6), matBrass, b.cx - 2.0 + lx, y2 + 0.20, b.cz + 6.25 + lz);
+    }
+    this._pushStatic(new THREE.BoxGeometry(0.48, 0.07, 0.36), this.matRed, b.cx - 2.55, y2 + 0.50, b.cz + 6.25);
+    this._pushStatic(new THREE.BoxGeometry(0.42, 0.06, 0.32), matCream, b.cx - 2.52, y2 + 0.56, b.cz + 6.22, 0, 0.2, 0);
+    // Silver champagne ice bucket + gold bottle neck!
+    this._pushStatic(new THREE.CylinderGeometry(0.16, 0.12, 0.28, 8), matSteel, b.cx - 1.4, y2 + 0.60, b.cz + 6.25);
+    this._pushStatic(new THREE.CylinderGeometry(0.05, 0.07, 0.30, 6), this._lambert(0x1f7d47), b.cx - 1.4, y2 + 0.76, b.cz + 6.25, 0, 0, 0.22);
+
+    // Built-In Entertainment Wall: Walnut Console + Glowing Electric Fireplace + 4K Skyline TV + Hi-Fi Speakers!
+    this.addBox(4.4, 0.68, 0.80, b.cx - 2.0, y2 + 0.34, b.cz + 9.45, matWalnut, true, "furniture");
+    // Glowing modern electric fireplace inset
+    this._pushStatic(new THREE.BoxGeometry(1.75, 0.36, 0.08), this._lambert(0x14141c), b.cx - 2.0, y2 + 0.36, b.cz + 9.03);
+    this._pushStatic(new THREE.BoxGeometry(1.55, 0.20, 0.06), matFlame, b.cx - 2.0, y2 + 0.32, b.cz + 9.01);
+    // Huge sleek 4K TV displaying glowing Midtown skyline
+    this._pushStatic(new THREE.BoxGeometry(3.2, 1.72, 0.12), this._lambert(0x12151f), b.cx - 2.0, y2 + 1.82, b.cz + 9.72);
+    this._pushStatic(new THREE.BoxGeometry(3.0, 1.54, 0.06), matArtGold, b.cx - 2.0, y2 + 1.82, b.cz + 9.65);
+    // Twin Hi-Fi tower speakers flanking the TV
+    for (const sx of [-4.65, 0.65]) {
+      this.addBox(0.55, 1.45, 0.55, b.cx + sx, y2 + 0.725, b.cz + 9.45, this._lambert(0x1c202e), true, "furniture");
+      this._pushStatic(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 8), matBrass, b.cx + sx, y2 + 1.05, b.cz + 9.16, Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 8), matBrass, b.cx + sx, y2 + 0.58, b.cz + 9.16, Math.PI / 2, 0, 0);
+    }
+
+    // Lush Potted Fiddle-Leaf Fig Plants & Designer Brass Arc Floor Lamp
+    for (const [px, pz, s] of [[-8.6, 8.6, 1.0], [-8.8, 0.2, 0.85], [3.5, 9.1, 0.9]]) {
+      this._pushStatic(new THREE.CylinderGeometry(0.32 * s, 0.24 * s, 0.58 * s, 8), matCream, b.cx + px, y2 + 0.29 * s, b.cz + pz);
+      this._pushStatic(new THREE.CylinderGeometry(0.33 * s, 0.33 * s, 0.08, 8), matBrass, b.cx + px, y2 + 0.54 * s, b.cz + pz);
+      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.09, 0.9 * s, 6), matWalnut, b.cx + px, y2 + 0.85 * s, b.cz + pz);
+      this._pushStatic(new THREE.DodecahedronGeometry(0.68 * s, 0), matPlant, b.cx + px, y2 + 1.45 * s, b.cz + pz);
+      this._pushStatic(new THREE.DodecahedronGeometry(0.48 * s, 0), this._lambert(0x3bc96c), b.cx + px + 0.22, y2 + 1.82 * s, b.cz + pz - 0.14);
+    }
+    // Tall Brass Floor Lamp in SW lounge corner
+    this._pushStatic(new THREE.CylinderGeometry(0.28, 0.30, 0.08, 8), matMarble, b.cx - 8.6, y2 + 0.04, b.cz + 5.6);
+    this._pushStatic(new THREE.CylinderGeometry(0.045, 0.06, 2.25, 6), matBrass, b.cx - 8.6, y2 + 1.15, b.cz + 5.6);
+    this._pushStatic(new THREE.CylinderGeometry(0.32, 0.42, 0.42, 8), matWarmGlow, b.cx - 8.6, y2 + 2.32, b.cz + 5.6);
+
+    // Framed Manhattan Gallery Art Wall along West Wall!
+    this._pushStatic(new THREE.BoxGeometry(0.12, 1.85, 3.3), matBrass, b.cx - 10.14, y2 + 2.15, b.cz + 3.4);
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.62, 3.05), matArtPink, b.cx - 10.08, y2 + 2.15, b.cz + 3.4);
+    this._pushStatic(new THREE.BoxGeometry(0.10, 1.35, 2.1), matBrass, b.cx - 10.14, y2 + 2.15, b.cz - 4.8);
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.15, 1.9), matArtGold, b.cx - 10.08, y2 + 2.15, b.cz - 4.8);
+
+    // === 4. CHEF'S MARBLE KITCHENETTE, WINE BAR & BISTRO DINING ===
     const kX = b.cx + 9.3;
-    this.addBox(1.25, 2.25, 1.25, kX, y2 + 1.125, b.cz + 1.1, matSteel, true, "furniture"); // stainless fridge
-    this.addBox(1.15, 0.92, 6.2, kX, y2 + 0.46, b.cz + 5.2, this.matWoodMid, true, "counter"); // base cabinets
-    this.addBox(1.22, 0.1, 6.3, kX, y2 + 0.96, b.cz + 5.2, matCounter, false, "decor"); // marble countertop
-    // Sink basin + faucet
+    // Stainless French-Door Fridge with Brass Handles
+    this.addBox(1.30, 2.38, 1.35, kX, y2 + 1.19, b.cz + 1.1, matSteel, true, "furniture");
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.05, 0.06), matBrass, kX - 0.68, y2 + 1.65, b.cz + 0.96);
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.05, 0.06), matBrass, kX - 0.68, y2 + 1.65, b.cz + 1.24);
+    // Walnut Base Cabinets + Veined Marble Countertop + Subway Backsplash
+    this.addBox(1.18, 0.92, 6.6, kX, y2 + 0.46, b.cz + 5.3, matWalnut, true, "counter");
+    this.addBox(1.26, 0.10, 6.7, kX, y2 + 0.96, b.cz + 5.3, matMarble, false, "decor");
+    this._pushStatic(new THREE.BoxGeometry(0.08, 1.15, 6.6), matSpaTile, kX + 0.62, y2 + 1.56, b.cz + 5.3);
+    // Upper Hanging Cabinets + Glowing Under-Cabinet LED Strip!
+    this._pushStatic(new THREE.BoxGeometry(0.72, 1.05, 5.4), matWalnut, kX + 0.22, y2 + 2.68, b.cz + 5.4);
+    this._pushStatic(new THREE.BoxGeometry(0.12, 0.06, 5.2), matWarmGlow, kX - 0.05, y2 + 2.13, b.cz + 5.4);
+    // Sink basin + curved brass faucet
     const sinkZ = b.cz + 4.4;
     this._pushStatic(new THREE.BoxGeometry(0.75, 0.08, 1.25), this._lambert(0x495366), kX - 0.05, y2 + 1.0, sinkZ);
-    this._pushStatic(new THREE.CylinderGeometry(0.04, 0.04, 0.38, 6), matSteel, kX + 0.38, y2 + 1.18, sinkZ);
-    // Stovetop burners
-    this._pushStatic(new THREE.BoxGeometry(0.85, 0.06, 1.2), this._lambert(0x1b1e28), kX - 0.05, y2 + 1.02, b.cz + 7.1);
-    // 2-Seat Dining Table
-    this.addBox(1.6, 0.78, 1.6, b.cx + 4.8, y2 + 0.39, b.cz + 4.8, this.matWoodDark, true, "furniture");
-    // Warm overhead loft pendant strip
-    this._pushStatic(new THREE.BoxGeometry(5.5, 0.12, 0.7), this._basic(0xffe6b8), b.cx - 1.5, y2 + 4.1, b.cz + 1.5);
+    this._pushStatic(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 6), matBrass, kX + 0.36, y2 + 1.20, sinkZ);
+    this._pushStatic(new THREE.BoxGeometry(0.28, 0.04, 0.05), matBrass, kX + 0.24, y2 + 1.40, sinkZ);
+    // Espresso Machine & Wine Bottles on Countertop!
+    this._pushStatic(new THREE.BoxGeometry(0.46, 0.48, 0.42), this._lambert(0x222633), kX + 0.1, y2 + 1.25, b.cz + 2.6);
+    this._pushStatic(new THREE.BoxGeometry(0.48, 0.10, 0.44), matSteel, kX + 0.1, y2 + 1.48, b.cz + 2.6);
+    [0x9e1b32, 0x2d8549, 0xd4a438].forEach((wc, wi) => {
+      this._pushStatic(new THREE.CylinderGeometry(0.06, 0.07, 0.38, 6), this._lambert(wc), kX + 0.25, y2 + 1.20, b.cz + 7.9 + wi * 0.24);
+    });
+    // Induction Stovetop Burners
+    this._pushStatic(new THREE.BoxGeometry(0.85, 0.06, 1.25), this._lambert(0x161922), kX - 0.05, y2 + 1.02, b.cz + 6.7);
 
-    // 5. DYNAMIC 3D DIRTY DISHES PILE (toggled visible during Phase 2 Cohabitation!)
+    // Chic Round Marble Bistro Dining Table + 2 Velvet Dining Chairs + Hanging Brass Pendant + Flowers!
+    const dX = b.cx + 4.9;
+    const dZ = b.cz + 4.8;
+    this.addBox(1.55, 0.08, 1.55, dX, y2 + 0.78, dZ, matMarble, true, "furniture");
+    this._pushStatic(new THREE.CylinderGeometry(0.08, 0.28, 0.76, 8), matBrass, dX, y2 + 0.38, dZ);
+    // Centerpiece vase + pink blooms
+    this._pushStatic(new THREE.CylinderGeometry(0.10, 0.08, 0.26, 7), matPorcelain, dX, y2 + 0.95, dZ);
+    this._pushStatic(new THREE.SphereGeometry(0.16, 7, 7), matVelvetBlush, dX, y2 + 1.15, dZ);
+    // Two stylish dining chairs (north & south of table)
+    for (const czOff of [-1.05, 1.05]) {
+      this._pushStatic(new THREE.BoxGeometry(0.62, 0.08, 0.62), matVelvetBlush, dX, y2 + 0.46, dZ + czOff);
+      this._pushStatic(new THREE.BoxGeometry(0.62, 0.54, 0.09), matVelvetBlush, dX, y2 + 0.76, dZ + czOff + (czOff > 0 ? 0.28 : -0.28));
+      this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 5), matBrass, dX - 0.24, y2 + 0.22, dZ + czOff);
+      this._pushStatic(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 5), matBrass, dX + 0.24, y2 + 0.22, dZ + czOff);
+    }
+    // Hanging brass bistro pendant globe
+    this._pushStatic(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 5), matBrass, dX, y2 + 3.62, dZ);
+    this._pushStatic(new THREE.SphereGeometry(0.24, 8, 8), matWarmGlow, dX, y2 + 2.98, dZ);
+
+    // === 5. DYNAMIC 3D DIRTY DISHES PILE (toggled visible during Phase 2 Cohabitation!) ===
     const dishes = new THREE.Group();
     dishes.position.set(kX - 0.05, y2 + 1.02, sinkZ);
     const dishMat = this._lambert(0xede6d3);
@@ -956,8 +1189,8 @@ export class ManhattanWorld {
     b.playerSpawnPos = new THREE.Vector3(b.cx - 0.8, y2 + 0.05, b.cz - 1.8);
     b.bathroomPos = new THREE.Vector3(b.cx - 8.2, y2 + 0.05, b.cz - 9.0);
     b.sinkPos = new THREE.Vector3(kX - 1.35, y2 + 0.05, sinkZ);
-    b.couchPos = new THREE.Vector3(b.cx - 2.2, y2 + 0.05, b.cz + 2.4);
-    b.diningPos = new THREE.Vector3(b.cx + 3.2, y2 + 0.05, b.cz + 4.8);
+    b.couchPos = new THREE.Vector3(b.cx - 2.2, y2 + 0.05, b.cz + 2.2);
+    b.diningPos = new THREE.Vector3(b.cx + 3.0, y2 + 0.05, b.cz + 4.8);
     b.loftPartnerSpots = [b.couchPos, b.diningPos, b.sinkPos, new THREE.Vector3(b.cx - 3.2, y2 + 0.05, b.cz - 3.6)];
 
     this.interactables.push({

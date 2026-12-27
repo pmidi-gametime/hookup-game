@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=39";
+import { ManhattanWorld } from "./world.js?v=40";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
 import { TrafficSystem } from "./traffic.js?v=30";
 import { NPCManager } from "./npcs.js?v=39";
@@ -1969,12 +1969,13 @@ function updateHud() {
   // Move single dynamic interior light inside whichever building the player is currently in!
   const b = player.location.building;
   if (b && player.location.floor !== "roof") {
-    const ly = player.location.floor === "apartment" ? b.floor2Y + 3.4 : b.floor1Y + 3.6;
-    interiorLight.position.set(b.cx - 1.5, ly, b.cz);
+    const isHomeLoft = b.isPlayerHome && player.location.floor === "apartment";
+    const ly = player.location.floor === "apartment" ? b.floor2Y + 3.3 : b.floor1Y + 3.6;
+    interiorLight.position.set(b.cx - 1.5, ly, isHomeLoft ? b.cz + 2.0 : b.cz);
     interiorLight.color.setHex(
-      b.barId === "velvet" ? 0xff92e8 : b.barId === "omalleys" ? 0xffc66e : 0xfff0d6
+      b.barId === "velvet" ? 0xff92e8 : b.barId === "omalleys" ? 0xffc66e : isHomeLoft ? 0xffe9c2 : 0xfff0d6
     );
-    interiorLight.intensity = 22;
+    interiorLight.intensity = isHomeLoft ? 32 : 22;
   } else {
     interiorLight.intensity = 0;
   }
