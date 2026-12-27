@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=50";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=36";
+import { ManhattanWorld } from "./world.js?v=52";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=52";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=51";
+import { NPCManager } from "./npcs.js?v=52";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=50";
 import { HookupMinigame } from "./minigame.js?v=50";
@@ -303,6 +303,180 @@ const sfx = new SoundFX();
 const world = new ManhattanWorld(scene);
 const traffic = new TrafficSystem(scene);
 const npcManager = new NPCManager(scene, world);
+
+// ---------------- LOFT COUCH EASTER EGG: REAL-TIME NYC LIVE TV BROADCAST! ----------------
+const tvRT = new THREE.WebGLRenderTarget(640, 360, {
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter
+});
+const tvLiveMat = new THREE.MeshBasicMaterial({ map: tvRT.texture });
+const tvCam = new THREE.PerspectiveCamera(56, 640 / 360, 0.25, 160);
+const tvInteriorLight = new THREE.PointLight(0xffd2a6, 0, 28, 1.5);
+scene.add(tvInteriorLight);
+
+let tvWatching = false;
+let tvChannelIdx = 0;
+let tvChannelTimer = 0;
+let tvWatchElapsed = 0;
+let tvBreakingNpc = null;
+let tvBreakingTimer = 0;
+let tvCurrentLabel = "CH 1 · 5TH AVE TRAFFIC & TAXI CAM";
+
+function startWatchingTv() {
+  if (!world.loftTvScreen || !world.loftCouchSeatPos) return;
+  if (player.isRagdoll || player.action === "blackout" || player.action === "in_bed") return;
+  tvWatching = true;
+  tvWatchElapsed = 0;
+  tvChannelTimer = 0;
+  tvChannelIdx = 0;
+  tvBreakingNpc = null;
+  tvBreakingTimer = 0;
+  player.pos.copy(world.loftCouchSeatPos);
+  player.vel.set(0, 0, 0);
+  player.yaw = 0;
+  player.action = "sit_couch";
+  player.actionTime = 0;
+  world.loftTvScreen.material = tvLiveMat;
+  sfx.playWhoosh(1.4);
+  document.exitPointerLock?.();
+  updateDateBanner();
+}
+
+function stopWatchingTv() {
+  if (!tvWatching) return;
+  tvWatching = false;
+  tvBreakingNpc = null;
+  tvBreakingTimer = 0;
+  tvInteriorLight.intensity = 0;
+  if (world.loftTvScreen && world.loftTvSkylineMat) {
+    world.loftTvScreen.material = world.loftTvSkylineMat;
+    world.loftTvScreen.visible = true;
+  }
+  if (world.loftCouchStandPos) {
+    player.pos.copy(world.loftCouchStandPos);
+  }
+  player.vel.set(0, 0, 0);
+  player.action = "none";
+  player.actionTime = 0;
+  sfx.playWhoosh(0.95);
+  updateDateBanner();
+  if (gameStarted && !isPaused) safePointerLock();
+}
+
+function updateAndRenderTvFeed(dt, now) {
+  if (!tvWatching || !world.loftTvScreen) return;
+  tvWatchElapsed += dt;
+  tvChannelTimer += dt;
+  const t = now * 0.001;
+
+  // Check if any NPC is currently flying through the air after getting smashed by a cab -> BREAKING NEWS CUT!
+  if (tvBreakingTimer > 0) {
+    tvBreakingTimer -= dt;
+    if (tvBreakingTimer <= 0) tvBreakingNpc = null;
+  }
+  if (!tvBreakingNpc) {
+    const ragNpc = npcManager.npcs.find((n) => n.action === "ragdoll");
+    if (ragNpc) {
+      tvBreakingNpc = ragNpc;
+      tvBreakingTimer = 3.0;
+    }
+  }
+
+  // Rotate live NYC channels every 4.6 seconds!
+  const CHANNEL_COUNT = 6;
+  if (tvChannelTimer >= 4.6) {
+    tvChannelTimer = 0;
+    tvChannelIdx = (tvChannelIdx + 1) % CHANNEL_COUNT;
+  }
+
+  let insideBarOrShop = null;
+  if (tvBreakingNpc) {
+    // 🚨 BREAKING NEWS: LIVE TAXI SMASH CAM FOLLOWING FLYING PEDESTRIAN!
+    tvCurrentLabel = `🚨 BREAKING NEWS · ${tvBreakingNpc.name.toUpperCase()} SMASHED ON 5TH AVE!`;
+    const p = tvBreakingNpc.pos;
+    tvCam.position.set(p.x + Math.cos(t * 1.4) * 7.5, Math.max(2.6, p.y + 3.2), p.z + Math.sin(t * 1.4) * 7.5);
+    tvCam.lookAt(p.x, p.y + 1.0, p.z);
+  } else if (tvChannelIdx === 0) {
+    // CH 1: 5th Ave & Broadway Live Intersection / Yellow Cab Traffic Cam!
+    tvCurrentLabel = "CH 1 · 5TH AVE LIVE TRAFFIC & CROSSWALK CAM 🚕";
+    const ang = t * 0.32;
+    tvCam.position.set(Math.cos(ang) * 14.5, 4.6, Math.sin(ang) * 14.5);
+    tvCam.lookAt(0, 1.3, 0);
+  } else if (tvChannelIdx === 1) {
+    // CH 2: The Velvet Tap — Live Neon Cocktail Lounge Flirting Cam!
+    const b = world.buildings.find((x) => x.barId === "velvet");
+    tvCurrentLabel = "CH 2 · THE VELVET TAP — LIVE BAR FLIRTING CAM 🍸";
+    if (b) {
+      insideBarOrShop = b;
+      const pan = Math.sin(t * 0.55) * 3.4;
+      tvCam.position.set(b.cx + 3.4, b.floor1Y + 2.5, b.cz + 6.4);
+      tvCam.lookAt(b.cx - 2.2, b.floor1Y + 1.35, b.cz - 0.8 + pan);
+    }
+  } else if (tvChannelIdx === 2) {
+    // CH 3: O'Malley's Dive — Live Peter Gunn Band & Bar Crowd Cam!
+    const b = world.buildings.find((x) => x.barId === "omalleys");
+    tvCurrentLabel = "CH 3 · O'MALLEY'S DIVE — LIVE BAND & BAR CAM 🎷";
+    if (b) {
+      insideBarOrShop = b;
+      const pan = Math.sin(t * 0.7) * 2.6;
+      tvCam.position.set(b.cx + pan, b.floor1Y + 2.2, b.cz + 1.4);
+      tvCam.lookAt(b.cx - 0.1, b.floor1Y + 1.65, b.cz + 8.15);
+    }
+  } else if (tvChannelIdx === 3) {
+    // CH 4: Live Manhattan Taxi Hood / Chase Cam barreling down Midtown!
+    tvCurrentLabel = "CH 4 · MIDTOWN YELLOW CAB DASHCAM 🚕💨";
+    const taxi = traffic.cars.find((c) => c.alive && c.isTaxi) || traffic.cars[0];
+    if (taxi) {
+      const dir = taxi.vel.lengthSq() > 0.1 ? taxi.vel.clone().normalize() : new THREE.Vector3(0, 0, 1);
+      tvCam.position.set(
+        taxi.pos.x - dir.x * 5.2 + dir.z * 2.1,
+        2.9,
+        taxi.pos.z - dir.z * 5.2 - dir.x * 2.1
+      );
+      tvCam.lookAt(taxi.pos.x + dir.x * 8.5, 1.35, taxi.pos.z + dir.z * 8.5);
+    }
+  } else if (tvChannelIdx === 4) {
+    // CH 5: SoHo Style Boutique — Live Shoppers Cam!
+    const b = world.buildings.find((x) => x.storeTheme === "boutique");
+    tvCurrentLabel = "CH 5 · SOHO STYLE BOUTIQUE — LIVE SHOP CAM 🛍️";
+    if (b) {
+      insideBarOrShop = b;
+      const pan = Math.sin(t * 0.6) * 2.8;
+      tvCam.position.set(b.cx + 3.2, b.floor1Y + 2.4, b.cz + 6.8);
+      tvCam.lookAt(b.cx - 2.4, b.floor1Y + 1.25, b.cz - 0.5 + pan);
+    }
+  } else {
+    // CH 6: Bleeker Vinyl & Cafe — Live Vinyl & Coffee Shop Cam!
+    const b = world.buildings.find((x) => x.id === "sw_vinyl");
+    tvCurrentLabel = "CH 6 · BLEEKER VINYL & CAFE — LIVE CAM ☕🎵";
+    if (b) {
+      insideBarOrShop = b;
+      const pan = Math.sin(t * 0.6) * 2.4;
+      tvCam.position.set(b.cx + 3.2, b.floor1Y + 2.4, b.cz + 6.4);
+      tvCam.lookAt(b.cx - 2.6, b.floor1Y + 1.25, b.cz + pan);
+    }
+  }
+
+  // Light up indoor bar/shop briefly for the live TV feed!
+  if (insideBarOrShop) {
+    tvInteriorLight.position.set(insideBarOrShop.cx - 1.0, insideBarOrShop.floor1Y + 3.5, insideBarOrShop.cz + 1.0);
+    tvInteriorLight.color.setHex(
+      insideBarOrShop.barId === "velvet" ? 0xff9ae8
+        : insideBarOrShop.barId === "omalleys" ? 0xffcf78
+        : 0xffe8c2
+    );
+    tvInteriorLight.intensity = 30;
+  } else {
+    tvInteriorLight.intensity = 0;
+  }
+
+  // Render live Manhattan camera cleanly into the Loft 4K TV texture (hide TV mesh during offscreen pass!)
+  world.loftTvScreen.visible = false;
+  renderer.setRenderTarget(tvRT);
+  renderer.render(scene, tvCam);
+  renderer.setRenderTarget(null);
+  world.loftTvScreen.visible = true;
+}
 
 // ---------------- PLAYER STATE (ALWAYS 3RD-PERSON!) ----------------
 let selectedGender = "man";
@@ -683,6 +857,12 @@ function setActiveDate(npc, stage) {
 }
 
 function updateDateBanner() {
+  if (tvWatching) {
+    dom.dateBannerText.textContent = `📺 ${tvCurrentLabel} · Click anywhere to stand up`;
+    dom.dateBanner.classList.remove("hidden");
+    return;
+  }
+
   if (player.action === "in_bed" && player.bedRestTimer > 0) {
     const secs = Math.ceil(player.bedRestTimer);
     const names = player.bedPartners.length >= 2
@@ -1105,7 +1285,9 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "Escape") {
-    if (social.isOpen()) {
+    if (tvWatching) {
+      stopWatchingTv();
+    } else if (social.isOpen()) {
       social.closeAll();
     } else if (isPaused) {
       setPaused(false);
@@ -1133,10 +1315,18 @@ window.addEventListener("keydown", (e) => {
       showToast(`🌆 Lighting: ${TIME_MOODS[timeMoodIdx].name} · Day ${currentDay}`);
     }
   } else if (e.code === "KeyE") {
-    triggerInteract();
+    if (tvWatching && tvWatchElapsed > 0.22) {
+      stopWatchingTv();
+    } else {
+      triggerInteract();
+    }
   } else if (e.code === "Space") {
     e.preventDefault();
-    tryPlayerJump();
+    if (tvWatching && tvWatchElapsed > 0.22) {
+      stopWatchingTv();
+    } else {
+      tryPlayerJump();
+    }
   } else if (e.code === "KeyJ") {
     tryPlayerAttack("punch_left");
   } else if (e.code === "KeyK") {
@@ -1152,8 +1342,16 @@ window.addEventListener("keyup", (e) => {
   keys[e.code] = false;
 });
 
+window.addEventListener("mousedown", (e) => {
+  if (tvWatching && tvWatchElapsed > 0.22) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    stopWatchingTv();
+  }
+}, true);
+
 dom.canvas.addEventListener("mousedown", (e) => {
-  if (!gameStarted || isPaused || anyUiModalOpen()) return;
+  if (!gameStarted || isPaused || anyUiModalOpen() || tvWatching) return;
   if (document.pointerLockElement !== dom.canvas) {
     safePointerLock();
   }
@@ -1848,6 +2046,16 @@ function findBestInteraction() {
           label: inter.label
         };
       }
+    } else if (inter.type === "watch_tv" && player.location?.building?.isPlayerHome && player.location?.floor === "apartment") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < 3.0 && d < bestDist) {
+        bestDist = d;
+        best = {
+          type: "watch_tv",
+          inter,
+          label: inter.label
+        };
+      }
     } else if (inter.type === "apartment_bed" && inter.isPlayerHome && player.location?.floor === "apartment") {
       const d = player.pos.distanceTo(inter.pos);
       if (d < 2.6 && d < bestDist) {
@@ -1921,6 +2129,11 @@ function triggerInteract() {
   if (target.type === "passed_out_npc") {
     sfx.playBoing();
     showToast(`💤 ${target.npc.name} is passed out cold on the floor — unresponsive until Day ${(target.npc.passedOutDay || currentDay) + 1}! (Press [T] to advance to morning)`);
+    return;
+  }
+
+  if (target.type === "watch_tv") {
+    startWatchingTv();
     return;
   }
 
@@ -2232,6 +2445,18 @@ function updatePlayer(dt, rawDt) {
     return;
   }
 
+  if (tvWatching) {
+    player.vel.set(0, 0, 0);
+    player.speed = 0;
+    player.rig.root.position.copy(player.pos);
+    player.rig.root.rotation.y = player.yaw;
+    animateCharacterRig(player.rig, dt, {
+      speed: 0, drunk: player.drunk, grounded: true,
+      action: "sit_couch", actionTime: tvWatchElapsed, actionDur: 1.0
+    });
+    return;
+  }
+
   // 1a. DRUNK BLACKOUT: crumple to ground -> fade to black -> wake up right on the floor where you passed out!
   if (player.action === "blackout") {
     player.blackoutTimer += rawDt;
@@ -2283,6 +2508,19 @@ function updatePlayer(dt, rawDt) {
   }
 
   // 1b. STAYING IN BED FOR 3 SECONDS WITH FLOATING HEARTS (NPC stays 20s!)
+  if (tvWatching && world.loftTvCenter && world.loftCouchSeatPos) {
+    // Cozy over-the-shoulder living-room camera showing you chilling on the couch + live 4K NYC TV!
+    const seat = world.loftCouchSeatPos;
+    const tvC = world.loftTvCenter;
+    _camPivot.set(tvC.x, tvC.y - 0.14, tvC.z);
+    _camIdeal.set(seat.x + 1.25, seat.y + 1.98, seat.z - 1.05);
+    smoothCamPos.lerp(_camIdeal, Math.min(1, rawDt * 7));
+    smoothLookAt.lerp(_camPivot, Math.min(1, rawDt * 9));
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
+    return;
+  }
+
   if (player.action === "in_bed") {
     player.bedRestTimer -= rawDt;
     player.actionTime += dt;
@@ -2495,6 +2733,19 @@ function updateCamera(rawDt) {
     return;
   }
 
+  if (tvWatching && world.loftTvCenter && world.loftCouchSeatPos) {
+    // Cozy over-the-shoulder living-room camera showing you chilling on the couch + live 4K NYC TV!
+    const seat = world.loftCouchSeatPos;
+    const tvC = world.loftTvCenter;
+    _camPivot.set(tvC.x, tvC.y - 0.14, tvC.z);
+    _camIdeal.set(seat.x + 1.25, seat.y + 1.98, seat.z - 1.05);
+    smoothCamPos.lerp(_camIdeal, Math.min(1, rawDt * 7));
+    smoothLookAt.lerp(_camPivot, Math.min(1, rawDt * 9));
+    camera.position.copy(smoothCamPos);
+    camera.lookAt(smoothLookAt);
+    return;
+  }
+
   if (player.action === "in_bed") {
     // Cozy angled 2F apartment camera framing you (and your partner!) lying cleanly on the Queen Bed!
     _camPivot.set(player.pos.x + 0.52, player.pos.y + 0.2, player.pos.z - 0.75);
@@ -2583,7 +2834,7 @@ function updateHud() {
     : "SOBER";
 
   // Context prompt pill
-  if (!anyUiModalOpen() && !isPaused && !player.isRagdoll && player.action !== "in_bed" && player.action !== "blackout") {
+  if (!anyUiModalOpen() && !isPaused && !tvWatching && !player.isRagdoll && player.action !== "in_bed" && player.action !== "blackout") {
     const inter = findBestInteraction();
     if (inter) {
       dom.promptText.textContent = inter.label;
@@ -2642,6 +2893,10 @@ function loop(now) {
         const dir = car.vel.clone().normalize();
         // No global SFX for random NPCs getting clipped by cabs (player-only SFX!)
         npcManager.launchNpc(npc, dir.x, dir.z, 19, 12.5, null, false, false);
+        if (tvWatching) {
+          tvBreakingNpc = npc;
+          tvBreakingTimer = 3.2;
+        }
         if (npc.pos.distanceTo(player.pos) < 22) {
           spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.5, npc.pos.z), "CAB SMASH!", "#ffb838");
         }
@@ -2790,7 +3045,8 @@ function loop(now) {
         document.exitPointerLock?.();
         courting.openStoreRequest(storeNpc, gift);
         return true;
-      }
+      },
+      tvWatching ? tvCam.position : null
     );
 
     if (gameStarted) {
@@ -2849,8 +3105,13 @@ function loop(now) {
         if (dDoor < 7.5) barVol = 0.20 * (1 - dDoor / 7.5);
       }
       sfx.updateBarMusic(rawDt, barVol);
-      // Animate O'Malley's Dive 3-piece live band (Bari Sax, Guitar, Drums) in sync with Peter Gunn!
-      world.updateLiveBand(simDt, sfx.getBarBandState(), inOmalleys || barVol > 0.01);
+      // Animate O'Malley's Dive 3-piece live band (also animates live when tuned to CH 3 on Loft TV!)
+      const tvOnOmalleys = tvWatching && !tvBreakingNpc && tvChannelIdx === 2;
+      world.updateLiveBand(simDt, sfx.getBarBandState(), inOmalleys || barVol > 0.01 || tvOnOmalleys);
+    }
+
+    if (tvWatching) {
+      updateAndRenderTvFeed(rawDt, now);
     }
 
     if (gameStarted) {

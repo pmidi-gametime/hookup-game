@@ -1180,7 +1180,7 @@ export class NPCManager {
     }
   }
 
-  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null, onNpcStoreAsk = null) {
+  update(dt, player, activeDialogueNpc, sfx, onBigLaunchDistance, onNpcPunchPlayer, onHecklerConfront, onStreetAmbush, onFlirtApproach, trafficCars = null, onExReconnectApproach = null, onSpouseEvent = null, onNpcStoreAsk = null, extraCamPos = null) {
     let followSlotCounter = 0;
     this._maintainBarCrowds(dt, player, activeDialogueNpc);
 
@@ -1206,11 +1206,12 @@ export class NPCManager {
         npc.routeQueue = [];
       }
 
-      // Always keep visibility accurate across EVERY state (ragdoll, get_up, in_bed, passed_out, walking)!
+      // Always keep visibility accurate across EVERY state (and also near live Loft TV camera!)
       const toPlayerX = player.pos.x - npc.pos.x;
       const toPlayerZ = player.pos.z - npc.pos.z;
       const distSq = toPlayerX * toPlayerX + toPlayerZ * toPlayerZ;
-      const isVisible = distSq < 52 * 52;
+      const nearTvCam = !!(extraCamPos && ((extraCamPos.x - npc.pos.x) ** 2 + (extraCamPos.z - npc.pos.z) ** 2) < 40 * 40);
+      const isVisible = distSq < 52 * 52 || nearTvCam;
       if (npc.rig.root.visible !== isVisible) npc.rig.root.visible = isVisible;
 
       // 1. AIRBORNE RAGDOLL FLIGHT PHYSICS

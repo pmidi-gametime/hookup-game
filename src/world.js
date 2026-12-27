@@ -1690,9 +1690,25 @@ export class ManhattanWorld {
     // Glowing modern electric fireplace inset
     this._pushStatic(new THREE.BoxGeometry(1.75, 0.36, 0.08), this._lambert(0x14141c), b.cx - 2.0, y2 + 0.36, b.cz + 9.03);
     this._pushStatic(new THREE.BoxGeometry(1.55, 0.20, 0.06), matFlame, b.cx - 2.0, y2 + 0.32, b.cz + 9.01);
-    // Huge sleek 4K TV displaying glowing Midtown skyline
+    // Huge sleek 4K TV displaying glowing Midtown skyline (swaps to live NYC broadcast when watching from couch!)
     this._pushStatic(new THREE.BoxGeometry(3.2, 1.72, 0.12), this._lambert(0x12151f), b.cx - 2.0, y2 + 1.82, b.cz + 9.72);
-    this._pushStatic(new THREE.BoxGeometry(3.0, 1.54, 0.06), matArtGold, b.cx - 2.0, y2 + 1.82, b.cz + 9.65);
+    this.loftTvSkylineMat = matArtGold;
+    const tvScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.54), matArtGold);
+    tvScreenMesh.position.set(b.cx - 2.0, y2 + 1.82, b.cz + 9.64);
+    tvScreenMesh.rotation.y = Math.PI; // Faces North (-Z) toward the L-sectional couch!
+    this.scene.add(tvScreenMesh);
+    this.loftTvScreen = tvScreenMesh;
+    this.loftTvCenter = new THREE.Vector3(b.cx - 2.0, y2 + 1.82, b.cz + 9.64);
+    this.loftCouchSeatPos = new THREE.Vector3(b.cx - 2.1, y2, b.cz + 4.30);
+    this.loftCouchStandPos = new THREE.Vector3(b.cx - 2.1, y2 + 0.05, b.cz + 5.15);
+
+    this.interactables.push({
+      id: "loft_couch_tv",
+      type: "watch_tv",
+      buildingId: b.id,
+      pos: new THREE.Vector3(b.cx - 2.1, y2 + 0.7, b.cz + 4.55),
+      label: "📺 Sit on Couch & Watch NYC Live TV"
+    });
     // Twin Hi-Fi tower speakers flanking the TV
     for (const sx of [-4.65, 0.65]) {
       this.addBox(0.55, 1.45, 0.55, b.cx + sx, y2 + 0.725, b.cz + 9.45, this._lambert(0x1c202e), true, "furniture");

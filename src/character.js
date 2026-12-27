@@ -285,6 +285,25 @@ export function animateCharacterRig(rig, dt, state) {
     return;
   }
 
+  // 1d. SITTING RELAXED ON LOFT COUCH WATCHING NYC LIVE TV!
+  if (action === "sit_couch") {
+    const chill = Math.sin(t * 1.6) * 0.025;
+    rig.body.position.set(0, 0, 0);
+    rig.body.rotation.set(0, 0, 0);
+    rig.hips.position.set(0, 0.62, 0.04);
+    rig.torso.rotation.set(-0.14 + chill, 0, 0);
+    rig.head.rotation.set(0.06 + chill * 0.5, Math.sin(t * 0.65) * 0.08, 0);
+    lSh.set(-0.35, 0, 0.32);
+    rSh.set(-0.35, 0, -0.32);
+    lEl.set(-0.85, 0, 0.18);
+    rEl.set(-0.85, 0, -0.18);
+    lHp.set(-1.45, 0, 0.10);
+    rHp.set(-1.45, 0, -0.10);
+    lKn.set(1.45, 0, 0);
+    rKn.set(1.45, 0, 0);
+    return;
+  }
+
   // Compute target pose values, then smoothly damp every joint toward target!
   let bodyY = 0, bodyRx = 0;
   let hipX = 0, hipY = 0.90;
