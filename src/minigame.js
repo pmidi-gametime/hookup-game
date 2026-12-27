@@ -1022,10 +1022,8 @@ export class HookupMinigame {
     const minPourDeg = 22 + emptyProgress * 52; // 22° when full -> 74° near bottom
     const maxSafeDeg = minPourDeg + 27;         // 27° sweet-spot window!
 
-    const mouthX = W * 0.34;
-    const mouthY = H * 0.68;
-    const rimX = mouthX + 64 - Math.sin((s.tiltDeg * Math.PI) / 180) * 34;
-    const rimY = mouthY - 82 + (s.tiltDeg / 115) * 26;
+    const geom = this._getDrinkGeometry(s.tiltDeg);
+    const { mouthX, mouthY, rimX, rimY } = geom;
 
     if (s.liquidLeft > 0.005) {
       if (s.tiltDeg < minPourDeg) {
@@ -1046,14 +1044,17 @@ export class HookupMinigame {
           this.sfx.playGulp();
           s.gulpSoundCd = 0.24;
         }
-        // Stream droplets landing cleanly in mouth
+        // Ballistic droplets arcing cleanly from glass rim directly into center of open mouth!
+        const tFlight = 0.28;
+        const dvx = (mouthX - rimX) / tFlight + (Math.random() - 0.5) * 12;
+        const dvy = (mouthY - rimY - 0.5 * 520 * tFlight * tFlight) / tFlight;
         s.drops.push({
-          x: rimX + (Math.random() - 0.5) * 4,
+          x: rimX + (Math.random() - 0.5) * 3,
           y: rimY,
-          vx: (mouthX - rimX) * 3.8 + (Math.random() - 0.5) * 14,
-          vy: 30,
-          r: 4 + Math.random() * 2.5,
-          life: 0.34,
+          vx: dvx,
+          vy: dvy,
+          r: 3.8 + Math.random() * 2.2,
+          life: tFlight + 0.03,
           spill: false
         });
       } else {
@@ -1115,6 +1116,24 @@ export class HookupMinigame {
     }
   }
 
+  _getDrinkGeometry(tiltDeg) {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const headX = W * 0.30;
+    const headY = H * 0.66;
+    const headRot = -0.28;
+    // Exact world coordinates of the rotated open mouth center (local 32, 16)!
+    const mouthX = headX + 32 * Math.cos(headRot) - 16 * Math.sin(headRot);
+    const mouthY = headY + 32 * Math.sin(headRot) + 16 * Math.cos(headRot);
+    // Position glass pivot cleanly right & above the open mouth so pour NEVER crosses forehead or eye!
+    const glassPivotX = mouthX + 94;
+    const glassPivotY = mouthY - 82;
+    const rad = -(tiltDeg * Math.PI) / 180;
+    const rimX = glassPivotX + Math.cos(rad) * (-30) - Math.sin(rad) * (-56);
+    const rimY = glassPivotY + Math.sin(rad) * (-30) + Math.cos(rad) * (-56);
+    return { headX, headY, headRot, mouthX, mouthY, glassPivotX, glassPivotY, rad, rimX, rimY };
+  }
+
   _drawDrink() {
     const ctx = this.ctx;
     const s = this.state;
@@ -1134,8 +1153,8 @@ export class HookupMinigame {
     ctx.fillRect(0, 0, W, H);
 
     // === PLAYER CHARACTER HEAD TILTED BACK & OPEN MOUTH TARGET ===
-    const headX = W * 0.31;
-    const headY = H * 0.65;
+    const geom = this._getDrinkGeometry(s.tiltDeg);
+    const { headX, headY, headRot, mouthX, mouthY, glassPivotX, glassPivotY, rad, rimX, rimY } = geom;
 
     // Shirt / shoulders at bottom
     ctx.fillStyle = top;
@@ -1156,7 +1175,7 @@ export class HookupMinigame {
     // Neck & tilted-back cartoon head (profile facing right-upward!)
     ctx.save();
     ctx.translate(headX, headY);
-    ctx.rotate(-0.28);
+    ctx.rotate(headRot);
 
     if (isWoman) {
       ctx.fillStyle = hair;
@@ -1204,25 +1223,15 @@ export class HookupMinigame {
     ctx.stroke();
     ctx.restore();
 
-    // === TILTING TRANSPARENT GLASS HELD ABOVE MOUTH ===
-    const glassPivotX = W * 0.50;
-    const glassPivotY = H * 0.43;
-    const rad = -(s.tiltDeg * Math.PI) / 180;
-
-    // Pour stream from glass lip into mouth when pouring cleanly!
-    const mouthTargetX = W * 0.34;
-    const mouthTargetY = H * 0.68;
-    const rimWorldX = glassPivotX + Math.cos(rad) * (-30) - Math.sin(rad) * (-56);
-    const rimWorldY = glassPivotY + Math.sin(rad) * (-30) + Math.cos(rad) * (-56);
-
+    // === TILTING TRANSPARENT GLASS HELD CLEANLY ABOVE OPEN MOUTH ===
     if (s.pourState === "sweet" && s.liquidLeft > 0.01) {
       ctx.save();
       ctx.strokeStyle = s.vis.color;
       ctx.lineWidth = 9;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(rimWorldX, rimWorldY);
-      ctx.quadraticCurveTo((rimWorldX + mouthTargetX) * 0.5 - 10, rimWorldY + 18, mouthTargetX, mouthTargetY);
+      ctx.moveTo(rimX, rimY);
+      ctx.quadraticCurveTo(mouthX + (rimX - mouthX) * 0.35, rimY + 14, mouthX, mouthY);
       ctx.stroke();
       ctx.strokeStyle = s.vis.foam;
       ctx.lineWidth = 2.5;
