@@ -148,6 +148,22 @@ for (const e of NYC_EDGE_DEFS) {
   NYC_ADJ[e.b].push({ to: e.a, kind: e.kind, narrow: !!e.narrow, len });
 }
 
+// Extended outdoor navigation graph (includes all 4 deep cross-alleys & 16 alley mouths so
+// followers who fall off roofs into alleys ALWAYS find a 100% wall-free path to any door!)
+const FOLLOW_NAV_NODES = Object.entries(NYC_NODES).map(([id, n]) => ({ id, x: n.x, z: n.z }));
+[
+  { tag: "NW", x: -35, z: -35 },
+  { tag: "NE", x: 35, z: -35 },
+  { tag: "SW", x: -35, z: 35 },
+  { tag: "SE", x: 35, z: 35 }
+].forEach((b) => {
+  FOLLOW_NAV_NODES.push({ id: `${b.tag}_ALLEY_C`, x: b.x, z: b.z });
+  FOLLOW_NAV_NODES.push({ id: `${b.tag}_ALLEY_N`, x: b.x, z: b.z - 25.9 });
+  FOLLOW_NAV_NODES.push({ id: `${b.tag}_ALLEY_S`, x: b.x, z: b.z + 25.9 });
+  FOLLOW_NAV_NODES.push({ id: `${b.tag}_ALLEY_W`, x: b.x - 25.9, z: b.z });
+  FOLLOW_NAV_NODES.push({ id: `${b.tag}_ALLEY_E`, x: b.x + 25.9, z: b.z });
+});
+
 // Primary long sidewalk promenades for evenly distributing initial NYC foot traffic
 const SPAWN_PROMENADES = NYC_EDGE_DEFS.filter((e) => e.kind === "sidewalk" && e.a !== "NW_SUB_N" && e.a !== "NW_SUB_S");
 
@@ -196,8 +212,27 @@ export class NPCManager {
     this.npcs = [];
     this._edgeBuildings = new Map(); // "A|B" -> Array<building> whose door sits right on that sidewalk!
     this._buildingEdgeMap = new Map(); // building.id -> { a, b }
+    this._followNavAdj = [];
     this._mapBuildingsToSidewalks();
+    this._buildFollowNavGraph();
     this._spawnAllNpcs();
+  }
+
+  _buildFollowNavGraph() {
+    const N = FOLLOW_NAV_NODES.length;
+    this._followNavAdj = Array.from({ length: N }, () => []);
+    for (let i = 0; i < N; i++) {
+      const a = FOLLOW_NAV_NODES[i];
+      for (let j = i + 1; j < N; j++) {
+        const b = FOLLOW_NAV_NODES[j];
+        const dist = Math.hypot(b.x - a.x, b.z - a.z);
+        if (dist > 66) continue;
+        if (!this._segmentHitsAnyBuilding(a.x, a.z, b.x, b.z, 0.35)) {
+          this._followNavAdj[i].push({ to: j, dist });
+          this._followNavAdj[j].push({ to: i, dist });
+        }
+      }
+    }
   }
 
   // Map every building's storefront door to the exact sidewalk edge running past it
@@ -964,35 +999,181 @@ export class NPCManager {
     return p;
   }
 
-  // Helper: route inside a building between 1F <-> 2F Apartment <-> Rooftop via exact switchback stairwell waypoints!
+  // Helper: route inside a building between 1F <-> 2F Apartment <-> Rooftop via exact non-oscillating switchback stairwell waypoints!
   _routeStairs(npc, b, fromFloor, wantUp) {
-    const f1Entry = new THREE.Vector3(b.cx + 6.3, b.floor1Y, b.cz - 0.8);
-    const land2F = new THREE.Vector3(b.cx + 6.3, b.floor2Y, b.cz - 9.4);
-    const aptExit2F = new THREE.Vector3(b.cx + 3.6, b.floor2Y, b.cz - 8.6);
-    const f2Start = new THREE.Vector3(b.cx + 9.0, b.floor2Y, b.cz - 9.4);
-    const roofExit = new THREE.Vector3(b.cx + 9.0, b.roofY, b.cz - 0.8);
+    const f1Approach = new THREE.Vector3(b.cx + 3.6, b.floor1Y, b.cz + 1.4);
+    const f1Entry = new THREE.Vector3(b.cx + 6.3, b.floor1Y, b.cz - 0.6);
+    const land2F = new THREE.Vector3(b.cx + 6.3, b.floor2Y, b.cz - 9.5);
+    const aptClear2F = new THREE.Vector3(b.cx + 3.4, b.floor2Y, b.cz - 9.2);
+    const f2Start = new THREE.Vector3(b.cx + 9.0, b.floor2Y, b.cz - 9.5);
+    const roofExit = new THREE.Vector3(b.cx + 9.0, b.roofY, b.cz - 0.5);
+    const roofClear = new THREE.Vector3(b.cx + 4.2, b.roofY, b.cz - 0.5);
 
-    if (fromFloor === "ground" && wantUp) {
-      if (npc.pos.x < b.cx + 4.9 || npc.pos.z > b.cz - 0.4) return f1Entry;
-      return land2F;
-    }
-    if (fromFloor === "apartment" && wantUp) {
-      if (npc.pos.x < b.cx + 7.6 || npc.pos.z > b.cz - 8.2) return f2Start;
-      return roofExit;
-    }
-    if (fromFloor === "roof" && !wantUp) {
-      if (npc.pos.x < b.cx + 7.6 || npc.pos.z < b.cz - 2.2) return roofExit;
+    const inFlight1X = npc.pos.x >= b.cx + 5.05 && npc.pos.x <= b.cx + 7.55;
+    const inFlight2X = npc.pos.x >= b.cx + 7.75;
+
+    if (wantUp) {
+      // Phase A: 1F ground floor or climbing Flight 1 -> 2F Landing
+      if (npc.pos.y < b.floor2Y - 0.55) {
+        if (inFlight1X && npc.pos.z <= b.cz - 0.1) return land2F;
+        // If west of the stairwell and north of its south opening, walk around the south edge cleanly!
+        if (npc.pos.x < b.cx + 4.8 && npc.pos.z < b.cz - 0.8) {
+          // West-door buildings have a counter on the west side; route via open center-south floor first!
+          if (npc.pos.x < b.cx - 4.5 && b.doorSide === "west") {
+            return new THREE.Vector3(b.cx - 4.4, b.floor1Y, b.cz + 4.4);
+          }
+          return f1Approach;
+        }
+        return f1Entry;
+      }
+      // Phase B: 2F Apartment, 2F Landing, or climbing Flight 2 -> Rooftop!
+      // Center on Flight 2 (x >= cx + 8.15 on landing, or x >= cx + 7.75 once already on Flight 2) and climb straight south!
+      if ((npc.pos.z > b.cz - 8.55 && inFlight2X) || npc.pos.x >= b.cx + 8.15) return roofExit;
+      // If inside 2F Apartment south of landing corridor, go north to aptClear2F first (avoids stairwell cutout)
+      if (npc.pos.x < b.cx + 4.9 && npc.pos.z > b.cz - 8.4) return aptClear2F;
       return f2Start;
     }
-    if (fromFloor === "apartment" && !wantUp) {
-      if (npc.pos.x < b.cx + 4.9 || npc.pos.z > b.cz - 8.0) return land2F;
-      return f1Entry;
+
+    // Going DOWN (Roof -> 2F -> 1F)
+    if (npc.pos.y >= b.roofY - 0.55) {
+      if (inFlight2X && npc.pos.z <= b.cz - 0.2) return f2Start;
+      // Avoid bumping the stairwell hood from the west/north side on the roof
+      if (npc.pos.x < b.cx + 7.6 && npc.pos.z < b.cz - 1.2) return roofClear;
+      return roofExit;
     }
-    return aptExit2F;
+    // Mid-way down Flight 2 -> continue straight north to 2F Landing (f2Start)
+    if (inFlight2X && npc.pos.z > b.cz - 8.65) {
+      return f2Start;
+    }
+    // On 2F Landing or 2F Apartment heading down to 1F
+    if (inFlight1X) return f1Entry;
+    if (npc.pos.x < b.cx + 4.9 && npc.pos.z > b.cz - 8.4) return aptClear2F;
+    return land2F;
   }
 
-  // Intelligent multi-building, doorway, corner-rounding & switchback stairwell router for following dates (1 or 2 partners!)
-  _computeSmartFollowTarget(npc, player, followSlotIdx) {
+  // Clean rooftop obstacle router (routes around SW skyscraper spire & NE stairwell hood/cutout!)
+  _routeOnRoof(fromPos, b, goalPos) {
+    const spireMinX = b.cx - 10.4;
+    const spireMaxX = b.cx - 0.6;
+    const spireMinZ = b.cz + 0.6;
+    const spireMaxZ = b.cz + 10.4;
+
+    const stairMinX = b.cx + 4.7;
+    const stairMaxX = b.cx + 10.7;
+    const stairMinZ = b.cz - 10.7;
+    const stairMaxZ = b.cz - 1.5;
+
+    const blockedByRoof = (ax, az, bx, bz) =>
+      segmentIntersectsRect(ax, az, bx, bz, spireMinX, spireMaxX, spireMinZ, spireMaxZ)
+      || segmentIntersectsRect(ax, az, bx, bz, stairMinX, stairMaxX, stairMinZ, stairMaxZ);
+
+    if (!blockedByRoof(fromPos.x, fromPos.z, goalPos.x, goalPos.z)) {
+      return goalPos;
+    }
+
+    // Clean unobstructed open roof deck hubs
+    const hubs = [
+      new THREE.Vector3(b.cx + 0.6, b.roofY, b.cz - 0.5),  // Central open deck
+      new THREE.Vector3(b.cx + 3.6, b.roofY, b.cz - 0.5),  // Just west of stair exit
+      new THREE.Vector3(b.cx + 0.8, b.roofY, b.cz + 7.6),  // SE open deck
+      new THREE.Vector3(b.cx - 7.6, b.roofY, b.cz - 0.8),  // NW open deck
+      new THREE.Vector3(b.cx + 0.5, b.roofY, b.cz - 7.6)   // North open deck
+    ];
+
+    let bestHub = null;
+    let bestScore = Infinity;
+    for (const h of hubs) {
+      const d1 = Math.hypot(h.x - fromPos.x, h.z - fromPos.z);
+      if (d1 < 0.9) continue;
+      if (blockedByRoof(fromPos.x, fromPos.z, h.x, h.z)) continue;
+      const d2 = Math.hypot(goalPos.x - h.x, goalPos.z - h.z);
+      const clearSecond = !blockedByRoof(h.x, h.z, goalPos.x, goalPos.z);
+      const score = d1 + d2 + (clearSecond ? 0 : 12);
+      if (score < bestScore) {
+        bestScore = score;
+        bestHub = h;
+      }
+    }
+    return bestHub || hubs[0];
+  }
+
+  // Exact parapet-free, spire-free, stairwell-free open roof drop edge facing `targetPos`!
+  _getRoofDropEdge(b, targetPos) {
+    const dx = targetPos.x - b.cx;
+    const dz = targetPos.z - b.cz;
+    let launchX, launchZ, dirX, dirZ;
+    if (Math.abs(dx) >= Math.abs(dz)) {
+      if (dx >= 0) {
+        // East open gap (south of stairwell hood, north of SE parapet)
+        launchX = b.maxX - 0.55;
+        launchZ = THREE.MathUtils.clamp(targetPos.z, b.cz - 0.8, b.cz + 5.4);
+        dirX = 1; dirZ = 0;
+      } else {
+        // West open gap (south of NW parapet, north of SW spire)
+        launchX = b.minX + 0.55;
+        launchZ = THREE.MathUtils.clamp(targetPos.z, b.cz - 5.4, b.cz + 0.1);
+        dirX = -1; dirZ = 0;
+      }
+    } else {
+      if (dz >= 0) {
+        // South open gap (east of SW spire, west of SE parapet)
+        launchX = THREE.MathUtils.clamp(targetPos.x, b.cx - 0.1, b.cx + 5.4);
+        launchZ = b.maxZ - 0.55;
+        dirX = 0; dirZ = 1;
+      } else {
+        // North open gap (east of NW parapet, west of NE stairwell hood)
+        launchX = THREE.MathUtils.clamp(targetPos.x, b.cx - 5.4, b.cx + 3.8);
+        launchZ = b.minZ + 0.55;
+        dirX = 0; dirZ = -1;
+      }
+    }
+    return {
+      launch: new THREE.Vector3(launchX, b.roofY, launchZ),
+      dirX,
+      dirZ
+    };
+  }
+
+  // Compute exact open-corridor launch & landing points for jumping from roof `nb` to neighboring roof `pb`!
+  _getRoofToRoofJumpPlan(nb, pb) {
+    const dx = pb.cx - nb.cx;
+    const dz = pb.cz - nb.cz;
+    const centerDist = Math.hypot(dx, dz);
+    if (centerDist > 36) return null; // Too far across a wide avenue — jump off & take stairs instead!
+
+    let launchX, launchZ, landX, landZ;
+    if (Math.abs(dx) >= Math.abs(dz)) {
+      const sign = dx > 0 ? 1 : -1;
+      launchX = sign > 0 ? nb.maxX - 0.55 : nb.minX + 0.55;
+      landX = sign > 0 ? pb.minX + 2.2 : pb.maxX - 2.2;
+      // Shared open Z corridor clear of both buildings' parapets, spires & stairwells!
+      const zMin = Math.max(sign > 0 ? nb.cz - 0.8 : nb.cz - 5.4, sign > 0 ? pb.cz - 5.4 : pb.cz - 0.8);
+      const zMax = Math.min(sign > 0 ? nb.cz + 5.4 : nb.cz + 0.1, sign > 0 ? pb.cz + 0.1 : pb.cz + 5.4);
+      const sharedZ = zMin <= zMax ? (zMin + zMax) * 0.5 : (nb.cz + pb.cz) * 0.5;
+      launchZ = sharedZ;
+      landZ = sharedZ;
+    } else {
+      const sign = dz > 0 ? 1 : -1;
+      launchZ = sign > 0 ? nb.maxZ - 0.55 : nb.minZ + 0.55;
+      landZ = sign > 0 ? pb.minZ + 2.2 : pb.maxZ - 2.2;
+      // Shared open X corridor clear of both buildings' parapets, spires & stairwells!
+      const xMin = Math.max(sign > 0 ? nb.cx - 0.1 : nb.cx - 5.4, sign > 0 ? pb.cx - 5.4 : pb.cx - 0.1);
+      const xMax = Math.min(sign > 0 ? nb.cx + 5.4 : nb.cx + 3.8, sign > 0 ? pb.cx + 3.8 : pb.cx + 5.4);
+      const sharedX = xMin <= xMax ? (xMin + xMax) * 0.5 : (nb.cx + pb.cx) * 0.5;
+      launchX = sharedX;
+      landX = sharedX;
+    }
+
+    const launch = new THREE.Vector3(launchX, nb.roofY, launchZ);
+    const land = new THREE.Vector3(landX, pb.roofY, landZ);
+    const gapDist = Math.hypot(land.x - launch.x, land.z - launch.z);
+    if (gapDist > 13.5) return null;
+    return { launch, land, gapDist, targetBuilding: pb };
+  }
+
+  // Intelligent multi-building, doorway, alley-Dijkstra, rooftop-jump & switchback stairwell router for following NPCs!
+  // Returns `{ target: Vector3, jumpAction?: { type: "roof_hop"|"roof_drop", ... }, onStairs?: boolean }`
+  _computeSmartFollowPlan(npc, player, followSlotIdx) {
     const npcLoc = this.world.getLocationAt(npc.pos);
     const pLoc = this.world.getLocationAt(player.pos);
     const nb = npcLoc.building;
@@ -1014,59 +1195,177 @@ export class NPCManager {
     // CASE 1: Same building!
     if (nb && pb && nb.id === pb.id) {
       if (npcLoc.floor === pLoc.floor) {
-        if (npcLoc.floor === "apartment" && npc.pos.x > nb.cx + 4.8 && player.pos.x < nb.cx + 4.5) {
-          return new THREE.Vector3(nb.cx + 3.5, nb.floor2Y, nb.cz - 8.6);
+        if (npcLoc.floor === "roof") {
+          // Clamp follow slot cleanly onto roof bounds & route around spire / stairwell hood!
+          const clampedGoal = new THREE.Vector3(
+            THREE.MathUtils.clamp(playerSlot.x, nb.minX + 1.0, nb.maxX - 1.0),
+            nb.roofY,
+            THREE.MathUtils.clamp(playerSlot.z, nb.minZ + 1.0, nb.maxZ - 1.0)
+          );
+          return { target: this._routeOnRoof(npc.pos, nb, clampedGoal) };
         }
-        return playerSlot;
+        if (npcLoc.floor === "apartment" && npc.pos.x > nb.cx + 4.8 && player.pos.x < nb.cx + 4.5) {
+          return { target: new THREE.Vector3(nb.cx + 3.4, nb.floor2Y, nb.cz - 9.0), onStairs: true };
+        }
+        return { target: playerSlot };
       }
       const floorRank = { ground: 0, apartment: 1, roof: 2 };
       const wantUp = (floorRank[pLoc.floor] ?? 0) > (floorRank[npcLoc.floor] ?? 0);
-      return this._routeStairs(npc, nb, npcLoc.floor, wantUp);
+      return { target: this._routeStairs(npc, nb, npcLoc.floor, wantUp), onStairs: true };
     }
 
-    // CASE 2: NPC is inside a building `nb`, but player left it
+    // CASE 2: NPC is on a ROOF (`nb`), and player is on ANOTHER ROOF (`pb`) OR jumped down to the street/ground!
+    if (nb && npcLoc.floor === "roof") {
+      // 2a. Player jumped to ANOTHER building's roof -> try to JUMP across if neighboring!
+      if (pb && pLoc.floor === "roof" && pb.id !== nb.id) {
+        const plan = this._getRoofToRoofJumpPlan(nb, pb);
+        if (plan) {
+          const routedLaunch = this._routeOnRoof(npc.pos, nb, plan.launch);
+          const distLaunch = Math.hypot(plan.launch.x - npc.pos.x, plan.launch.z - npc.pos.z);
+          if (distLaunch < 1.35) {
+            return {
+              target: plan.land,
+              jumpAction: { type: "roof_hop", plan }
+            };
+          }
+          return { target: routedLaunch };
+        }
+      }
+
+      // 2b. Player jumped off the roof (to street/sidewalk/alley, or onto a far building's roof across an avenue) ->
+      //     JUMP OFF THIS ROOF toward the player and continue following (or run into pb's front door & up the stairs!)
+      const dropGoal = (pb && pb.id !== nb.id) ? this._getDoorPoint(pb, false) : player.pos;
+      const dropEdge = this._getRoofDropEdge(nb, dropGoal);
+      const routedEdge = this._routeOnRoof(npc.pos, nb, dropEdge.launch);
+      const distEdge = Math.hypot(dropEdge.launch.x - npc.pos.x, dropEdge.launch.z - npc.pos.z);
+      if (distEdge < 1.25) {
+        return {
+          target: new THREE.Vector3(dropEdge.launch.x + dropEdge.dirX * 3.2, 0.22, dropEdge.launch.z + dropEdge.dirZ * 3.2),
+          jumpAction: { type: "roof_drop", dirX: dropEdge.dirX, dirZ: dropEdge.dirZ }
+        };
+      }
+      return { target: routedEdge };
+    }
+
+    // CASE 3: NPC is inside building `nb` (1F or 2F), and player left it (or is on another building's roof!)
     if (nb && (!pb || pb.id !== nb.id)) {
       if (npcLoc.floor !== "ground") {
-        return this._routeStairs(npc, nb, npcLoc.floor, false);
+        return { target: this._routeStairs(npc, nb, npcLoc.floor, false), onStairs: true };
       }
       const outDoor = this._getDoorPoint(nb, false);
       const inDoor = this._getDoorPoint(nb, true);
-      if (Math.hypot(npc.pos.x - inDoor.x, npc.pos.z - inDoor.z) > 2.0 && Math.hypot(npc.pos.x - nb.doorPos.x, npc.pos.z - nb.doorPos.z) > 2.2) {
-        return inDoor;
+      // West-door buildings have a counter right in front of the door — route around it cleanly!
+      if (nb.doorSide === "west" && npc.pos.x > nb.cx - 4.8 && npc.pos.z < nb.cz + 3.2) {
+        return { target: new THREE.Vector3(nb.cx - 4.4, nb.floor1Y, nb.cz + 4.4) };
       }
-      return outDoor;
+      if (Math.hypot(npc.pos.x - inDoor.x, npc.pos.z - inDoor.z) > 2.0 && Math.hypot(npc.pos.x - nb.doorPos.x, npc.pos.z - nb.doorPos.z) > 2.2) {
+        return { target: inDoor };
+      }
+      return { target: outDoor };
     }
 
-    // CASE 3: NPC is outside, player entered building `pb`!
+    // CASE 4: NPC is outside (street/sidewalk/alley), player is inside or on the roof of building `pb`!
     if (!nb && pb) {
       const outDoor = this._getDoorPoint(pb, false);
       const inDoor = this._getDoorPoint(pb, true);
       if (Math.hypot(npc.pos.x - pb.doorPos.x, npc.pos.z - pb.doorPos.z) > 2.6) {
-        // If a building blocks the straight line to the door, route via nearest visible corner node!
         if (this._segmentHitsAnyBuilding(npc.pos.x, npc.pos.z, outDoor.x, outDoor.z, 0.35)) {
-          return this._pickBestCornerToward(npc.pos, outDoor);
+          return { target: this._pickBestCornerToward(npc.pos, outDoor) };
         }
-        return outDoor;
+        return { target: outDoor };
       }
-      return inDoor;
+      return { target: inDoor };
     }
 
-    // CASE 4: Both outside — if a building corner sits between follower and player, round the corner cleanly!
+    // CASE 5: Both outside — shortest wall-free Manhattan path (handles alleys & corners cleanly!)
     if (this._segmentHitsAnyBuilding(npc.pos.x, npc.pos.z, playerSlot.x, playerSlot.z, 0.35)) {
-      return this._pickBestCornerToward(npc.pos, playerSlot);
+      return { target: this._pickBestCornerToward(npc.pos, playerSlot) };
     }
-    return playerSlot;
+    return { target: playerSlot };
   }
 
+  _computeSmartFollowTarget(npc, player, followSlotIdx) {
+    return this._computeSmartFollowPlan(npc, player, followSlotIdx).target;
+  }
+
+  // Exact shortest-path Dijkstra over all 38 sidewalk corners + cross-alleys + alley mouths!
   _pickBestCornerToward(fromPos, goalPos) {
+    const N = FOLLOW_NAV_NODES.length;
+    const dist = new Float32Array(N).fill(Infinity);
+    const parent = new Int16Array(N).fill(-1);
+    const visited = new Uint8Array(N);
+
+    // Seed all nav nodes directly visible from `fromPos`
+    for (let i = 0; i < N; i++) {
+      const n = FOLLOW_NAV_NODES[i];
+      const d = Math.hypot(n.x - fromPos.x, n.z - fromPos.z);
+      if (d < 0.7) {
+        dist[i] = d;
+        continue;
+      }
+      if (!this._segmentHitsAnyBuilding(fromPos.x, fromPos.z, n.x, n.z, 0.28)) {
+        dist[i] = d;
+      }
+    }
+
+    let bestGoalNode = -1;
+    let bestGoalTotal = Infinity;
+
+    for (let iter = 0; iter < N; iter++) {
+      let u = -1;
+      let uDist = Infinity;
+      for (let i = 0; i < N; i++) {
+        if (!visited[i] && dist[i] < uDist) {
+          uDist = dist[i];
+          u = i;
+        }
+      }
+      if (u === -1 || uDist >= bestGoalTotal) break;
+      visited[u] = 1;
+
+      const nu = FOLLOW_NAV_NODES[u];
+      const dGoal = Math.hypot(goalPos.x - nu.x, goalPos.z - nu.z);
+      if (!this._segmentHitsAnyBuilding(nu.x, nu.z, goalPos.x, goalPos.z, 0.28)) {
+        if (uDist + dGoal < bestGoalTotal) {
+          bestGoalTotal = uDist + dGoal;
+          bestGoalNode = u;
+        }
+      }
+
+      const edges = this._followNavAdj[u];
+      for (let e = 0; e < edges.length; e++) {
+        const v = edges[e].to;
+        if (visited[v]) continue;
+        const nd = uDist + edges[e].dist;
+        if (nd < dist[v]) {
+          dist[v] = nd;
+          parent[v] = u;
+        }
+      }
+    }
+
+    if (bestGoalNode !== -1) {
+      // Walk back to the first step along the optimal path (skipping nodes we're already standing on!)
+      let step = bestGoalNode;
+      while (parent[step] !== -1) {
+        const pIdx = parent[step];
+        const pn = FOLLOW_NAV_NODES[pIdx];
+        if (Math.hypot(pn.x - fromPos.x, pn.z - fromPos.z) < 1.2) break;
+        step = pIdx;
+      }
+      const chosen = FOLLOW_NAV_NODES[step];
+      return new THREE.Vector3(chosen.x, 0.22, chosen.z);
+    }
+
+    // Fallback: closest visible nav node toward goal
     let best = null;
     let bestScore = Infinity;
-    for (const n of Object.values(NYC_NODES)) {
+    for (const n of FOLLOW_NAV_NODES) {
       const dFrom = Math.hypot(n.x - fromPos.x, n.z - fromPos.z);
-      if (dFrom < 1.8) continue;
-      if (this._segmentHitsAnyBuilding(fromPos.x, fromPos.z, n.x, n.z, 0.2)) continue;
+      if (dFrom < 1.2) continue;
+      if (this._segmentHitsAnyBuilding(fromPos.x, fromPos.z, n.x, n.z, 0.22)) continue;
       const dGoal = Math.hypot(n.x - goalPos.x, n.z - goalPos.z);
-      const score = dFrom * 0.75 + dGoal;
+      const score = dFrom * 0.7 + dGoal;
       if (score < bestScore) {
         bestScore = score;
         best = n;
@@ -1223,6 +1522,7 @@ export class NPCManager {
       if (npc.attackCooldown > 0) npc.attackCooldown -= dt;
       if (npc.barkTimer > 0) npc.barkTimer -= dt;
       if (npc.exReconnectCooldown > 0) npc.exReconnectCooldown -= dt;
+      if (npc.jumpCooldown > 0) npc.jumpCooldown -= dt;
 
       // Safety guard: recover any NPC that ever glitched out-of-bounds or NaN so nobody can ever disappear!
       if (!Number.isFinite(npc.pos.x) || !Number.isFinite(npc.pos.y) || !Number.isFinite(npc.pos.z)
@@ -1652,18 +1952,72 @@ export class NPCManager {
         }
       } else if (isFollowing) {
         const slotIdx = followSlotCounter++;
-        const followTarget = this._computeSmartFollowTarget(npc, player, slotIdx);
+        const followPlan = this._computeSmartFollowPlan(npc, player, slotIdx);
+        const followTarget = followPlan.target;
         const fx = followTarget.x - npc.pos.x;
         const fz = followTarget.z - npc.pos.z;
         const fDist = Math.hypot(fx, fz);
         const dy = Math.abs(player.pos.y - npc.pos.y);
 
+        // Execute dramatic rooftop jump across buildings OR leap off a roof after the player!
+        if (followPlan.jumpAction && npc.grounded && (npc.jumpCooldown || 0) <= 0) {
+          const ja = followPlan.jumpAction;
+          if (ja.type === "roof_hop") {
+            const { land, gapDist, targetBuilding } = ja.plan;
+            const jdx = land.x - npc.pos.x;
+            const jdz = land.z - npc.pos.z;
+            const jLen = Math.hypot(jdx, jdz) || 1;
+            const dh = land.y - npc.pos.y;
+            const canLikelyMake = gapDist <= 9.2 && dh <= 1.8;
+            const nailedAttempt = canLikelyMake && Math.random() < 0.70;
+            // Compute realistic parabolic jump arc (either nails the landing OR falls short into the alley/street!)
+            const vy = nailedAttempt
+              ? Math.max(10.8, Math.sqrt(2 * 24.0 * Math.max(1.9, dh + 2.0)))
+              : Math.max(8.4, 9.2 - Math.random() * 1.4);
+            const disc = Math.max(0.25, vy * vy - 2 * 24.0 * dh);
+            const flightT = (vy + Math.sqrt(disc)) / 24.0;
+            const hSpeed = nailedAttempt
+              ? Math.min(11.2, (jLen / Math.max(0.45, flightT)) * 1.07)
+              : Math.min(5.6, (jLen / Math.max(0.55, flightT)) * 0.56);
+
+            npc.vel.x = (jdx / jLen) * hSpeed;
+            npc.vel.z = (jdz / jLen) * hSpeed;
+            npc.vel.y = vy;
+            npc.pos.y += 0.12;
+            npc.grounded = false;
+            npc.airFollowJump = true;
+            npc.airJumpTime = 0;
+            npc.roofJumpTargetBuilding = targetBuilding;
+            npc.jumpCooldown = 1.6;
+            npc.yaw = Math.atan2(jdx, jdz);
+            npc.barkText = ["HOLD MY DRINK—JUMPING OVER!! 🏃", "WATCH THIS ROOFTOP LEAP!! 🔥", "HERE I COME!! 🏙️"][Math.floor(Math.random() * 3)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 3.0;
+          } else if (ja.type === "roof_drop") {
+            // Leap cleanly off the roof edge down to follow the player on the street!
+            npc.vel.x = ja.dirX * 6.4;
+            npc.vel.z = ja.dirZ * 6.4;
+            npc.vel.y = 5.4;
+            npc.pos.y += 0.12;
+            npc.grounded = false;
+            npc.airFollowJump = true;
+            npc.airJumpTime = 0;
+            npc.roofJumpTargetBuilding = null;
+            npc.jumpCooldown = 1.6;
+            npc.yaw = Math.atan2(ja.dirX, ja.dirZ);
+            npc.barkText = ["WAIT UP—GERONIMOOO!! 🪂", "JUMPING DOWN AFTER YOU!! 🏃", "WHOA—HERE I COME!!"][Math.floor(Math.random() * 3)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 3.2;
+          }
+        }
+
         const arrivedAtPlayer = dy < 1.5 && distPlayer < (2.1 + slotIdx * 0.45);
-        if (!arrivedAtPlayer && fDist > 0.35) {
+        if (!npc.airFollowJump && !arrivedAtPlayer && fDist > 0.30) {
           moveDirX = fx / fDist;
           moveDirZ = fz / fDist;
 
-          if ((npc.followStuckTime || 0) > 0.35) {
+          // Only apply lateral obstacle steer when NOT aligned on a narrow stairwell flight
+          if (!followPlan.onStairs && (npc.followStuckTime || 0) > 0.45) {
             const steerSign = (npc.steerDir || 1);
             const ang = steerSign * 0.95;
             const c = Math.cos(ang);
@@ -1677,8 +2031,10 @@ export class NPCManager {
           const onRoad = Math.abs(npc.pos.x) < 7.5 || Math.abs(npc.pos.z) < 7.5;
           if (npc.spouseSeekingPlayer) {
             targetSpeed = 8.6; // visibly sprinting across Midtown to find their spouse!
+          } else if (followPlan.onStairs) {
+            targetSpeed = 6.8; // brisk stair sprint up to 2F & Rooftop!
           } else {
-            targetSpeed = distPlayer > 7.5 ? 7.6 : (onRoad || dy > 1.2) ? 6.4 : 4.8;
+            targetSpeed = distPlayer > 7.5 ? 7.8 : (onRoad || dy > 1.2) ? 6.6 : 5.0;
           }
         }
 
@@ -1690,53 +2046,49 @@ export class NPCManager {
           npc.barkTimer = 5.5;
         }
 
-        const farDistLimit = npc.spouseSeekingPlayer ? 48 : 22;
-        const farBehind = distPlayer > farDistLimit || (dy > 4.6 && distPlayer > (npc.spouseSeekingPlayer ? 15 : 11));
-        const stuckLimit = npc.spouseSeekingPlayer ? 2.4 : 1.85;
-        if (farBehind || (npc.followStuckTime || 0) > stuckLimit) {
-          if (npc.spouseSeekingPlayer) {
-            // Drop spouse ~10.5m away on your floor/street so you visibly watch them run right up to you!
-            const pLoc = this.world.getLocationAt(player.pos);
-            const pb = pLoc.building;
-            if (pb && pLoc.floor === "ground") {
-              const inDoor = this._getDoorPoint(pb, true);
-              npc.pos.set(inDoor.x, pb.floor1Y + 0.05, inDoor.z);
-            } else if (pb && pLoc.floor === "apartment") {
-              npc.pos.set(pb.cx + 5.8, pb.floor2Y + 0.05, pb.cz - 8.8);
-            } else if (pb && pLoc.floor === "roof") {
-              npc.pos.set(pb.cx + 8.8, pb.roofY + 0.05, pb.cz - 1.4);
-            } else {
-              const fwdX = Math.sin(player.yaw);
-              const fwdZ = Math.cos(player.yaw);
-              const rightX = Math.cos(player.yaw);
-              const rightZ = -Math.sin(player.yaw);
-              npc.pos.set(
-                player.pos.x + fwdX * 9.5 + rightX * 2.5,
-                player.pos.y + 0.05,
-                player.pos.z + fwdZ * 9.5 + rightZ * 2.5
-              );
+        // Smart stuck recovery: NEVER teleport away a follower who is actively jumping or running to stairs!
+        // Only gently un-wedge along the immediate waypoint if genuinely stuck, or catch up if > 60m away across Manhattan.
+        const veryFarAcrossCity = distPlayer > 60 && !npc.airFollowJump && !followPlan.onStairs;
+        const wedgedLimit = npc.spouseSeekingPlayer ? 2.6 : 2.3;
+        if (!npc.airFollowJump && (npc.followStuckTime || 0) > wedgedLimit) {
+          // Gently step straight toward the next concrete waypoint (stair step / doorway / corner) instead of warping across buildings!
+          const stepDist = Math.min(fDist, 2.2);
+          if (fDist > 0.25) {
+            npc.pos.x += (fx / fDist) * stepDist;
+            npc.pos.z += (fz / fDist) * stepDist;
+            if (followPlan.onStairs) {
+              npc.pos.y = THREE.MathUtils.lerp(npc.pos.y, followTarget.y, 0.35);
             }
-            npc.vel.set(0, 0, 0);
-            npc.followStuckTime = 0;
-            npc.steerDir = -(npc.steerDir || 1);
-            this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+          }
+          npc.vel.set(0, 0, 0);
+          npc.followStuckTime = 0;
+          npc.steerDir = -(npc.steerDir || 1);
+          this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
+        } else if (veryFarAcrossCity) {
+          // Far across the city: drop near the entrance / stairs of player's block so they visibly run right up!
+          const pLoc = this.world.getLocationAt(player.pos);
+          const pb = pLoc.building;
+          if (pb && pLoc.floor === "ground") {
+            const outDoor = this._getDoorPoint(pb, false);
+            npc.pos.set(outDoor.x, 0.25, outDoor.z);
+          } else if (pb && pLoc.floor === "apartment") {
+            npc.pos.set(pb.cx + 6.3, pb.floor1Y + 0.05, pb.cz - 0.8);
+          } else if (pb && pLoc.floor === "roof") {
+            npc.pos.set(pb.cx + 9.0, pb.floor2Y + 0.05, pb.cz - 9.4);
           } else {
-            const back = 2.0 + slotIdx * 0.65;
-            const lat = (slotIdx === 0 ? -0.75 : 0.75);
             const fwdX = Math.sin(player.yaw);
             const fwdZ = Math.cos(player.yaw);
             const rightX = Math.cos(player.yaw);
             const rightZ = -Math.sin(player.yaw);
             npc.pos.set(
-              player.pos.x - fwdX * back + rightX * lat,
+              player.pos.x - fwdX * 10.5 + rightX * (slotIdx === 0 ? -2.0 : 2.0),
               player.pos.y + 0.05,
-              player.pos.z - fwdZ * back + rightZ * lat
+              player.pos.z - fwdZ * 10.5 + rightZ * (slotIdx === 0 ? -2.0 : 2.0)
             );
-            npc.vel.set(0, 0, 0);
-            npc.followStuckTime = 0;
-            npc.steerDir = -(npc.steerDir || 1);
-            this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
           }
+          npc.vel.set(0, 0, 0);
+          npc.followStuckTime = 0;
+          this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
         }
 
         if (npc.barkTimer <= 0) {
@@ -1976,20 +2328,53 @@ export class NPCManager {
         }
       }
 
-      // Integrate horizontal + gravity + 3D world collision
+      // Integrate horizontal + gravity + 3D world collision (preserves true parabolic momentum during rooftop jumps!)
       const prevX = npc.pos.x;
       const prevZ = npc.pos.z;
-      npc.vel.x = moveDirX * targetSpeed;
-      npc.vel.z = moveDirZ * targetSpeed;
-      npc.vel.y = npc.grounded ? -0.25 : npc.vel.y - 24.0 * dt;
+      const wasGrounded = npc.grounded;
+      if (npc.airFollowJump) {
+        // Keep jump arc velocity cleanly in mid-air (with safety timeout so they never hang!)
+        npc.airJumpTime = (npc.airJumpTime || 0) + dt;
+        npc.vel.y -= 24.0 * dt;
+        if (npc.airJumpTime > 2.4) {
+          npc.airFollowJump = false;
+          npc.roofJumpTargetBuilding = null;
+        }
+      } else {
+        npc.vel.x = moveDirX * targetSpeed;
+        npc.vel.z = moveDirZ * targetSpeed;
+        npc.vel.y = npc.grounded ? -0.25 : npc.vel.y - 24.0 * dt;
+      }
       npc.pos.addScaledVector(npc.vel, dt);
       npc.grounded = this.world.resolveActorCollision(npc.pos, npc.vel, 0.38, 1.72);
       const actualMoved = Math.hypot(npc.pos.x - prevX, npc.pos.z - prevZ) / Math.max(0.001, dt);
-      npc.speed = actualMoved < 0.18 ? 0 : Math.min(targetSpeed, actualMoved);
+      npc.speed = npc.airFollowJump ? Math.hypot(npc.vel.x, npc.vel.z) : (actualMoved < 0.18 ? 0 : Math.min(targetSpeed, actualMoved));
 
-      // Track stuck time for following or store-leading NPCs
+      // Detect landing from a rooftop jump or roof-drop!
+      if (npc.airFollowJump && npc.grounded) {
+        npc.airFollowJump = false;
+        npc.followStuckTime = 0;
+        if (npc.roofJumpTargetBuilding) {
+          const landLoc = this.world.getLocationAt(npc.pos);
+          if (landLoc.building && landLoc.building.id === npc.roofJumpTargetBuilding.id && landLoc.floor === "roof") {
+            npc.barkText = ["NAILED THAT JUMP!! 🔥", "Parkour!! Right behind you! ♥", "Easy rooftop hop! 🏙️"][Math.floor(Math.random() * 3)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 3.6;
+          } else if (landLoc.floor !== "roof") {
+            // Missed the rooftop jump -> immediately sprint into that building & climb the stairs to meet player!
+            npc.barkText = ["Oof!! Missed the roof—running up the stairs!! 🏃", "Whoa! I'm okay—taking the stairs to meet you!! 🏃"][Math.floor(Math.random() * 2)];
+            npc.barkType = "flirt";
+            npc.barkTimer = 4.2;
+          }
+          npc.roofJumpTargetBuilding = null;
+        }
+      } else if (!wasGrounded && npc.grounded) {
+        npc.followStuckTime = 0;
+      }
+
+      // Track stuck time for following or store-leading NPCs (never while mid-air!)
       if (isFollowing) {
-        if (targetSpeed > 0.5 && actualMoved < 0.45) {
+        if (!npc.airFollowJump && targetSpeed > 0.5 && actualMoved < 0.45) {
           npc.followStuckTime = (npc.followStuckTime || 0) + dt;
           if (!npc.steerDir) npc.steerDir = Math.random() > 0.5 ? 1 : -1;
         } else {
