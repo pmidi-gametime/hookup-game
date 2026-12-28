@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HOOKUP — Manhattan 3rd-Person Social Brawler</title>
-  <link rel="stylesheet" href="styles.css?v=54" />
+  <link rel="stylesheet" href="styles.css?v=64" />
   <script type="importmap">
   {
     "imports": {
@@ -105,6 +105,28 @@
         <span><b>C / Ctrl</b> Duck</span>
         <span><b>Q</b> Dodge</span>
         <span><b>E</b> Talk / Drink / Doors</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- AVATAR PREVIEW / RANDOMIZER WINDOW -->
+  <div id="avatarPreviewModal" class="hidden">
+    <div class="title-backdrop"></div>
+    <div class="avatar-panel">
+      <div class="avatar-header">
+        <div id="avatarEyebrow" class="avatar-eyebrow">NEW GAME · MAN AVATAR</div>
+        <h2 class="avatar-title">YOUR MANHATTAN LOOK</h2>
+        <div class="avatar-sub">Drag to spin 360° · Reroll until you love your style</div>
+      </div>
+
+      <div class="avatar-stage">
+        <canvas id="avatarPreviewCanvas"></canvas>
+        <div id="avatarTraits" class="avatar-traits"></div>
+      </div>
+
+      <div class="avatar-actions">
+        <button id="avatarContinueBtn" class="btn-avatar-continue">▶ CONTINUE</button>
+        <button id="avatarRandomizeBtn" class="btn-avatar-random">🎲 RANDOMIZE AVATAR</button>
       </div>
     </div>
   </div>
@@ -371,6 +393,6 @@
   <!-- Toast notifications -->
   <div id="toastStack" aria-live="polite"></div>
 
-  <script type="module" src="src/main.js?v=63"></script>
+  <script type="module" src="src/main.js?v=64"></script>
 </body>
 </html>

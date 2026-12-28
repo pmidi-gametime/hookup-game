@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=60";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=60";
+import { ManhattanWorld } from "./world.js?v=64";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=60";
+import { NPCManager } from "./npcs.js?v=64";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=63";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -68,6 +68,12 @@ const dom = {
   saveSummaryText: document.getElementById("saveSummaryText"),
   continueSaveBtn: document.getElementById("continueSaveBtn"),
   newGameBtn: document.getElementById("newGameBtn"),
+  avatarPreviewModal: document.getElementById("avatarPreviewModal"),
+  avatarPreviewCanvas: document.getElementById("avatarPreviewCanvas"),
+  avatarEyebrow: document.getElementById("avatarEyebrow"),
+  avatarTraits: document.getElementById("avatarTraits"),
+  avatarContinueBtn: document.getElementById("avatarContinueBtn"),
+  avatarRandomizeBtn: document.getElementById("avatarRandomizeBtn"),
   hud: document.getElementById("hud"),
   locationName: document.getElementById("locationName"),
   locationSub: document.getElementById("locationSub"),
@@ -1626,10 +1632,10 @@ function loadSavedGame(data) {
   showToast(`💾 Loaded saved game — Welcome back to Day ${currentDay} in Manhattan!`);
 }
 
-function startFreshNewGame() {
+function startFreshNewGame(forcedSeed = null) {
   clearSavedGame();
   sfx.ensure();
-  selectGender(selectedGender, null);
+  selectGender(selectedGender, forcedSeed);
   if (world.playerApt?.playerSpawnPos) {
     player.pos.copy(world.playerApt.playerSpawnPos);
     camYaw = Math.PI;
@@ -1682,7 +1688,9 @@ function startFreshNewGame() {
   }
 
   gameStarted = true;
+  avatarPreviewOpen = false;
   dom.titleScreen.classList.add("hidden");
+  dom.avatarPreviewModal.classList.add("hidden");
   dom.hud.classList.remove("hidden");
   safePointerLock();
   saveGame(true);
@@ -1690,6 +1698,200 @@ function startFreshNewGame() {
 }
 
 window.addEventListener("beforeunload", () => saveGame(true));
+
+// ---------------- LARGE 3D AVATAR PREVIEW / RANDOMIZER WINDOW ----------------
+const avatarPreviewCtx = dom.avatarPreviewCanvas.getContext("2d");
+const avatarPreviewScene = new THREE.Scene();
+avatarPreviewScene.background = new THREE.Color(0x0d1226);
+
+const avHemi = new THREE.HemisphereLight(0xf6f9ff, 0x262d4f, 1.2);
+avatarPreviewScene.add(avHemi);
+const avKey = new THREE.DirectionalLight(0xfff5e4, 1.4);
+avKey.position.set(2.4, 3.4, 3.8);
+avatarPreviewScene.add(avKey);
+const avRimCyan = new THREE.DirectionalLight(0x4ee8ff, 0.85);
+avRimCyan.position.set(-3.2, 2.2, -1.6);
+avatarPreviewScene.add(avRimCyan);
+const avRimPink = new THREE.DirectionalLight(0xff52d9, 0.75);
+avRimPink.position.set(2.8, 1.9, -2.4);
+avatarPreviewScene.add(avRimPink);
+
+// Neon Midtown runway pedestal
+const avPedestal = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.92, 1.04, 0.14, 36),
+  new THREE.MeshLambertMaterial({ color: 0x161c34 })
+);
+avPedestal.position.y = -0.07;
+avatarPreviewScene.add(avPedestal);
+
+const avRingOuter = new THREE.Mesh(
+  new THREE.TorusGeometry(0.93, 0.02, 10, 48),
+  new THREE.MeshBasicMaterial({ color: 0x48e5ff })
+);
+avRingOuter.rotation.x = Math.PI / 2;
+avRingOuter.position.y = 0.005;
+avatarPreviewScene.add(avRingOuter);
+
+const avRingInner = new THREE.Mesh(
+  new THREE.TorusGeometry(0.65, 0.013, 8, 40),
+  new THREE.MeshBasicMaterial({ color: 0xff4fd8 })
+);
+avRingInner.rotation.x = Math.PI / 2;
+avRingInner.position.y = 0.008;
+avatarPreviewScene.add(avRingInner);
+
+// Subtle Manhattan skyline silhouette in studio backdrop
+const avBgTowerMat = new THREE.MeshBasicMaterial({ color: 0x121833 });
+for (const [bx, bw, bh, bz] of [
+  [-2.6, 0.85, 3.4, -4.8],
+  [-1.55, 0.95, 4.3, -5.2],
+  [-0.4, 1.05, 3.8, -5.5],
+  [0.85, 0.9, 4.5, -5.2],
+  [2.0, 0.85, 3.6, -4.9],
+  [3.0, 0.9, 3.1, -4.7]
+]) {
+  const tw = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.4), avBgTowerMat);
+  tw.position.set(bx, bh * 0.5 - 0.6, bz);
+  avatarPreviewScene.add(tw);
+}
+
+const avatarPreviewCam = new THREE.PerspectiveCamera(34, 1.5, 0.1, 40);
+avatarPreviewCam.position.set(0, 1.12, 3.55);
+avatarPreviewCam.lookAt(0, 0.94, 0);
+
+let avatarPreviewOpen = false;
+let avatarPreviewRig = null;
+let avatarPreviewSeed = Math.floor(Math.random() * 1000000);
+let avatarPreviewYaw = 0.22;
+let avatarPreviewSpinVel = 0;
+let avatarPreviewPop = 0;
+let avatarPreviewDragging = false;
+let avatarPreviewLastX = 0;
+
+function pickDistinctAvatarSeed(gender, prevApp) {
+  for (let tries = 0; tries < 18; tries++) {
+    const candidate = Math.floor(Math.random() * 1000000);
+    if (!prevApp) return candidate;
+    const h = (salt) => (Math.imul(candidate + salt * 7919, 2654435761) >>> 0);
+    const nextHair = h(19) % 9;
+    if (nextHair !== prevApp.hairStyle) return candidate;
+  }
+  return Math.floor(Math.random() * 1000000);
+}
+
+function randomizePreviewAvatar(withSound = false) {
+  const prevApp = avatarPreviewRig?.appearance || null;
+  if (avatarPreviewRig) {
+    avatarPreviewScene.remove(avatarPreviewRig.root);
+    avatarPreviewRig = null;
+  }
+  avatarPreviewSeed = pickDistinctAvatarSeed(selectedGender, prevApp);
+  avatarPreviewRig = createCharacterRig({ gender: selectedGender, seed: avatarPreviewSeed });
+  avatarPreviewRig.root.position.set(0, 0, 0);
+  avatarPreviewScene.add(avatarPreviewRig.root);
+
+  avatarPreviewYaw = 0.20;
+  avatarPreviewSpinVel = withSound ? 6.8 : 2.6;
+  avatarPreviewPop = withSound ? 1.0 : 0.4;
+
+  const app = avatarPreviewRig.appearance;
+  const gLabel = selectedGender === "woman" ? "WOMAN" : "MAN";
+  dom.avatarEyebrow.textContent = `NEW GAME · ${gLabel} AVATAR`;
+  dom.avatarTraits.innerHTML = [
+    `<span class="avatar-trait-pill"><b>Hair</b>${app.hairStyleName}</span>`,
+    `<span class="avatar-trait-pill"><b>Style</b>${app.facialHairName}</span>`,
+    `<span class="avatar-trait-pill"><b>Shoes</b>${app.footwearName}</span>`
+  ].join("");
+
+  if (withSound) {
+    sfx.ensure();
+    sfx.playWhoosh(1.35);
+  }
+}
+
+function openAvatarPreview() {
+  sfx.ensure();
+  avatarPreviewOpen = true;
+  dom.titleScreen.classList.add("hidden");
+  dom.avatarPreviewModal.classList.remove("hidden");
+  randomizePreviewAvatar(false);
+}
+
+function updateAndRenderAvatarPreview(dt) {
+  if (!avatarPreviewOpen || !avatarPreviewRig) return;
+
+  if (avatarPreviewSpinVel > 0.01) {
+    avatarPreviewYaw += avatarPreviewSpinVel * dt;
+    avatarPreviewSpinVel *= Math.exp(-dt * 5.2);
+  } else if (!avatarPreviewDragging) {
+    avatarPreviewYaw += dt * 0.48;
+  }
+
+  if (avatarPreviewPop > 0.001) {
+    avatarPreviewPop = Math.max(0, avatarPreviewPop - dt * 4.5);
+  }
+  const popScale = 1 + Math.sin(avatarPreviewPop * Math.PI) * 0.07;
+  avatarPreviewRig.root.scale.setScalar(popScale);
+  avatarPreviewRig.root.rotation.y = avatarPreviewYaw;
+  animateCharacterRig(avatarPreviewRig, dt, {
+    speed: 0,
+    drunk: 0,
+    grounded: true,
+    action: "none",
+    actionT: 0,
+    isRagdoll: false
+  });
+
+  const rect = dom.avatarPreviewCanvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = renderer.getPixelRatio();
+  const cssW = Math.max(160, Math.min(Math.floor(rect.width), window.innerWidth));
+  const cssH = Math.max(160, Math.min(Math.floor(rect.height), window.innerHeight));
+  const pixW = Math.min(Math.floor(cssW * dpr), renderer.domElement.width);
+  const pixH = Math.min(Math.floor(cssH * dpr), renderer.domElement.height);
+  if (pixW <= 0 || pixH <= 0) return;
+
+  if (dom.avatarPreviewCanvas.width !== pixW || dom.avatarPreviewCanvas.height !== pixH) {
+    dom.avatarPreviewCanvas.width = pixW;
+    dom.avatarPreviewCanvas.height = pixH;
+  }
+
+  avatarPreviewCam.aspect = cssW / cssH;
+  avatarPreviewCam.updateProjectionMatrix();
+
+  renderer.setRenderTarget(null);
+  renderer.setViewport(0, 0, cssW, cssH);
+  renderer.setScissor(0, 0, cssW, cssH);
+  renderer.setScissorTest(true);
+  renderer.clear(true, true, true);
+  renderer.render(avatarPreviewScene, avatarPreviewCam);
+
+  const srcY = Math.max(0, renderer.domElement.height - pixH);
+  avatarPreviewCtx.clearRect(0, 0, pixW, pixH);
+  avatarPreviewCtx.drawImage(renderer.domElement, 0, srcY, pixW, pixH, 0, 0, pixW, pixH);
+
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+}
+
+dom.avatarPreviewCanvas.addEventListener("pointerdown", (e) => {
+  avatarPreviewDragging = true;
+  avatarPreviewLastX = e.clientX;
+  avatarPreviewSpinVel = 0;
+  dom.avatarPreviewCanvas.setPointerCapture?.(e.pointerId);
+});
+dom.avatarPreviewCanvas.addEventListener("pointermove", (e) => {
+  if (!avatarPreviewDragging) return;
+  const dx = e.clientX - avatarPreviewLastX;
+  avatarPreviewLastX = e.clientX;
+  avatarPreviewYaw += dx * 0.012;
+});
+dom.avatarPreviewCanvas.addEventListener("pointerup", () => { avatarPreviewDragging = false; });
+dom.avatarPreviewCanvas.addEventListener("pointercancel", () => { avatarPreviewDragging = false; });
+
+dom.avatarRandomizeBtn.addEventListener("click", () => randomizePreviewAvatar(true));
+dom.avatarContinueBtn.addEventListener("click", () => startFreshNewGame(avatarPreviewSeed));
 
 // ---------------- TITLE SCREEN & PAUSE MENU UI ----------------
 function selectGender(g, forcedSeed = null) {
@@ -1702,9 +1904,9 @@ function selectGender(g, forcedSeed = null) {
 dom.pickManBtn.addEventListener("click", () => selectGender("man"));
 dom.pickWomanBtn.addEventListener("click", () => selectGender("woman"));
 
-dom.startGameBtn.addEventListener("click", () => startFreshNewGame());
+dom.startGameBtn.addEventListener("click", () => openAvatarPreview());
 dom.continueSaveBtn.addEventListener("click", () => loadSavedGame(readSavedGame()));
-dom.newGameBtn.addEventListener("click", () => startFreshNewGame());
+dom.newGameBtn.addEventListener("click", () => openAvatarPreview());
 refreshTitleSaveUI();
 
 function setPaused(p) {
@@ -3185,6 +3387,11 @@ function loop(now) {
 
   updateCamera(rawDt);
   if (frameCount % 2 === 0) updateSpeechBubbles();
+
+  // Render live 3D Avatar Preview turntable cleanly before main Manhattan backdrop render
+  if (avatarPreviewOpen) {
+    updateAndRenderAvatarPreview(rawDt);
+  }
 
   // Direct single-pass render when sober; switch to sRGB-corrected Drunk Warble shader only when intoxicated!
   const drunkVal = gameStarted ? player.drunk : 0;
