@@ -6,7 +6,7 @@ import { NPCManager } from "./npcs.js?v=60";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=61";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=59";
+import { CourtingSystem } from "./courting.js?v=62";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================

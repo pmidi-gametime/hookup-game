@@ -1256,7 +1256,17 @@ export class CourtingSystem {
     const ownedGifts = this.cb.getPlayer().gifts || [];
     const desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
     if (prof.tier !== "not_into_you" && !npc.giftReceived) {
-      if (npc.mood === "leading_to_store" && npc.targetGift) {
+      if (desiredGift && ownedGifts.includes(desiredGift.id)) {
+        // Player already has the EXACT gender-specific gift in their bag (e.g. just bought it at the store counter)!
+        choices.push({
+          label: `🎁 "Got you that ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!" (Give Gift ♥)`,
+          cls: "hookup",
+          onClick: () => {
+            this.cb.onEndShoppingLead?.(npc);
+            this._giveStoreGift(npc, desiredGift, true);
+          }
+        });
+      } else if (npc.mood === "leading_to_store" && npc.targetGift) {
         choices.push({
           label: `🛍️ "Keep leading the way to ${npc.targetGift.storeName}!"`,
           cls: "hookup",
@@ -1272,13 +1282,6 @@ export class CourtingSystem {
             this.cb.onEndShoppingLead?.(npc);
             this._renderState("npc", "Alright, fine—we can skip the store for now. Keep talking though ♥", true);
           }
-        });
-      } else if (desiredGift && ownedGifts.includes(desiredGift.id)) {
-        // Player already has the EXACT gender-specific gift in their bag!
-        choices.push({
-          label: `🎁 "Got you a ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!" (+Huge Chemistry!)`,
-          cls: "hookup",
-          onClick: () => this._giveStoreGift(npc, desiredGift, true)
         });
       } else if (npc.isSuperficial && desiredGift && !readyForApt) {
         // Superficial NPC offers to LEAD you to the store to look at the gender-specific item they want!
@@ -1513,6 +1516,8 @@ export class CourtingSystem {
     this.npcExpr = "blush";
     this.playerExpr = "cool";
 
+    const ownedGifts = this.cb.getPlayer().gifts || [];
+    const alreadyInBag = ownedGifts.includes(gift.id);
     const canAfford = this.cb.canAffordStorePurchase ? this.cb.canAffordStorePurchase() : true;
     const askLine = npc.gender === "woman"
       ? `OMG look at this ${gift.icon} ${gift.name} (${gift.price})!! I'm literally OBSESSED... pleeease, can I have it? 🥺♥`
@@ -1522,11 +1527,23 @@ export class CourtingSystem {
     this._renderState("npc", askLine, false);
     this.dom.courtChoices.innerHTML = "";
 
-    if (canAfford) {
+    if (alreadyInBag) {
+      const giveBtn = document.createElement("button");
+      giveBtn.className = "dlg-choice-btn hookup";
+      giveBtn.textContent = `1. 🎁 "Already grabbed it at the counter—here's your ${gift.icon} ${gift.name}!" (Give Gift ♥)`;
+      giveBtn.addEventListener("click", () => this._buyGiftForNpcInStore(npc, gift, true));
+      this.dom.courtChoices.appendChild(giveBtn);
+
+      const keepBtn = document.createElement("button");
+      keepBtn.className = "dlg-choice-btn fight";
+      keepBtn.textContent = `2. 👋 "Actually, I bought this one for myself—sorry!"`;
+      keepBtn.addEventListener("click", () => this._handleCantAffordGift(npc, gift, true));
+      this.dom.courtChoices.appendChild(keepBtn);
+    } else if (canAfford) {
       const buyBtn = document.createElement("button");
       buyBtn.className = "dlg-choice-btn hookup";
       buyBtn.textContent = `1. 💳 "Of course—it's yours!" (Buy ${gift.icon} ${gift.name} · ${gift.price})`;
-      buyBtn.addEventListener("click", () => this._buyGiftForNpcInStore(npc, gift));
+      buyBtn.addEventListener("click", () => this._buyGiftForNpcInStore(npc, gift, false));
       this.dom.courtChoices.appendChild(buyBtn);
 
       const brokeBtn = document.createElement("button");
@@ -1565,15 +1582,21 @@ export class CourtingSystem {
     this.dom.courtingModal.classList.remove("hidden");
   }
 
-  _buyGiftForNpcInStore(npc, gift) {
-    const spoken = `Say less—${gift.name} is yours! Ring it up! 💳♥`;
+  _buyGiftForNpcInStore(npc, gift, fromBag = false) {
+    const spoken = fromBag
+      ? `Already picked up this ${gift.name} at the counter for you—here you go! 🎁♥`
+      : `Say less—${gift.name} is yours! Ring it up! 💳♥`;
     this._speakThenAdvance(spoken, () => {
       if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
         this.cb.onEndShoppingLead?.(npc);
         this.close();
         return;
       }
-      this.cb.onSpendDailyStorePurchase?.(gift);
+      if (fromBag) {
+        this.cb.onConsumeGift?.(gift.id);
+      } else {
+        this.cb.onSpendDailyStorePurchase?.(gift);
+      }
       this.cb.onEndShoppingLead?.(npc);
       npc.giftReceived = true;
       const chemGain = 30;
@@ -1587,7 +1610,7 @@ export class CourtingSystem {
         ? `OMG STOP EVERYTHING!! You actually bought me the ${gift.icon} ${gift.name}?! Okay, NOW you're speaking my love language!! ♥♥`
         : `NO WAY!! You actually copped me the ${gift.icon} ${gift.name}?! Alright, you're officially built different!! ♥♥`;
       this._renderState("npc", reply, true);
-      this.cb.onToast?.(`💳 Bought ${gift.icon} ${gift.name} for ${npc.name}! (+${chemGain}% Chemistry, +${vibeGain}% Vibe · Daily 1/day store purchase used)`);
+      this.cb.onToast?.(`🎁 Gave ${gift.icon} ${gift.name} to ${npc.name}! (+${chemGain}% Chemistry, +${vibeGain}% Vibe)`);
     });
   }
 
