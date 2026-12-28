@@ -1038,12 +1038,18 @@ function updateBedHearts(dt) {
 }
 
 // ---------------- HELPERS: TOASTS & ARCADE IMPACT POPUPS ----------------
+let _toastTimer = null;
 function showToast(msg) {
+  dom.toastStack.innerHTML = "";
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = msg;
   dom.toastStack.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => {
+    el.remove();
+    _toastTimer = null;
+  }, 2600);
 }
 
 function spawnImpactPop(worldPos, text, color = "#fff24c") {
@@ -1193,19 +1199,6 @@ const minigame = new HookupMinigame(
           if (gameStarted && !isPaused) safePointerLock();
           return;
         }
-        if (drink.buzz < 0) {
-          showToast(player.drunk <= 0.02
-            ? `☕ Fresh ${drink.name}! 100% sober and sharp!`
-            : `☕ Downed ${drink.name} — buzz dropped to ${Math.round(player.drunk * 100)}%!`);
-        } else if (skipped) {
-          showToast(`🍸 Downed ${drink.name}!`);
-        } else if (meta.cleanPour) {
-          showToast(`★ Clean pour! Downed every drop of ${drink.name}!`);
-        } else if ((meta.spilledPct || 0) < 0.55) {
-          showToast(`🍸 Sloppy chug of ${drink.name} — spilled ${Math.round((meta.spilledPct || 0) * 100)}%!`);
-        } else {
-          showToast(`💦 Spilled most of your ${drink.name} on your shirt!`);
-        }
       }
       if (gameStarted && !isPaused) safePointerLock();
       return;
@@ -1338,7 +1331,6 @@ function beginDialogBrawl(npc) {
     npc.barkType = "angry";
     npc.barkTimer = 3.0;
   }
-  showToast(`🥊 ${npc.name} wants to fight! Get ready — punch, kick, duck [C], or dodge [Q]!`);
 }
 
 // Drunk Blackout: crumple to ground -> fade to black -> wake up groggily in a nearby 2F Apartment bed!
@@ -1711,11 +1703,7 @@ window.addEventListener("keydown", (e) => {
   keys[e.code] = true;
 
   if (e.code === "KeyT") {
-    const wasDay = currentDay;
     applyTimeMood(timeMoodIdx + 1, true);
-    if (currentDay === wasDay) {
-      showToast(`🌆 Lighting: ${TIME_MOODS[timeMoodIdx].name} · Day ${currentDay}`);
-    }
   } else if (e.code === "KeyE") {
     if (tvWatching && tvWatchElapsed > 0.22) {
       stopWatchingTv();
@@ -2595,7 +2583,6 @@ function resolvePlayerMeleeHit() {
       if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
       if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
       updateDateBanner();
-      showToast(`💔 You hit ${npc.name}! Their Vibe dropped to 0% & Flirt Odds tanked!`);
     }
     spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.6, npc.pos.z), popLabel, popColor);
     stats.launches++;
@@ -2886,7 +2873,6 @@ function handleCarExplosion(center) {
   }
   if (gameStarted && distToPlayer < 32) {
     screenShake = Math.max(screenShake, 0.55 * (1 - distToPlayer / 32));
-    showToast("💥 Two cars collided & exploded!");
   }
 
   // Tighter, punchier shockwave radius & impact power
@@ -3064,7 +3050,6 @@ function updatePlayer(dt, rawDt) {
       player.tripFade = 0;
       cosmicSkyMesh.visible = false;
       applyTimeMood(timeMoodIdx, false);
-      showToast("✨ The cosmic trip wears off — controls & sky are back to normal!");
     }
   } else if (player.tripFade > 0.001) {
     player.tripFade = Math.max(0, player.tripFade - rawDt * 2.0);
@@ -3111,7 +3096,6 @@ function updatePlayer(dt, rawDt) {
       player.actionTime = 0;
       player.actionDur = 1.7;
       player.vel.set(0, 0, 0);
-      showToast("🤕 Slowly getting back up...");
     }
 
     player.rig.root.position.copy(player.pos);
@@ -3218,8 +3202,6 @@ function updatePlayer(dt, rawDt) {
             relationship.openCheatingCaughtModal(lovers);
           }
         }, 1100);
-      } else {
-        showToast("✨ Back on your feet — ready to hit Manhattan!");
       }
     }
     player.rig.root.position.copy(player.pos);
@@ -3350,7 +3332,6 @@ function updatePlayer(dt, rawDt) {
         player.action = "stumble_fall";
         player.actionTime = 0;
         player.actionDur = 1.6;
-        showToast("🥴 Too many drinks — you tripped on the curb!");
       }
     } else if (player.grounded) {
       player.vel.x *= Math.max(0, 1 - dt * 12);
@@ -3623,7 +3604,6 @@ function loop(now) {
           stats.bestDist = dist;
           dom.statBestDist.textContent = `${dist}m`;
         }
-        showToast(`🚀 Launched ${npc.name} ${dist}m across Manhattan!`);
       },
       (attacker) => {
         if (!gameStarted || anyUiModalOpen() || player.isRagdoll) return;
@@ -3683,7 +3663,6 @@ function loop(now) {
           return false;
         }
         streetAmbushCooldown = 18.0;
-        showToast(`🥊 ${brawlerNpc.name} jumped you on the street! Swing back or dodge!`);
         return true;
       },
       (admirerNpc, arrived) => {
