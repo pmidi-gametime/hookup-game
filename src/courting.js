@@ -1401,44 +1401,72 @@ export class CourtingSystem {
 
     if (isFemalePlayer) {
       if (prof.tier !== "not_into_you") {
-        const womanGiftIds = GIFTS_BY_GENDER.woman || [];
-        const storeGiftMatch = currentStore
-          ? womanGiftIds.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && (g.storeTheme === currentStore.storeTheme || g.buildingId === currentStore.id))
-          : null;
-        // Always pick something NEW she doesn't already have (or rotate cleanly to the next item if she owns them all!)
-        const unownedIds = womanGiftIds.filter((id) => !ownedGifts.includes(id));
-        const pickPool = unownedIds.length ? unownedIds : womanGiftIds;
-        const pickIdx = Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0) + (npc.giftsBoughtForPlayerCount || 0)) % pickPool.length;
-        const targetGift = storeGiftMatch
-          || npc.treatStoreGift
-          || ALL_GIFTS_BY_ID[pickPool[pickIdx]];
+        if (npc.mood === "leading_to_store" && npc.targetGift) {
+          choices.push({
+            label: `🛍️ "Keep leading the way to ${npc.targetGift.storeName}!"`,
+            cls: "hookup",
+            onClick: () => {
+              this.close();
+              this.cb.onToast?.(`🛍️ Follow ${npc.name} to ${npc.targetGift.storeName} (gold waypoint on map)!`);
+            }
+          });
+          choices.push({
+            label: `👋 "Actually, let's skip shopping and keep talking here."`,
+            cls: "",
+            onClick: () => {
+              this.cb.onEndShoppingLead?.(npc);
+              this._renderState("npc", "Alright queen—we can skip the store for now. What's the move? ♥", true);
+            }
+          });
+        } else {
+          const womanGiftIds = GIFTS_BY_GENDER.woman || [];
+          const excludedStore = npc.lastPurchasedStoreTheme || player.lastPurchasedStoreTheme || null;
+          // NEVER suggest the same store that was just purchased — always make them go to a NEW store!
+          const diffStoreIds = womanGiftIds.filter((id) => ALL_GIFTS_BY_ID[id]?.storeTheme !== excludedStore);
+          const candidateIds = diffStoreIds.length ? diffStoreIds : womanGiftIds;
 
-        if (targetGift) {
-          if (currentStore && (targetGift.storeTheme === currentStore.storeTheme || targetGift.buildingId === currentStore.id)) {
-            // Already inside the store together -> ask him right here to buy it for you!
-            const askBuyHere = `Ooh, look at that ${targetGift.icon} ${targetGift.name} (${targetGift.price})—buy it for me and prove you're worth dating!`;
-            choices.push({
-              label: `🛍️ "${askBuyHere}" (Ask Him to Buy It!)`,
-              cls: "hookup",
-              onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, true)
-            });
-          } else {
-            const postBed = npc.action === "in_bed" || (npc.hookupCount || 0) > 0;
-            const askShop = npc.treatStoreGift
-              ? `Come with me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`
-              : postBed
+          const storeGiftMatch = (currentStore && currentStore.storeTheme !== excludedStore)
+            ? candidateIds.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && (g.storeTheme === currentStore.storeTheme || g.buildingId === currentStore.id))
+            : null;
+          const unownedIds = candidateIds.filter((id) => !ownedGifts.includes(id));
+          const pickPool = unownedIds.length ? unownedIds : candidateIds;
+          const pickIdx = Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0) + (npc.giftsBoughtForPlayerCount || 0)) % pickPool.length;
+          const validTreat = npc.treatStoreGift && npc.treatStoreGift.storeTheme !== excludedStore ? npc.treatStoreGift : null;
+          const targetGift = storeGiftMatch || validTreat || ALL_GIFTS_BY_ID[pickPool[pickIdx]];
+
+          if (targetGift) {
+            if (currentStore && currentStore.storeTheme !== excludedStore && (targetGift.storeTheme === currentStore.storeTheme || targetGift.buildingId === currentStore.id)) {
+              // Already inside a fresh store together -> ask him right here to buy it for you!
+              const askBuyHere = `Ooh, look at that ${targetGift.icon} ${targetGift.name} (${targetGift.price})—buy it for me and prove you're worth dating!`;
+              choices.push({
+                label: `🛍️ "${askBuyHere}" (Ask Him to Buy It!)`,
+                cls: "hookup",
+                onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, true)
+              });
+            } else {
+              const postBed = npc.action === "in_bed" || (npc.hookupCount || 0) > 0;
+              const askShop = postBed
                 ? `After a round like that, take me to ${targetGift.storeName} and buy me something new—that ${targetGift.icon} ${targetGift.name}!`
-                : `If you're really tryna impress me, take me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`;
-            choices.push({
-              label: `🛍️ "${askShop}"`,
-              cls: "flirt",
-              onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, false)
-            });
+                : `Take me over to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}—show me you're worth dating!`;
+              choices.push({
+                label: `🛍️ "${askShop}"`,
+                cls: "flirt",
+                onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, false)
+              });
+            }
           }
         }
       }
     } else {
-      const desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
+      const excludedStore = npc.lastPurchasedStoreTheme || player.lastPurchasedStoreTheme || null;
+      let desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
+      if (desiredGift && excludedStore && desiredGift.storeTheme === excludedStore) {
+        const altIds = (GIFTS_BY_GENDER[npc.gender] || GIFTS_BY_GENDER.woman).filter((id) => ALL_GIFTS_BY_ID[id]?.storeTheme !== excludedStore);
+        if (altIds.length) {
+          npc.desiredGiftId = altIds[Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0)) % altIds.length];
+          desiredGift = ALL_GIFTS_BY_ID[npc.desiredGiftId];
+        }
+      }
       if (prof.tier !== "not_into_you" && !npc.giftReceived) {
         if (desiredGift && ownedGifts.includes(desiredGift.id)) {
           // Player already has the EXACT gender-specific gift in their bag (e.g. just bought it at the store counter)!
@@ -1814,29 +1842,27 @@ export class CourtingSystem {
         const postBedBoost = (npc.action === "in_bed" || (npc.hookupCount || 0) > 0) ? 0.30 : 0.16;
         const agreeOdds = Math.min(0.96, this._calcFlirtChance(npc, postBedBoost));
         if (Math.random() <= agreeOdds) {
-          // If he's still chilling in bed, hop right up so he can walk to the store with you!
+          // If he's still chilling in bed, hop right up so he can lead her to the store!
           if (npc.action === "in_bed") {
             npc.action = "none";
             npc.bedRestTimer = 0;
           }
-          npc.mood = "bar_date";
           npc.treatStoreGift = gift;
           npc.vibe = Math.min(100, npc.vibe + 12);
           this.npcExpr = "blush";
           this.sfx.playChime(true);
-          this.cb.onStartBarDate(npc);
           this._renderState(
             "npc",
-            `Say less, queen—lead me over to ${gift.storeName} and show me that ${gift.icon} ${gift.name}! 🛍️♥`,
+            `Say less, queen—follow me over to ${gift.storeName}, I'm getting you that ${gift.icon} ${gift.name}! 🛍️♥`,
             false
           );
           this.dom.courtChoices.innerHTML = "";
           const goBtn = document.createElement("button");
           goBtn.className = "dlg-choice-btn hookup";
-          goBtn.textContent = `1. 🛍️ Lead ${npc.name} to ${gift.storeName} →`;
+          goBtn.textContent = `1. 🛍️ Follow ${npc.name} to ${gift.storeName} →`;
           goBtn.addEventListener("click", () => {
+            this.cb.onStartShoppingLead?.(npc, gift);
             this.close();
-            this.cb.onToast?.(`🛍️ Lead ${npc.name} into ${gift.storeName} and talk [E] to have him buy you the ${gift.icon} ${gift.name}!`);
           });
           this.dom.courtChoices.appendChild(goBtn);
         } else {
@@ -1851,11 +1877,13 @@ export class CourtingSystem {
         return;
       }
 
-      // Already inside the store together -> see if he actually buys it for her or fumbles!
+      // Already inside the store together -> end lead & see if he actually buys it for her or fumbles!
+      this.cb.onEndShoppingLead?.(npc);
       const buyOdds = Math.min(0.95, this._calcFlirtChance(npc, (npc.hookupCount || 0) > 0 ? 0.28 : 0.20));
       if (Math.random() <= buyOdds) {
         npc.boughtGiftForPlayer = true;
         npc.giftsBoughtForPlayerCount = (npc.giftsBoughtForPlayerCount || 0) + 1;
+        npc.lastPurchasedStoreTheme = gift.storeTheme;
         npc.treatStoreGift = null;
         npc.chemistry = Math.min(98, npc.chemistry + 22);
         npc.vibe = Math.min(100, npc.vibe + 38);
@@ -1882,7 +1910,7 @@ export class CourtingSystem {
     });
   }
 
-  // Auto-triggered when the NPC finishes leading you into the store & shows you the item they want!
+  // Auto-triggered when the NPC finishes leading you into the store & shows you the item!
   openStoreRequest(npc, gift) {
     clearTimeout(this.advanceTimer);
     this.pendingAdvance = null;
@@ -1891,7 +1919,35 @@ export class CourtingSystem {
     this.npcExpr = "blush";
     this.playerExpr = "cool";
 
-    const ownedGifts = this.cb.getPlayer().gifts || [];
+    const player = this.cb.getPlayer();
+    const isFemalePlayer = player.gender === "woman" && npc.gender === "man";
+
+    if (isFemalePlayer) {
+      const treatLine = `Here we are, gorgeous—${gift.storeName}! Look at that ${gift.icon} ${gift.name} (${gift.price}). Still want me to get it for you? 💳♥`;
+      this.sfx.playChime(true);
+      this._renderState("npc", treatLine, false);
+      this.dom.courtChoices.innerHTML = "";
+
+      const yesBtn = document.createElement("button");
+      yesBtn.className = "dlg-choice-btn hookup";
+      yesBtn.textContent = `1. 🛍️ "Yes please—buy me that ${gift.icon} ${gift.name}!" (Let Him Buy It ♥)`;
+      yesBtn.addEventListener("click", () => this._womanAskManToBuyStoreGift(npc, gift, true));
+      this.dom.courtChoices.appendChild(yesBtn);
+
+      const skipBtn = document.createElement("button");
+      skipBtn.className = "dlg-choice-btn";
+      skipBtn.textContent = `2. 👋 "Actually, never mind—let's just hang out!"`;
+      skipBtn.addEventListener("click", () => {
+        this.cb.onEndShoppingLead?.(npc);
+        this._renderState("npc", "Haha no stress, queen—whatever you want tonight ♥", true);
+      });
+      this.dom.courtChoices.appendChild(skipBtn);
+
+      this.dom.courtingModal.classList.remove("hidden");
+      return;
+    }
+
+    const ownedGifts = player.gifts || [];
     const alreadyInBag = ownedGifts.includes(gift.id);
     const canAfford = this.cb.canAffordStorePurchase ? this.cb.canAffordStorePurchase() : true;
     const askLine = npc.gender === "woman"
@@ -1974,6 +2030,7 @@ export class CourtingSystem {
       }
       this.cb.onEndShoppingLead?.(npc);
       npc.giftReceived = true;
+      npc.lastPurchasedStoreTheme = gift.storeTheme;
       const chemGain = 30;
       const vibeGain = 44;
       npc.chemistry = Math.min(98, npc.chemistry + chemGain);

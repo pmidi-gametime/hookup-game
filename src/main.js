@@ -6,7 +6,7 @@ import { NPCManager } from "./npcs.js?v=78";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=75";
+import { CourtingSystem } from "./courting.js?v=80";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -1470,6 +1470,7 @@ const courting = new CourtingSystem(dom, sfx, {
   },
   onNpcBoughtGiftForPlayer: (npc, gift) => {
     player.gifts.push(gift.id);
+    player.lastPurchasedStoreTheme = gift.storeTheme;
     if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
     updateDateBanner();
     saveGame(true);
@@ -1523,6 +1524,7 @@ const courting = new CourtingSystem(dom, sfx, {
   canAffordStorePurchase: () => (player.storePurchaseDay || 0) < currentDay,
   onSpendDailyStorePurchase: (gift) => {
     player.storePurchaseDay = currentDay;
+    player.lastPurchasedStoreTheme = gift.storeTheme;
     stats.giftsBought = (stats.giftsBought || 0) + 1;
     if (dom.statGifts) dom.statGifts.textContent = String((player.gifts?.length || 0) + (stats.giftsBought || 0));
     saveGame(true);
@@ -1594,6 +1596,7 @@ const social = new SocialSystem(dom, sfx, {
     if (!player.gifts.includes(item.id)) {
       player.gifts.push(item.id);
       player.storePurchaseDay = currentDay;
+      player.lastPurchasedStoreTheme = item.storeTheme;
       if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length + (stats.giftsBought || 0));
       saveGame(true);
       showToast(`🛍️ Bought ${item.icon} ${item.name}! (Daily 1/day store purchase used)`);
@@ -2080,6 +2083,7 @@ function startFreshNewGame(forcedSeed = null, forcedCustom = null) {
   cosmicSkyMesh.visible = false;
   player.gifts = [];
   player.storePurchaseDay = 0;
+  player.lastPurchasedStoreTheme = null;
   player.leadingStoreNpc = null;
   player.action = "none";
   player.isRagdoll = false;
@@ -2119,6 +2123,8 @@ function startFreshNewGame(forcedSeed = null, forcedCustom = null) {
     n.giftReceived = false;
     n.askedForGift = false;
     n.boughtGiftForPlayer = false;
+    n.giftsBoughtForPlayerCount = 0;
+    n.lastPurchasedStoreTheme = null;
     n.treatStoreGift = null;
     n.drinksBoughtForPlayer = 0;
     n.wasHitByPlayer = false;
@@ -3070,6 +3076,49 @@ function renderMinimap() {
     const r = (isWaiter || isSpouse || isStoreLead) ? 4.0 : (isDate || isBuddy) ? 3.2 : isDealer ? 3.0 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
+    mmCtx.fill();
+  }
+
+  // Active Store Waypoint on Minimap (pulsing beacon + dashed route line to target store!)
+  const activeStoreTarget = (player.leadingStoreNpc?.mood === "leading_to_store" && player.leadingStoreNpc.targetStore)
+    ? player.leadingStoreNpc.targetStore
+    : null;
+  if (activeStoreTarget) {
+    const sx = toM(activeStoreTarget.cx);
+    const sz = toM(activeStoreTarget.cz);
+    const px0 = toM(player.pos.x);
+    const pz0 = toM(player.pos.z);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+
+    // Subtle dashed gold guide line from player to target store
+    mmCtx.save();
+    mmCtx.strokeStyle = "rgba(255, 212, 71, 0.72)";
+    mmCtx.lineWidth = 1.4;
+    mmCtx.setLineDash([3, 3]);
+    mmCtx.beginPath();
+    mmCtx.moveTo(px0, pz0);
+    mmCtx.lineTo(sx, sz);
+    mmCtx.stroke();
+    mmCtx.restore();
+
+    // Pulsing outer ring + bright gold diamond waypoint pin on the target store!
+    mmCtx.strokeStyle = `rgba(255, 224, 61, ${0.55 + pulse * 0.45})`;
+    mmCtx.lineWidth = 1.8;
+    mmCtx.beginPath();
+    mmCtx.arc(sx, sz, 5.2 + pulse * 3.0, 0, Math.PI * 2);
+    mmCtx.stroke();
+
+    mmCtx.fillStyle = "#ffe03d";
+    mmCtx.beginPath();
+    mmCtx.moveTo(sx, sz - 4.2);
+    mmCtx.lineTo(sx + 4.2, sz);
+    mmCtx.lineTo(sx, sz + 4.2);
+    mmCtx.lineTo(sx - 4.2, sz);
+    mmCtx.closePath();
+    mmCtx.fill();
+    mmCtx.fillStyle = "#ffffff";
+    mmCtx.beginPath();
+    mmCtx.arc(sx, sz, 1.5, 0, Math.PI * 2);
     mmCtx.fill();
   }
 
