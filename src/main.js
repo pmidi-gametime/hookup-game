@@ -1790,9 +1790,9 @@ function randomizePreviewAvatar(withSound = false) {
   avatarPreviewRig.root.position.set(0, 0, 0);
   avatarPreviewScene.add(avatarPreviewRig.root);
 
-  avatarPreviewYaw = 0.20;
-  avatarPreviewSpinVel = withSound ? 6.8 : 2.6;
-  avatarPreviewPop = withSound ? 1.0 : 0.4;
+  avatarPreviewYaw = 0.22;
+  avatarPreviewSpinVel = 0;
+  avatarPreviewPop = withSound ? 0.85 : 0.35;
 
   const app = avatarPreviewRig.appearance;
   const gLabel = selectedGender === "woman" ? "WOMAN" : "MAN";
@@ -1820,17 +1820,10 @@ function openAvatarPreview() {
 function updateAndRenderAvatarPreview(dt) {
   if (!avatarPreviewOpen || !avatarPreviewRig) return;
 
-  if (avatarPreviewSpinVel > 0.01) {
-    avatarPreviewYaw += avatarPreviewSpinVel * dt;
-    avatarPreviewSpinVel *= Math.exp(-dt * 5.2);
-  } else if (!avatarPreviewDragging) {
-    avatarPreviewYaw += dt * 0.48;
-  }
-
   if (avatarPreviewPop > 0.001) {
-    avatarPreviewPop = Math.max(0, avatarPreviewPop - dt * 4.5);
+    avatarPreviewPop = Math.max(0, avatarPreviewPop - dt * 5.0);
   }
-  const popScale = 1 + Math.sin(avatarPreviewPop * Math.PI) * 0.07;
+  const popScale = 1 + Math.sin(avatarPreviewPop * Math.PI) * 0.05;
   avatarPreviewRig.root.scale.setScalar(popScale);
   avatarPreviewRig.root.rotation.y = avatarPreviewYaw;
   animateCharacterRig(avatarPreviewRig, dt, {
