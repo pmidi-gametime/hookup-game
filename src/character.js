@@ -381,10 +381,11 @@ export function createCharacterRig(opts = {}) {
       bang.rotation.z = -0.10;
       head.add(bang);
     } else if (hairStyle === 1) {
-      // 2. Sleek High Ponytail with Gold Hair Tie
+      // 2. Sleek High Ponytail with Gold Hair Tie (full clean back coverage!)
       head.add(crown);
       const back = new THREE.Mesh(G.hairBackM, matHair);
-      back.position.set(0, 0.215, -0.125);
+      back.scale.set(1.0, 1.38, 1.0);
+      back.position.set(0, 0.192, -0.125);
       head.add(back);
       const tie = new THREE.Mesh(G.hairBand, matGold);
       tie.position.set(0, 0.265, -0.155);
@@ -409,10 +410,11 @@ export function createCharacterRig(opts = {}) {
       bang.position.set(0, 0.272, 0.105);
       head.add(bang);
     } else if (hairStyle === 3) {
-      // 4. Glamorous High Top Bun with Gold Band
+      // 4. Glamorous High Top Bun with Gold Band (full clean back coverage!)
       head.add(crown);
       const back = new THREE.Mesh(G.hairBackM, matHair);
-      back.position.set(0, 0.215, -0.125);
+      back.scale.set(1.0, 1.38, 1.0);
+      back.position.set(0, 0.192, -0.125);
       head.add(back);
       const bun = new THREE.Mesh(G.hairBun, matHair);
       bun.position.set(0, 0.375, -0.035);
@@ -422,13 +424,17 @@ export function createCharacterRig(opts = {}) {
       band.rotation.x = Math.PI / 2;
       head.add(band);
     } else if (hairStyle === 4) {
-      // 5. Stylized Curly Halo (framing top & sides cleanly above forehead!)
+      // 5. Stylized Curly Halo (full lush curl coverage across crown, sides & ENTIRE back!)
       head.add(crown);
+      const backBase = new THREE.Mesh(G.hairBobBack, matHair);
+      backBase.position.set(0, 0.192, -0.130);
+      head.add(backBase);
       const curlCoords = [
         [0, 0.352, -0.01], [-0.095, 0.335, -0.02], [0.095, 0.335, -0.02],
         [-0.135, 0.245, -0.045], [0.135, 0.245, -0.045],
         [-0.130, 0.165, -0.065], [0.130, 0.165, -0.065],
-        [0, 0.220, -0.145], [0, 0.145, -0.142]
+        [-0.095, 0.255, -0.138], [0, 0.258, -0.145], [0.095, 0.255, -0.138],
+        [-0.092, 0.162, -0.136], [0, 0.160, -0.142], [0.092, 0.162, -0.136]
       ];
       for (const [cx, cy, cz] of curlCoords) {
         const cb = new THREE.Mesh(G.hairCurlBlock, matHair);
@@ -436,10 +442,11 @@ export function createCharacterRig(opts = {}) {
         head.add(cb);
       }
     } else if (hairStyle === 5) {
-      // 6. Playful Twin Space Buns with Gold Bands!
+      // 6. Playful Twin Space Buns with Gold Bands (full clean back coverage!)
       head.add(crown);
       const back = new THREE.Mesh(G.hairBackM, matHair);
-      back.position.set(0, 0.218, -0.125);
+      back.scale.set(1.0, 1.38, 1.0);
+      back.position.set(0, 0.192, -0.125);
       head.add(back);
       for (const sgn of [-1, 1]) {
         const sb = new THREE.Mesh(G.spaceBun, matHair);
@@ -494,8 +501,8 @@ export function createCharacterRig(opts = {}) {
       swoop.rotation.x = -0.10;
       head.add(swoop);
       const back = new THREE.Mesh(G.hairBackM, matHair);
-      back.scale.set(0.95, 0.78, 0.9);
-      back.position.set(0, 0.228, -0.126);
+      back.scale.set(0.98, 1.25, 0.95);
+      back.position.set(0, 0.198, -0.125);
       head.add(back);
     }
   } else {

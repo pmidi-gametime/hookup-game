@@ -1,4 +1,4 @@
-import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=68";
+import { BAR_MENUS, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
@@ -622,6 +622,121 @@ const APPROACH_FLIRT_AT_WOMAN = [
   "Real talk, you're stupid fine—tell me you ain't busy tonight ♥"
 ];
 
+// ============================================================================
+// FEMALE PLAYER VETTING DECKS ("Prove you're worth my time!")
+// When playing as a Woman talking to Men: she tests whether he's worth dating,
+// asks him to buy her drinks/gifts, and depending on his answers she can move forward or reject!
+// ============================================================================
+const WOMAN_VETTING_STREET_DECK = [
+  {
+    text: "Alright, sell me—what makes you actually worth my Friday night in Midtown?",
+    bonus: 0.10, gain: 22,
+    winReply: "Fair question—I hold doors, buy your favorite drinks, actually listen, and I'll still make you laugh at 2 AM ♥",
+    failReply: "Uh... I mean, I got a podcast and a twin mattress on the floor, does that count?"
+  },
+  {
+    text: "Cute talk, but can you actually plan a real date or is it all empty vibes?",
+    bonus: 0.11, gain: 22,
+    winReply: "Say the word—cocktails at The Velvet Tap, rooftop skyline view, late-night pizza at Joe's. Already planned ♥",
+    failReply: "Plan? I usually just text 'u up?' at 1 AM and see what happens..."
+  },
+  {
+    text: "Be honest with me: are you boyfriend material or just another Manhattan red flag?",
+    bonus: 0.09, gain: 23,
+    winReply: "Zero red flags—I cook, I text back fast, and I'd fight a Midtown cab driver if he splashed your shoes ♥",
+    failReply: "Depends... is still sharing a Netflix login with three exes considered a red flag?"
+  },
+  {
+    text: "Every guy on 5th Ave runs the same script. Give me one reason not to walk away.",
+    bonus: 0.08, gain: 24,
+    winReply: "Because I'm not reading a script—you genuinely stopped me in my tracks and I wanna spoil you tonight ♥",
+    failReply: "Wait—don't walk away! I haven't even told you about my crypto coin yet!"
+  },
+  {
+    text: "You've got ten seconds to prove you're actually fun and not just full of yourself.",
+    bonus: 0.12, gain: 21,
+    winReply: "Bet—let's grab drinks, watch the live band at O'Malley's, and jump across the rooftops like kids ♥",
+    failReply: "Fun? Bro, I spend four hours a day at the gym and eat plain boiled chicken. Peak discipline."
+  },
+  {
+    text: "Okay smooth talker—what's the most impressive thing you'd actually do to win a girl over?",
+    bonus: 0.10, gain: 22,
+    winReply: "Take you to any shop on the block, get your favorite drink poured heavy, and give you my undivided attention ♥",
+    failReply: "I once waited fifteen minutes in line for a free sample at Trader Joe's. Pretty romantic, right?"
+  },
+  {
+    text: "So what's your deal—are you actually a gentleman or are you just tryna shoot your shot?",
+    bonus: 0.11, gain: 21,
+    winReply: "Both—I'm shooting my shot because you're stunning, AND I'm gonna treat you like royalty all night ♥",
+    failReply: "Honestly I'm mostly looking for someone to split Midtown rent and watch me play FIFA..."
+  },
+  {
+    text: "I'm picky, just so you know. Think you can actually keep up with me tonight?",
+    bonus: 0.09, gain: 24,
+    winReply: "Good—I love high standards. Watch me clear every single bar you set tonight, gorgeous ♥",
+    failReply: "Wait, picky like expensive dinner picky? Because my debit card gets nervous past $20..."
+  }
+];
+
+const WOMAN_VETTING_BAR_DECK = [
+  {
+    text: "Alright, you got my attention at the bar—prove you're worth a second drink.",
+    bonus: 0.12, gain: 24,
+    winReply: "Easy—next round's on me, phones stay face down, and I'm making sure you have the best night in NYC ♥",
+    failReply: "Second drink? Hold on, let me check my checking account balance real quick..."
+  },
+  {
+    text: "Do you actually listen when a woman talks, or are you just waiting for your turn to brag?",
+    bonus: 0.10, gain: 23,
+    winReply: "All ears, gorgeous—tell me everything about your week. I'd rather hear your voice than talk about myself ♥",
+    failReply: "Totally! Anyway, did I tell you I almost went D3 in lacrosse back in college?"
+  },
+  {
+    text: "Scale of 1 to 10, how hard are you actually gonna try to impress me tonight?",
+    bonus: 0.11, gain: 24,
+    winReply: "Solid 11—I'll buy your drinks, spoil you on 5th Ave, and make sure you're smiling all night ♥",
+    failReply: "Like a solid 4.5? I'm more of a 'low-effort chill guy' honestly."
+  },
+  {
+    text: "Sell me on why I shouldn't ditch you for the cutest guy across the room.",
+    bonus: 0.09, gain: 25,
+    winReply: "Because that guy isn't brave enough to walk over here, spoil you, and look at you the way I am right now ♥",
+    failReply: "Oof... fair point, that guy DOES have way better hair than me."
+  },
+  {
+    text: "Are you the type who treats a woman right, or do you disappear the next morning?",
+    bonus: 0.10, gain: 23,
+    winReply: "I'm making you espresso in the morning and walking you down 5th Ave holding your hand—zero ghosting here ♥",
+    failReply: "Define 'disappear'... like emotionally unavailable or physically climbing out the fire escape?"
+  },
+  {
+    text: "Convince me you've got actual charm and not just liquid courage.",
+    bonus: 0.12, gain: 22,
+    winReply: "Sober or buzzed, I'd still be right here trying to earn your smile—just say what you want tonight ♥",
+    failReply: "Honestly it's 90% tequila talking right now, I don't even remember my own middle name."
+  },
+  {
+    text: "If I let you take me out for real, what's our night looking like?",
+    bonus: 0.11, gain: 24,
+    winReply: "Best cocktails in Midtown, live sax at O'Malley's, shopping spree if you want it, and ending the night upstairs ♥",
+    failReply: "Probably grabbing a $1.50 slice and arguing about who pays for the subway swipe?"
+  },
+  {
+    text: "Not bad so far... give me one more great answer and maybe you'll pass the test.",
+    bonus: 0.12, gain: 25,
+    winReply: "You're the only person in this entire bar I've looked at since you walked in—let me prove I'm worth it ♥",
+    failReply: "Wait—there's a test?! I didn't study! Can I phone a friend?"
+  }
+];
+
+const MALE_REJECTED_BY_WOMAN_WALKOFF = [
+  "Damn, cold as ice... alright, alright, I can take a hint. Catch ya around.",
+  "Whoa, didn't have to cook me like that! Fine, I'm backing off—my bad.",
+  "Oof, brutal! Whatever, your loss—plenty of other vibes in Midtown.",
+  "Fair enough, queen—no hard feelings, I'm out of your hair.",
+  "Yikes, message received loud and clear! Walking away right now."
+];
+
 export class CourtingSystem {
   constructor(dom, sfx, callbacks) {
     this.dom = dom;
@@ -636,6 +751,8 @@ export class CourtingSystem {
     // Shuffled no-repeat queues so EVERY conversation & turn deals brand-new options!
     this._streetQueue = [];
     this._barQueue = [];
+    this._womanStreetQueue = [];
+    this._womanBarQueue = [];
     this._lastOpener = "";
 
     this.dom.courtQuickCloseBtn.addEventListener("click", () => this.close());
@@ -686,9 +803,13 @@ export class CourtingSystem {
     return Math.max(0.03, Math.min(0.97, raw));
   }
 
-  _drawFreshReplies(inBar, count) {
-    const deck = inBar ? BAR_REPLY_DECK : STREET_REPLY_DECK;
-    const queue = inBar ? this._barQueue : this._streetQueue;
+  _drawFreshReplies(inBar, count, isWomanVetting = false) {
+    const deck = isWomanVetting
+      ? (inBar ? WOMAN_VETTING_BAR_DECK : WOMAN_VETTING_STREET_DECK)
+      : (inBar ? BAR_REPLY_DECK : STREET_REPLY_DECK);
+    const queue = isWomanVetting
+      ? (inBar ? this._womanBarQueue : this._womanStreetQueue)
+      : (inBar ? this._barQueue : this._streetQueue);
     const out = [];
     while (out.length < count) {
       if (queue.length === 0) {
@@ -774,11 +895,21 @@ export class CourtingSystem {
       } else if (npc.mood === "leading_to_store" && npc.targetGift) {
         line = `Follow me!! We're heading to ${npc.targetGift.storeName} so I can show you that ${npc.targetGift.icon} ${npc.targetGift.name} 🛍️♥`;
       } else if (npc.mood === "bar_date" && inBar) {
-        line = npc.askedDrinkPref
-          ? `We're here! Order me a ${getDrinkName(inBar.barId, npc.favDrinks[inBar.barId])} from the bartender ♥`
-          : "Love this spot! Ask me what I'm drinking, or go grab us a round from the bartender!";
+        if (player.gender === "woman" && npc.gender === "man") {
+          line = `We're here, gorgeous! Tell me what you're drinking and I'll buy it for you right now ♥`;
+        } else {
+          line = npc.askedDrinkPref
+            ? `We're here! Order me a ${getDrinkName(inBar.barId, npc.favDrinks[inBar.barId])} from the bartender ♥`
+            : "Love this spot! Ask me what I'm drinking, or go grab us a round from the bartender!";
+        }
       } else if (npc.mood === "bar_date" && !inBar) {
-        line = "Lead the way to The Velvet Tap or O'Malley's Dive—I'm right behind you!";
+        if (player.gender === "woman" && npc.gender === "man") {
+          line = npc.treatStoreGift
+            ? `Lead me over to ${npc.treatStoreGift.storeName}, queen—let's go look at that ${npc.treatStoreGift.name} 🛍️♥`
+            : "Lead the way to The Velvet Tap or O'Malley's Dive—drinks are on me! 🍸";
+        } else {
+          line = "Lead the way to The Velvet Tap or O'Malley's Dive—I'm right behind you!";
+        }
       } else if (npc.mood === "hostile") {
         line = "Seriously? After picking a fight with me?! You better have a good excuse.";
       } else {
@@ -1071,9 +1202,11 @@ export class CourtingSystem {
     }
   }
 
-    // Strictly 2-3 focused, large-text replies at a time — ALWAYS freshly drawn from the shuffled 26-line pool!
+    // Strictly 2-3 focused, large-text replies at a time — ALWAYS freshly drawn from the shuffled pool!
   _renderFocusedChoices(npc, prof, inBar) {
     const choices = [];
+    const player = this.cb.getPlayer();
+    const isFemalePlayer = player.gender === "woman" && npc.gender === "man";
     const waiter = this.cb.getThreesomeWaiter ? this.cb.getThreesomeWaiter() : null;
     const isSeekingThird = !!(waiter && waiter !== npc && npc.mood !== "threesome_recruit" && npc.mood !== "apt_date");
 
@@ -1181,15 +1314,21 @@ export class CourtingSystem {
               "We're already upstairs—come get in bed with me ♥",
               "Bed's right here—ready for a good time? ♥"
             ]
-            : prof.tier === "fireworks"
+            : isFemalePlayer
               ? [
-                "Forget the bar—come back to an apartment with me right now.",
-                "Skip the small talk—let's go upstairs to a nearby apartment ♥"
+                "Okay, you actually passed the test ♥ Come back upstairs with me.",
+                "Not bad... you earned yourself an invite to my apartment ♥",
+                "Alright, I'm convinced—let's ditch this crowd and head upstairs ♥"
               ]
-              : [
-                "Let's get out of here—come upstairs to my apartment.",
-                "Ditch this crowd with me—there's an apartment right upstairs ♥"
-              ];
+              : prof.tier === "fireworks"
+                ? [
+                  "Forget the bar—come back to an apartment with me right now.",
+                  "Skip the small talk—let's go upstairs to a nearby apartment ♥"
+                ]
+                : [
+                  "Let's get out of here—come upstairs to my apartment.",
+                  "Ditch this crowd with me—there's an apartment right upstairs ♥"
+                ];
         const aptLine = aptLines[Math.floor(Math.random() * aptLines.length)];
         choices.push({
           label: `♥ "${aptLine}"`,
@@ -1252,96 +1391,159 @@ export class CourtingSystem {
       }
     }
 
-    // NPC-LED STORE SHOPPING & GIFT FLIRT OPTIONS!
-    const ownedGifts = this.cb.getPlayer().gifts || [];
-    const desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
-    if (prof.tier !== "not_into_you" && !npc.giftReceived) {
-      if (desiredGift && ownedGifts.includes(desiredGift.id)) {
-        // Player already has the EXACT gender-specific gift in their bag (e.g. just bought it at the store counter)!
-        choices.push({
-          label: `🎁 "Got you that ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!" (Give Gift ♥)`,
-          cls: "hookup",
-          onClick: () => {
-            this.cb.onEndShoppingLead?.(npc);
-            this._giveStoreGift(npc, desiredGift, true);
-          }
-        });
-      } else if (npc.mood === "leading_to_store" && npc.targetGift) {
-        choices.push({
-          label: `🛍️ "Keep leading the way to ${npc.targetGift.storeName}!"`,
-          cls: "hookup",
-          onClick: () => {
-            this.close();
-            this.cb.onToast?.(`🛍️ Follow ${npc.name} to ${npc.targetGift.storeName}!`);
-          }
-        });
-        choices.push({
-          label: `👋 "Actually, let's skip shopping and keep talking here."`,
-          cls: "",
-          onClick: () => {
-            this.cb.onEndShoppingLead?.(npc);
-            this._renderState("npc", "Alright, fine—we can skip the store for now. Keep talking though ♥", true);
-          }
-        });
-      } else if (npc.isSuperficial && desiredGift && !readyForApt) {
-        // Superficial NPC offers to LEAD you to the store to look at the gender-specific item they want!
-        const askGiftLine = npc.askedForGift
-          ? `Take me over to ${desiredGift.storeName}—show me that ${desiredGift.name} you want!`
-          : "What's catching your eye in Midtown? Take me to a store and show me!";
-        choices.push({
-          label: `🛍️ "${askGiftLine}"`,
-          cls: "flirt",
-          onClick: () => {
-            this._speakThenAdvance(askGiftLine, () => {
-              if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
-                this.close();
-                return;
-              }
-              npc.askedForGift = true;
-              this.npcExpr = "blush";
-              this.sfx.playChime(true);
-              const invite = npc.gender === "woman"
-                ? `Ooh, finally someone with taste! Come walk with me to ${desiredGift.storeName}—I've been DYING for that ${desiredGift.icon} ${desiredGift.name} ♥`
-                : `Ayy, now you're talking! Walk with me over to ${desiredGift.storeName}—I've had my eye on that ${desiredGift.icon} ${desiredGift.name} all week ♥`;
-              this._renderState("npc", invite, false);
-              this.dom.courtChoices.innerHTML = "";
+    // STORE SHOPPING & GIFT FLIRT OPTIONS (gender-authentic!)
+    // - Female player talking to a Man: SHE asks HIM to buy HER something at a store!
+    // - Male player talking to a Woman: superficial NPC leads him to the store / he can gift her!
+    const ownedGifts = player.gifts || [];
+    const currentStore = player.location?.building?.kind === "store" && player.location?.floor === "ground"
+      ? player.location.building
+      : null;
 
-              const leadBtn = document.createElement("button");
-              leadBtn.className = "dlg-choice-btn hookup";
-              leadBtn.textContent = `1. 🛍️ "Lead the way to ${desiredGift.storeName}!" (Follow ${npc.name})`;
-              leadBtn.addEventListener("click", () => {
-                this.cb.onStartShoppingLead?.(npc, desiredGift);
-                this.close();
-              });
-              this.dom.courtChoices.appendChild(leadBtn);
+    if (isFemalePlayer) {
+      if (prof.tier !== "not_into_you" && !npc.boughtGiftForPlayer) {
+        const womanGiftIds = GIFTS_BY_GENDER.woman || [];
+        const storeGiftMatch = currentStore
+          ? womanGiftIds.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && (g.storeTheme === currentStore.storeTheme || g.buildingId === currentStore.id))
+          : null;
+        const targetGift = storeGiftMatch
+          || npc.treatStoreGift
+          || ALL_GIFTS_BY_ID[womanGiftIds[Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0)) % womanGiftIds.length]];
 
-              const laterBtn = document.createElement("button");
-              laterBtn.className = "dlg-choice-btn";
-              laterBtn.textContent = `2. 👋 "Maybe later—let's keep talking here."`;
-              laterBtn.addEventListener("click", () => {
-                this._renderState("npc", "Haha alright, smooth talker—impress me with words then!", true);
-              });
-              this.dom.courtChoices.appendChild(laterBtn);
+        if (targetGift) {
+          if (currentStore && (targetGift.storeTheme === currentStore.storeTheme || targetGift.buildingId === currentStore.id)) {
+            // Already inside the store together -> ask him right here to buy it for you!
+            const askBuyHere = `Ooh, look at that ${targetGift.icon} ${targetGift.name} (${targetGift.price})—buy it for me and prove you're worth dating!`;
+            choices.push({
+              label: `🛍️ "${askBuyHere}" (Ask Him to Buy It!)`,
+              cls: "hookup",
+              onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, true)
+            });
+          } else if (!readyForApt) {
+            const askShop = npc.treatStoreGift
+              ? `Come with me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`
+              : `If you're really tryna impress me, take me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`;
+            choices.push({
+              label: `🛍️ "${askShop}"`,
+              cls: "flirt",
+              onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, false)
             });
           }
-        });
-      } else if (ownedGifts.length > 0) {
-        // Player has a store gift in their bag matching this NPC's gender (or any gift)!
-        const matchGenderGift = ownedGifts.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && g.targetGender === npc.gender);
-        const giftObj = matchGenderGift || ALL_GIFTS_BY_ID[ownedGifts[0]];
-        if (giftObj) {
+        }
+      }
+    } else {
+      const desiredGift = npc.desiredGiftId ? ALL_GIFTS_BY_ID[npc.desiredGiftId] : null;
+      if (prof.tier !== "not_into_you" && !npc.giftReceived) {
+        if (desiredGift && ownedGifts.includes(desiredGift.id)) {
+          // Player already has the EXACT gender-specific gift in their bag (e.g. just bought it at the store counter)!
           choices.push({
-            label: `🎁 "Surprise—brought you a ${giftObj.icon} ${giftObj.name}!" (+Chemistry & Vibe)`,
+            label: `🎁 "Got you that ${desiredGift.icon} ${desiredGift.name} from ${desiredGift.storeName}!" (Give Gift ♥)`,
             cls: "hookup",
-            onClick: () => this._giveStoreGift(npc, giftObj, npc.isSuperficial && npc.desiredGiftId === giftObj.id)
+            onClick: () => {
+              this.cb.onEndShoppingLead?.(npc);
+              this._giveStoreGift(npc, desiredGift, true);
+            }
           });
+        } else if (npc.mood === "leading_to_store" && npc.targetGift) {
+          choices.push({
+            label: `🛍️ "Keep leading the way to ${npc.targetGift.storeName}!"`,
+            cls: "hookup",
+            onClick: () => {
+              this.close();
+              this.cb.onToast?.(`🛍️ Follow ${npc.name} to ${npc.targetGift.storeName}!`);
+            }
+          });
+          choices.push({
+            label: `👋 "Actually, let's skip shopping and keep talking here."`,
+            cls: "",
+            onClick: () => {
+              this.cb.onEndShoppingLead?.(npc);
+              this._renderState("npc", "Alright, fine—we can skip the store for now. Keep talking though ♥", true);
+            }
+          });
+        } else if (npc.isSuperficial && desiredGift && !readyForApt) {
+          // Superficial NPC offers to LEAD you to the store to look at the gender-specific item they want!
+          const askGiftLine = npc.askedForGift
+            ? `Take me over to ${desiredGift.storeName}—show me that ${desiredGift.name} you want!`
+            : "What's catching your eye in Midtown? Take me to a store and show me!";
+          choices.push({
+            label: `🛍️ "${askGiftLine}"`,
+            cls: "flirt",
+            onClick: () => {
+              this._speakThenAdvance(askGiftLine, () => {
+                if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+                  this.close();
+                  return;
+                }
+                npc.askedForGift = true;
+                this.npcExpr = "blush";
+                this.sfx.playChime(true);
+                const invite = `Ooh, finally someone with taste! Come walk with me to ${desiredGift.storeName}—I've been DYING for that ${desiredGift.icon} ${desiredGift.name} ♥`;
+                this._renderState("npc", invite, false);
+                this.dom.courtChoices.innerHTML = "";
+
+                const leadBtn = document.createElement("button");
+                leadBtn.className = "dlg-choice-btn hookup";
+                leadBtn.textContent = `1. 🛍️ "Lead the way to ${desiredGift.storeName}!" (Follow ${npc.name})`;
+                leadBtn.addEventListener("click", () => {
+                  this.cb.onStartShoppingLead?.(npc, desiredGift);
+                  this.close();
+                });
+                this.dom.courtChoices.appendChild(leadBtn);
+
+                const laterBtn = document.createElement("button");
+                laterBtn.className = "dlg-choice-btn";
+                laterBtn.textContent = `2. 👋 "Maybe later—let's keep talking here."`;
+                laterBtn.addEventListener("click", () => {
+                  this._renderState("npc", "Haha alright, smooth talker—impress me with words then!", true);
+                });
+                this.dom.courtChoices.appendChild(laterBtn);
+              });
+            }
+          });
+        } else if (ownedGifts.length > 0) {
+          // Player has a store gift in their bag matching this NPC's gender (or any gift)!
+          const matchGenderGift = ownedGifts.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && g.targetGender === npc.gender);
+          const giftObj = matchGenderGift || ALL_GIFTS_BY_ID[ownedGifts[0]];
+          if (giftObj) {
+            choices.push({
+              label: `🎁 "Surprise—brought you a ${giftObj.icon} ${giftObj.name}!" (+Chemistry & Vibe)`,
+              cls: "hookup",
+              onClick: () => this._giveStoreGift(npc, giftObj, npc.isSuperficial && npc.desiredGiftId === giftObj.id)
+            });
+          }
         }
       }
     }
 
-    // Add varied multi-location Drink / Bar action BEFORE filling remaining flirt slots so it's never cut!
+    // Add varied multi-location Drink / Bar action (Female player asks HIM to buy HER a drink!)
     let drinkAction = null;
-    if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
+    if (isFemalePlayer) {
+      if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
+        const barInvites = [
+          "Buy me a drink at The Velvet Tap or O'Malley's and maybe I'll hear you out.",
+          "Prove you're a gentleman—walk with me to a bar and get the first round?",
+          "I'm thirsty. Take me to a bar nearby and buy me a cocktail?"
+        ];
+        const inv = barInvites[Math.floor(Math.random() * barInvites.length)];
+        drinkAction = {
+          label: `🍸 "${inv}"`,
+          cls: "flirt",
+          onClick: () => this._chooseInviteToBar(inv, true)
+        };
+      } else if (inBar) {
+        const barMenu = BAR_MENUS[inBar.barId] || BAR_MENUS.velvet;
+        const alcDrinks = barMenu.drinks.filter((d) => d.buzz > 0);
+        const pickDrink = alcDrinks[Math.floor(Math.random() * alcDrinks.length)] || barMenu.drinks[0];
+        const askBuyDrink = (npc.drinksBoughtForPlayer || 0) > 0
+          ? `Buy me another ${pickDrink.name}—show me you're still generous!`
+          : `Buy me a ${pickDrink.name}—let's see if you're actually a gentleman!`;
+        drinkAction = {
+          label: `🍸 "${askBuyDrink}" (He Buys You a Drink!)`,
+          cls: "flirt",
+          onClick: () => this._womanAskManToBuyDrink(npc, inBar, pickDrink)
+        };
+      }
+    } else if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
       const barInvites = [
         "Let me buy you a drink at a bar nearby?",
         "First round's on me—walk with me to a bar?",
@@ -1351,7 +1553,7 @@ export class CourtingSystem {
       drinkAction = {
         label: `🍸 "${inv}"`,
         cls: "flirt",
-        onClick: () => this._chooseInviteToBar(inv)
+        onClick: () => this._chooseInviteToBar(inv, false)
       };
     } else if (inBar && !npc.askedDrinkPref && !readyForApt) {
       const askLines = [
@@ -1388,12 +1590,12 @@ export class CourtingSystem {
       };
     }
 
-    // Draw 1 or 2 BRAND-NEW never-just-seen flirt replies so we always have 2 crisp positive/contextual choices!
+    // Draw 1 or 2 BRAND-NEW never-just-seen replies (for Female player: vetting prompts to test if he's worth dating!)
     const slotsTaken = choices.length + (drinkAction ? 1 : 0);
     const replyCount = Math.max(1, 2 - slotsTaken);
-    const freshReplies = this._drawFreshReplies(!!inBar, replyCount);
+    const freshReplies = this._drawFreshReplies(!!inBar, replyCount, isFemalePlayer);
     freshReplies.forEach((rep) => {
-      const spoken = (npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
+      const spoken = (!isFemalePlayer && npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
       choices.push({
         label: `"${spoken}"`,
         cls: "flirt",
@@ -1404,7 +1606,6 @@ export class CourtingSystem {
 
     // Always append Reject Nicely & Reject+Insult so EVERY flirting screen lets you turn them down or roast them!
     const positiveChoices = choices.slice(0, 3);
-    const player = this.cb.getPlayer();
     const playerToNpcKey = `${player.gender}_to_${npc.gender}`;
 
     const nicePool = REJECT_NICE_PLAYER[playerToNpcKey] || REJECT_NICE_PLAYER.man_to_woman;
@@ -1463,10 +1664,28 @@ export class CourtingSystem {
     const npc = this.activeNpc;
     if (!npc) return;
     const prof = getSpectrumProfile(npc.chemistry);
+    const player = this.cb.getPlayer();
+    const womanRejectingMan = player.gender === "woman" && npc.gender === "man";
 
     this._speakThenAdvance(spokenLine, () => {
       npc.vibe = 0;
       this.cb.onRejectNpc?.(npc);
+
+      // Male NPCs NEVER physically attack a female player when she gives a hostile rejection —
+      // instead they get ego-bruised/salty and walk off!
+      if (womanRejectingMan) {
+        const walkLine = MALE_REJECTED_BY_WOMAN_WALKOFF[Math.floor(Math.random() * MALE_REJECTED_BY_WOMAN_WALKOFF.length)];
+        npc.mood = "chill";
+        this.npcExpr = "unimpressed";
+        this.playerExpr = "cool";
+        this.sfx.playChime(false);
+        npc.barkText = walkLine;
+        npc.barkType = "normal";
+        npc.barkTimer = 4.2;
+        this._renderState("npc", walkLine, false);
+        this._showSingleCloseButton("1. Walk away →");
+        return;
+      }
 
       // High chance they snap & try to fight you (always if hostile/not-into-you/buzzed!), otherwise curse you out & storm off!
       const snapChance = (prof.tier === "not_into_you" || npc.drunk >= 0.45) ? 1.0 : 0.7;
@@ -1505,6 +1724,148 @@ export class CourtingSystem {
         this._showSingleCloseButton("1. Walk away →");
       }
     }, "angry");
+  }
+
+  // Female player asks a Male NPC to buy HER a drink inside a bar!
+  _womanAskManToBuyDrink(npc, bar, drink) {
+    const prof = getSpectrumProfile(npc.chemistry);
+    const spoken = (npc.drinksBoughtForPlayer || 0) > 0
+      ? `Buy me another ${drink.name}—show me you're still generous!`
+      : `Buy me a ${drink.name}—let's see if you're actually a gentleman!`;
+    this._speakThenAdvance(spoken, () => {
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
+      if (prof.tier === "not_into_you") {
+        this.npcExpr = "unimpressed";
+        this.sfx.playChime(false);
+        this._renderState("npc", "Nah, buy your own drinks—I'm not your personal ATM. Catch ya later.", false);
+        this._showSingleCloseButton("1. Walk away →");
+        return;
+      }
+
+      const generousOdds = Math.min(0.95, this._calcFlirtChance(npc, 0.22));
+      if (Math.random() <= generousOdds) {
+        npc.drinksBoughtForPlayer = (npc.drinksBoughtForPlayer || 0) + 1;
+        npc.mood = "bar_date";
+        npc.vibe = Math.min(100, npc.vibe + 22);
+        npc.chemistry = Math.min(98, npc.chemistry + 8);
+        npc.drunk = Math.min(0.88, npc.drunk + 0.16);
+        this.npcExpr = npc.vibe >= 72 ? "smitten" : "blush";
+        this.playerExpr = "blush";
+        this.sfx.playSparkleWin();
+        this._renderState(
+          "npc",
+          `Say less, gorgeous—one ${drink.name} on my tab! Bartender, pour it heavy for her! 🍸♥`,
+          false
+        );
+        this.dom.courtChoices.innerHTML = "";
+        const sipBtn = document.createElement("button");
+        sipBtn.className = "dlg-choice-btn hookup";
+        sipBtn.textContent = `1. 🍸 Drink Your Free ${drink.name}! →`;
+        sipBtn.addEventListener("click", () => {
+          const targetNpc = npc;
+          this.close(true);
+          this.cb.onNpcBoughtDrinkForPlayer?.(targetNpc, bar.barId, drink);
+        });
+        this.dom.courtChoices.appendChild(sipBtn);
+      } else {
+        npc.vibe = Math.max(0, npc.vibe - 10);
+        this.npcExpr = "unimpressed";
+        this.playerExpr = "unimpressed";
+        this.sfx.playChime(false);
+        this._renderState(
+          "npc",
+          `Uh... $18 for a ${drink.name}?! I kinda left my wallet in my other jacket... can we split a club soda?`,
+          true
+        );
+      }
+    });
+  }
+
+  // Female player asks a Male NPC to buy HER something at a Midtown store!
+  _womanAskManToBuyStoreGift(npc, gift, alreadyInStore) {
+    const prof = getSpectrumProfile(npc.chemistry);
+    const spoken = alreadyInStore
+      ? `Ooh, look at that ${gift.name} (${gift.price})—buy it for me and prove you're worth dating!`
+      : `Take me over to ${gift.storeName} and buy me that ${gift.name}—let's see if you're really about it!`;
+    this._speakThenAdvance(spoken, () => {
+      if (this.cb.onPlayerFlirtedWhileMarried?.(npc)) {
+        this.close();
+        return;
+      }
+      if (prof.tier === "not_into_you") {
+        this.npcExpr = "unimpressed";
+        this.sfx.playChime(false);
+        this._renderState("npc", "Haha yeah right—we just met and you want a shopping spree? Hard pass.", false);
+        this._showSingleCloseButton("1. Walk away →");
+        return;
+      }
+
+      if (!alreadyInStore) {
+        const agreeOdds = Math.min(0.92, this._calcFlirtChance(npc, 0.16));
+        if (Math.random() <= agreeOdds) {
+          npc.mood = "bar_date";
+          npc.treatStoreGift = gift;
+          npc.vibe = Math.min(100, npc.vibe + 12);
+          this.npcExpr = "blush";
+          this.sfx.playChime(true);
+          this.cb.onStartBarDate(npc);
+          this._renderState(
+            "npc",
+            `Say less, queen—lead me over to ${gift.storeName} and show me that ${gift.icon} ${gift.name}! 🛍️♥`,
+            false
+          );
+          this.dom.courtChoices.innerHTML = "";
+          const goBtn = document.createElement("button");
+          goBtn.className = "dlg-choice-btn hookup";
+          goBtn.textContent = `1. 🛍️ Lead ${npc.name} to ${gift.storeName} →`;
+          goBtn.addEventListener("click", () => {
+            this.close();
+            this.cb.onToast?.(`🛍️ Lead ${npc.name} into ${gift.storeName} and talk [E] to have him buy you the ${gift.icon} ${gift.name}!`);
+          });
+          this.dom.courtChoices.appendChild(goBtn);
+        } else {
+          this.npcExpr = "unimpressed";
+          this.sfx.playChime(false);
+          this._renderState(
+            "npc",
+            `Whoa, ${gift.price} at ${gift.storeName}?! Slow down—buy me a smile first before you run up my Amex!`,
+            true
+          );
+        }
+        return;
+      }
+
+      // Already inside the store together -> see if he actually buys it for her or fumbles!
+      const buyOdds = Math.min(0.92, this._calcFlirtChance(npc, 0.20));
+      if (Math.random() <= buyOdds) {
+        npc.boughtGiftForPlayer = true;
+        npc.treatStoreGift = null;
+        npc.chemistry = Math.min(98, npc.chemistry + 22);
+        npc.vibe = Math.min(100, npc.vibe + 38);
+        this.npcExpr = "smitten";
+        this.playerExpr = "blush";
+        this.sfx.playSparkleWin();
+        this.cb.onNpcBoughtGiftForPlayer?.(npc, gift);
+        this._renderState(
+          "npc",
+          `Consider it yours, gorgeous! Ring up the ${gift.icon} ${gift.name}—money's nothing when you're worth it 💳♥`,
+          true
+        );
+      } else {
+        npc.vibe = Math.max(0, npc.vibe - 12);
+        this.npcExpr = "unimpressed";
+        this.playerExpr = "unimpressed";
+        this.sfx.playChime(false);
+        this._renderState(
+          "npc",
+          `Uhh... awkward... my card just declined on ${gift.price}. Can I Venmo you next Friday? 😬`,
+          true
+        );
+      }
+    });
   }
 
   // Auto-triggered when the NPC finishes leading you into the store & shows you the item they want!
@@ -1676,6 +2037,23 @@ export class CourtingSystem {
   }
 
   _triggerHostileSnap(npc) {
+    const player = this.cb.getPlayer();
+    // Male NPCs never physically attack female players over flirting/rejection!
+    if (player.gender === "woman" && npc.gender === "man") {
+      const walkLine = MALE_REJECTED_BY_WOMAN_WALKOFF[Math.floor(Math.random() * MALE_REJECTED_BY_WOMAN_WALKOFF.length)];
+      npc.mood = "chill";
+      npc.vibe = 0;
+      this.npcExpr = "unimpressed";
+      this.playerExpr = "cool";
+      this.sfx.playChime(false);
+      npc.barkText = walkLine;
+      npc.barkType = "normal";
+      npc.barkTimer = 4.0;
+      this._renderState("npc", walkLine, false);
+      this._showSingleCloseButton("1. Walk away →");
+      return;
+    }
+
     const snapPool = this._pickPairPool(NOT_INTO_YOU_SNAP, npc);
     const snapLine = snapPool[Math.floor(Math.random() * snapPool.length)];
     this.npcExpr = "angry";
@@ -1746,7 +2124,7 @@ export class CourtingSystem {
     });
   }
 
-  _chooseInviteToBar(spokenLine = "Let me buy you a drink at a bar nearby?") {
+  _chooseInviteToBar(spokenLine = "Let me buy you a drink at a bar nearby?", isFemaleRequest = false) {
     const npc = this.activeNpc;
     if (!npc) return;
     const prof = getSpectrumProfile(npc.chemistry);
@@ -1757,6 +2135,13 @@ export class CourtingSystem {
         return;
       }
       if (prof.tier === "not_into_you") {
+        if (isFemaleRequest) {
+          this.npcExpr = "unimpressed";
+          this.sfx.playChime(false);
+          this._renderState("npc", "Nah, I'm good—not buying drinks for strangers tonight. Take care.", false);
+          this._showSingleCloseButton("1. Walk away →");
+          return;
+        }
         npc.pushLuck = (npc.pushLuck || 0) + 1;
         if (npc.pushLuck >= 2) {
           this._triggerHostileSnap(npc);
@@ -1770,7 +2155,13 @@ export class CourtingSystem {
       if (prof.tier === "ice_cold" && npc.vibe < 30) {
         this.npcExpr = "unimpressed";
         this.sfx.playChime(false);
-        this._renderState("npc", "Whoa, slow down—give me at least one good line before I follow you to a bar!", true);
+        this._renderState(
+          "npc",
+          isFemaleRequest
+            ? "Whoa, slow down—we just met! Talk to me for a second before I open a tab!"
+            : "Whoa, slow down—give me at least one good line before I follow you to a bar!",
+          true
+        );
         return;
       }
 
@@ -1780,14 +2171,25 @@ export class CourtingSystem {
       this.sfx.playChime(true);
       this.cb.onStartBarDate(npc);
 
-      this._renderState("npc", "Ooh, twist my arm! Lead me to The Velvet Tap or O'Malley's Dive 🍸", false);
+      this._renderState(
+        "npc",
+        isFemaleRequest
+          ? "Say less, gorgeous—first round's on me! Lead me to The Velvet Tap or O'Malley's Dive 🍸♥"
+          : "Ooh, twist my arm! Lead me to The Velvet Tap or O'Malley's Dive 🍸",
+        false
+      );
       this.dom.courtChoices.innerHTML = "";
       const goBtn = document.createElement("button");
       goBtn.className = "dlg-choice-btn flirt";
-      goBtn.textContent = "1. Lead Them to a Bar →";
+      goBtn.textContent = "1. Lead Him to a Bar →";
+      if (!isFemaleRequest) goBtn.textContent = "1. Lead Them to a Bar →";
       goBtn.addEventListener("click", () => {
         this.close();
-        this.cb.onToast(`🍸 ${npc.name} is following you — lead them into The Velvet Tap or O'Malley's Dive!`);
+        this.cb.onToast(
+          isFemaleRequest
+            ? `🍸 ${npc.name} is following you — lead him into The Velvet Tap or O'Malley's Dive so he can buy your drink!`
+            : `🍸 ${npc.name} is following you — lead them into The Velvet Tap or O'Malley's Dive!`
+        );
       });
       this.dom.courtChoices.appendChild(goBtn);
     });

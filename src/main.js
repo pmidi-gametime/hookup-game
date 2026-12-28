@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=70";
-import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=70";
+import { ManhattanWorld } from "./world.js?v=74";
+import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=74";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=71";
+import { NPCManager } from "./npcs.js?v=74";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=68";
+import { CourtingSystem } from "./courting.js?v=74";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -1298,12 +1298,22 @@ function updateDateBanner() {
   const inBar = player.location?.building?.kind === "bar" ? player.location.building : null;
   if (d.mood === "apt_date") {
     dom.dateBannerText.textContent = `♥ ${d.name} is ready — lead them up the stairs into any 2F Apartment!`;
+  } else if (player.gender === "woman" && d.gender === "man" && d.treatStoreGift) {
+    const g = d.treatStoreGift;
+    const inTargetStore = player.location?.building?.storeTheme === g.storeTheme || player.location?.building?.id === g.buildingId;
+    dom.dateBannerText.textContent = inTargetStore
+      ? `🛍️ Inside ${g.storeName}! Talk to ${d.name} [E] to have him buy you the ${g.icon} ${g.name}!`
+      : `🛍️ Lead ${d.name} to ${g.storeName} so he can buy you the ${g.icon} ${g.name}!`;
   } else if (inBar) {
-    dom.dateBannerText.textContent = d.askedDrinkPref
-      ? `🍸 ${d.name} is in ${inBar.name}! Order their favorite drink from the bartender [E]!`
-      : `🍸 ${d.name} is in ${inBar.name}! Ask what they drink [E] or order at the bartender [E]!`;
+    dom.dateBannerText.textContent = (player.gender === "woman" && d.gender === "man")
+      ? `🍸 ${d.name} is in ${inBar.name}! Talk to him [E] to have him buy you a drink!`
+      : d.askedDrinkPref
+        ? `🍸 ${d.name} is in ${inBar.name}! Order their favorite drink from the bartender [E]!`
+        : `🍸 ${d.name} is in ${inBar.name}! Ask what they drink [E] or order at the bartender [E]!`;
   } else {
-    dom.dateBannerText.textContent = `🍸 ${d.name} is following you — lead them into The Velvet Tap or O'Malley's Dive!`;
+    dom.dateBannerText.textContent = (player.gender === "woman" && d.gender === "man")
+      ? `🍸 ${d.name} is following you — lead him into The Velvet Tap or O'Malley's Dive so he can buy your drink!`
+      : `🍸 ${d.name} is following you — lead them into The Velvet Tap or O'Malley's Dive!`;
   }
   dom.dateBanner.classList.remove("hidden");
 }
@@ -1453,6 +1463,19 @@ const courting = new CourtingSystem(dom, sfx, {
   },
   onStartBarDate: (npc) => setActiveDate(npc, "bar_date"),
   onStartAptDate: (npc) => setActiveDate(npc, "apt_date"),
+  onNpcBoughtDrinkForPlayer: (npc, barId, drink) => {
+    document.exitPointerLock?.();
+    minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
+  },
+  onNpcBoughtGiftForPlayer: (npc, gift) => {
+    if (!player.gifts.includes(gift.id)) {
+      player.gifts.push(gift.id);
+    }
+    if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
+    updateDateBanner();
+    saveGame(true);
+    showToast(`🛍️ ${npc.name} bought you the ${gift.icon} ${gift.name} (${gift.price})! ♥`);
+  },
   onStartImmediateBedRound: (npc) => {
     pendingHookupTarget = [npc];
     document.exitPointerLock?.();
@@ -2096,6 +2119,9 @@ function startFreshNewGame(forcedSeed = null, forcedCustom = null) {
     n.passedOutDay = 0;
     n.giftReceived = false;
     n.askedForGift = false;
+    n.boughtGiftForPlayer = false;
+    n.treatStoreGift = null;
+    n.drinksBoughtForPlayer = 0;
     n.wasHitByPlayer = false;
   }
 
