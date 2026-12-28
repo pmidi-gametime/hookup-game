@@ -1868,10 +1868,14 @@ function clearSavedGame() {
   try { localStorage.removeItem(SAVE_KEY); } catch {}
 }
 
-function refreshTitleSaveUI() {
+function refreshTitleSaveUI(syncSavedGender = false) {
   const saved = readSavedGame();
   if (saved) {
-    const gLabel = saved.player?.gender === "woman" ? "Woman" : "Man";
+    const savedGender = saved.player?.gender === "woman" ? "woman" : "man";
+    if (syncSavedGender && selectedGender !== savedGender) {
+      selectGender(savedGender, saved.player?.seed ?? null, saved.player?.avatarCustom || null);
+    }
+    const gLabel = savedGender === "woman" ? "Woman" : "Man";
     const day = saved.worldState?.currentDay || 1;
     const h = saved.stats?.hookups || 0;
     const gCount = (saved.player?.gifts || []).length;
@@ -1886,9 +1890,22 @@ function refreshTitleSaveUI() {
             ? `💕 Dating ${rp.activePartnerName}`
             : "Single in Midtown";
     dom.saveSummaryText.textContent = `${gLabel} · Day ${day} · ♥ ${h} Hookups · 🛍️ ${gCount} Gifts · ${relStr}`;
+
+    const genderMatches = selectedGender === savedGender;
+    dom.continueSaveBtn.disabled = !genderMatches;
+    dom.continueSaveBtn.classList.toggle("btn-disabled", !genderMatches);
+    dom.continueSaveBtn.textContent = genderMatches
+      ? `▶ CONTINUE SAVED GAME (${gLabel.toUpperCase()})`
+      : `🔒 SAVED GAME IS ${gLabel.toUpperCase()} ONLY`;
+    dom.newGameBtn.textContent = genderMatches
+      ? "✨ START NEW GAME"
+      : `✨ START NEW GAME AS ${selectedGender === "woman" ? "WOMAN" : "MAN"}`;
+
     dom.saveResumeBox.classList.remove("hidden");
     dom.startGameBtn.classList.add("hidden");
   } else {
+    dom.continueSaveBtn.disabled = false;
+    dom.continueSaveBtn.classList.remove("btn-disabled");
     dom.saveResumeBox.classList.add("hidden");
     dom.startGameBtn.classList.remove("hidden");
   }
@@ -2312,13 +2329,25 @@ function selectGender(g, forcedSeed = null, forcedCustom = null) {
   rebuildPlayerRig(g, forcedSeed, forcedCustom);
 }
 
-dom.pickManBtn.addEventListener("click", () => selectGender("man"));
-dom.pickWomanBtn.addEventListener("click", () => selectGender("woman"));
+dom.pickManBtn.addEventListener("click", () => {
+  selectGender("man");
+  refreshTitleSaveUI(false);
+});
+dom.pickWomanBtn.addEventListener("click", () => {
+  selectGender("woman");
+  refreshTitleSaveUI(false);
+});
 
 dom.startGameBtn.addEventListener("click", () => openAvatarPreview());
-dom.continueSaveBtn.addEventListener("click", () => loadSavedGame(readSavedGame()));
+dom.continueSaveBtn.addEventListener("click", () => {
+  const saved = readSavedGame();
+  if (!saved) return;
+  const savedGender = saved.player?.gender === "woman" ? "woman" : "man";
+  if (savedGender !== selectedGender) return;
+  loadSavedGame(saved);
+});
 dom.newGameBtn.addEventListener("click", () => openAvatarPreview());
-refreshTitleSaveUI();
+refreshTitleSaveUI(true);
 
 function setPaused(p) {
   isPaused = p;
@@ -2348,7 +2377,7 @@ dom.backTitleBtn.addEventListener("click", () => {
   gameStarted = false;
   dom.pauseModal.classList.add("hidden");
   dom.hud.classList.add("hidden");
-  refreshTitleSaveUI();
+  refreshTitleSaveUI(true);
   dom.titleScreen.classList.remove("hidden");
   document.exitPointerLock?.();
 });

@@ -330,6 +330,18 @@ html, body {
   filter: brightness(1.08);
 }
 
+.btn-start.btn-disabled,
+.btn-start:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+  opacity: 0.7;
+}
+
 .save-resume-box {
   background: rgba(72, 229, 255, 0.10);
   border: 1.5px solid rgba(72, 229, 255, 0.45);
