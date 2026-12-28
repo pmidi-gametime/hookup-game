@@ -62,28 +62,31 @@ Object.values(STORE_GIFTS).forEach((s) => {
 
 export const DEALER_GOODS = [
   {
-    id: "cosmic_shrooms",
-    icon: "🍄",
-    name: "Midtown Cosmic Shrooms",
-    price: "$60",
-    tag: "30s TRIP",
-    desc: "Saturates all of Manhattan in wild shifting color & starburst streetlamps. Flips all movement + look controls!"
-  },
-  {
     id: "neon_acid",
+    tripType: "acid",
     icon: "🌈",
     name: "5th Ave Neon Acid Tab",
     price: "$80",
-    tag: "30s TRIP",
-    desc: "Turns every bar sign & cab headlight into dazzling 6-point starbursts while the sky warps into timelapse galaxies."
+    tag: "30s · CLASSIC TRIP",
+    desc: "Reversed controls, full rainbow hue-shift, 6-point starbursts on bright lights & swirling galaxy-cloud timelapse sky."
+  },
+  {
+    id: "cosmic_shrooms",
+    tripType: "shrooms",
+    icon: "🍄",
+    name: "Midtown Cosmic Shrooms",
+    price: "$60",
+    tag: "30s · MOON GRAVITY",
+    desc: "Floaty low-gravity rooftop mega-jumps, breathing FOV, warm golden-aurora timelapse clouds & melting wave vision. Controls reversed!"
   },
   {
     id: "galaxy_dust",
+    tripType: "stardust",
     icon: "🌌",
     name: "Galactic Alley Stardust",
     price: "$100",
-    tag: "30s TRIP",
-    desc: "Pure high-speed cloud & spiral-galaxy timelapse overhead. Left is right, up is down — hold on tight!"
+    tag: "30s · TURBO + SUPERNOVA",
+    desc: "1.75× warp-speed sprint, Supernova mega-punches, blazing starbursts, meteor-shower hyper-galaxy sky & reversed controls!"
   }
 ];
 

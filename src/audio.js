@@ -588,21 +588,26 @@ export class SoundFX {
     hiss.start(t + 0.03);
   }
 
-  playTripStart() {
+  playTripStart(tripType = "acid") {
     const ctx = this.ensure();
     if (!ctx) return;
     const t = ctx.currentTime;
-    // Shimmering psychedelic ascending synth chord + dreamy sweep!
-    const notes = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99];
+    // Distinct psychedelic start audio for each of the 3 alley stash trips!
+    const notes = tripType === "shrooms"
+      ? [196.0, 246.94, 293.66, 369.99, 440.0, 587.33]
+      : tripType === "stardust"
+        ? [329.63, 440.0, 554.37, 659.25, 880.0, 1108.73]
+        : [261.63, 329.63, 392.0, 493.88, 587.33, 783.99];
+    const step = tripType === "stardust" ? 0.055 : tripType === "shrooms" ? 0.11 : 0.085;
     notes.forEach((freq, i) => {
       const o = ctx.createOscillator();
-      o.type = i % 2 === 0 ? "triangle" : "sine";
-      const start = t + i * 0.085;
+      o.type = tripType === "stardust" ? "sawtooth" : (i % 2 === 0 ? "triangle" : "sine");
+      const start = t + i * step;
       o.frequency.setValueAtTime(freq, start);
-      o.frequency.exponentialRampToValueAtTime(freq * 1.18, start + 0.85);
+      o.frequency.exponentialRampToValueAtTime(freq * (tripType === "shrooms" ? 1.08 : 1.20), start + 0.85);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.001, start);
-      g.gain.linearRampToValueAtTime(0.11, start + 0.09);
+      g.gain.linearRampToValueAtTime(tripType === "stardust" ? 0.075 : 0.11, start + 0.08);
       g.gain.exponentialRampToValueAtTime(0.001, start + 0.95);
       o.connect(g).connect(ctx.destination);
       o.start(start);

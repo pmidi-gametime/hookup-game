@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
-import { GIFTS_BY_GENDER } from "./social.js?v=66";
+import { GIFTS_BY_GENDER } from "./social.js?v=68";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (NYC Sidewalk Foot-Traffic Network, Crosswalks,

@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=66";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=66";
-import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=66";
-import { SoundFX } from "./audio.js?v=66";
+import { NPCManager } from "./npcs.js?v=68";
+import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
+import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=66";
+import { CourtingSystem } from "./courting.js?v=68";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -166,7 +166,8 @@ const postUniforms = {
   uDrunk: { value: 0 },
   uSlowMo: { value: 0 },
   uFlash: { value: 0 },
-  uTrip: { value: 0 }
+  uTrip: { value: 0 },
+  uTripMode: { value: 0 } // 0 = Acid (classic), 1 = Shrooms (warm melt), 2 = Stardust (warp starbursts)
 };
 
 const postMat = new THREE.ShaderMaterial({
@@ -185,6 +186,7 @@ const postMat = new THREE.ShaderMaterial({
     uniform float uSlowMo;
     uniform float uFlash;
     uniform float uTrip;
+    uniform float uTripMode;
     varying vec2 vUv;
 
     vec3 hueShift(vec3 col, float angle) {
@@ -206,11 +208,24 @@ const postMat = new THREE.ShaderMaterial({
         uv = clamp(centered * zoom + 0.5, 0.002, 0.998);
       }
 
-      // Gentle breathing liquid-glass ripple during cosmic alley trip
+      // Trip UV distortion (mode-specific!)
       if (uTrip > 0.005) {
-        float tw = uTrip * 0.0045;
-        uv.x += sin(uv.y * 10.0 + uTime * 2.6) * tw;
-        uv.y += cos(uv.x * 9.0 - uTime * 2.1) * tw;
+        if (uTripMode < 0.5) {
+          // MODE 0 — 5th Ave Neon Acid (EXACT classic trip!)
+          float tw = uTrip * 0.0045;
+          uv.x += sin(uv.y * 10.0 + uTime * 2.6) * tw;
+          uv.y += cos(uv.x * 9.0 - uTime * 2.1) * tw;
+        } else if (uTripMode < 1.5) {
+          // MODE 1 — Midtown Cosmic Shrooms (deeper dreamy organic melting waves + slow breathe!)
+          float tw = uTrip * 0.0135;
+          uv.x += sin(uv.y * 7.2 + uTime * 2.0) * tw + cos(uv.x * 5.0 - uTime * 1.4) * (tw * 0.45);
+          uv.y += cos(uv.x * 6.4 - uTime * 1.7) * (tw * 0.92);
+        } else {
+          // MODE 2 — Galactic Alley Stardust (crisp subtle electric warp-speed pulse!)
+          vec2 c = uv - 0.5;
+          float pulse = 1.0 - uTrip * (0.028 + 0.014 * sin(uTime * 5.2));
+          uv = c * pulse + 0.5;
+        }
         uv = clamp(uv, 0.002, 0.998);
       }
 
@@ -226,45 +241,118 @@ const postMat = new THREE.ShaderMaterial({
         col = mix(col, ghost, clamp((uDrunk - 0.35) * 0.38, 0.0, 0.28));
       }
 
-      // Psychedelic Trip Filter: 6-point rainbow starbursts on bright lights + color hue-shift & hyper-saturation!
+      // Psychedelic Trip Filter (3 distinct alley stash styles!)
       if (uTrip > 0.005) {
         vec2 fromC = uv - 0.5;
         float edge = length(fromC);
-        vec2 chromaOff = fromC * (0.011 * uTrip * (0.35 + edge));
-        float cr = texture2D(tDiffuse, clamp(uv + chromaOff, 0.002, 0.998)).r;
-        float cb = texture2D(tDiffuse, clamp(uv - chromaOff, 0.002, 0.998)).b;
-        col = mix(col, vec3(cr, col.g, cb), 0.65 * uTrip);
 
-        // 6-point optical diffraction starbursts radiating from bright streetlights, neon signs, headlights & galaxies!
-        vec3 starburst = vec3(0.0);
-        float baseAng = uTime * 0.22;
-        for (int ax = 0; ax < 3; ax++) {
-          float ang = baseAng + float(ax) * 1.0471975;
-          vec2 dir = vec2(cos(ang), sin(ang) * 1.5);
-          for (int st = 1; st <= 5; st++) {
-            float f = float(st);
-            vec2 delta = dir * (f * 0.0085);
-            vec3 s1 = texture2D(tDiffuse, clamp(uv + delta, 0.002, 0.998)).rgb;
-            vec3 s2 = texture2D(tDiffuse, clamp(uv - delta, 0.002, 0.998)).rgb;
-            float b1 = smoothstep(0.48, 0.92, max(s1.r, max(s1.g, s1.b)));
-            float b2 = smoothstep(0.48, 0.92, max(s2.r, max(s2.g, s2.b)));
-            float falloff = exp(-f * 0.42);
-            vec3 prism = 0.65 + 0.35 * cos(f * 0.95 + uTime * 2.6 + vec3(0.0, 2.094, 4.188));
-            starburst += (s1 * b1 + s2 * b2) * falloff * prism;
+        if (uTripMode < 0.5) {
+          // MODE 0 — 5th Ave Neon Acid (EXACT classic trip!)
+          vec2 chromaOff = fromC * (0.011 * uTrip * (0.35 + edge));
+          float cr = texture2D(tDiffuse, clamp(uv + chromaOff, 0.002, 0.998)).r;
+          float cb = texture2D(tDiffuse, clamp(uv - chromaOff, 0.002, 0.998)).b;
+          col = mix(col, vec3(cr, col.g, cb), 0.65 * uTrip);
+
+          vec3 starburst = vec3(0.0);
+          float baseAng = uTime * 0.22;
+          for (int ax = 0; ax < 3; ax++) {
+            float ang = baseAng + float(ax) * 1.0471975;
+            vec2 dir = vec2(cos(ang), sin(ang) * 1.5);
+            for (int st = 1; st <= 5; st++) {
+              float f = float(st);
+              vec2 delta = dir * (f * 0.0085);
+              vec3 s1 = texture2D(tDiffuse, clamp(uv + delta, 0.002, 0.998)).rgb;
+              vec3 s2 = texture2D(tDiffuse, clamp(uv - delta, 0.002, 0.998)).rgb;
+              float b1 = smoothstep(0.48, 0.92, max(s1.r, max(s1.g, s1.b)));
+              float b2 = smoothstep(0.48, 0.92, max(s2.r, max(s2.g, s2.b)));
+              float falloff = exp(-f * 0.42);
+              vec3 prism = 0.65 + 0.35 * cos(f * 0.95 + uTime * 2.6 + vec3(0.0, 2.094, 4.188));
+              starburst += (s1 * b1 + s2 * b2) * falloff * prism;
+            }
           }
-        }
-        col += starburst * (0.38 * uTrip);
+          col += starburst * (0.38 * uTrip);
 
-        // Vivid shifting psychedelic hue rotation + rich hyper-saturation!
-        float shiftAng = uTime * 0.68 + sin(vUv.x * 3.6 + uTime * 1.15) * 0.38 + cos(vUv.y * 3.1 - uTime * 0.85) * 0.26;
-        vec3 shifted = hueShift(col, shiftAng);
-        col = mix(col, shifted, 0.78 * uTrip);
-        float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(vec3(luma), col, 1.0 + uTrip * 1.28);
+          float shiftAng = uTime * 0.68 + sin(vUv.x * 3.6 + uTime * 1.15) * 0.38 + cos(vUv.y * 3.1 - uTime * 0.85) * 0.26;
+          vec3 shifted = hueShift(col, shiftAng);
+          col = mix(col, shifted, 0.78 * uTrip);
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(vec3(luma), col, 1.0 + uTrip * 1.28);
+        } else if (uTripMode < 1.5) {
+          // MODE 1 — Midtown Cosmic Shrooms (dreamy golden-emerald-rose melt + soft glowing halos!)
+          vec2 drift = vec2(sin(uTime * 1.3), cos(uTime * 1.1)) * (0.011 * uTrip);
+          vec3 trail = texture2D(tDiffuse, clamp(uv + drift, 0.002, 0.998)).rgb;
+          col = mix(col, trail, 0.28 * uTrip);
+
+          // Soft dreamy golden/pink light blooms & gentle 4-point halos
+          vec3 bloom = vec3(0.0);
+          float baseAng = 0.785 + sin(uTime * 0.5) * 0.2;
+          for (int ax = 0; ax < 2; ax++) {
+            float ang = baseAng + float(ax) * 1.570796;
+            vec2 dir = vec2(cos(ang), sin(ang) * 1.5);
+            for (int st = 1; st <= 4; st++) {
+              float f = float(st);
+              vec2 delta = dir * (f * 0.009);
+              vec3 s1 = texture2D(tDiffuse, clamp(uv + delta, 0.002, 0.998)).rgb;
+              vec3 s2 = texture2D(tDiffuse, clamp(uv - delta, 0.002, 0.998)).rgb;
+              float b1 = smoothstep(0.45, 0.90, max(s1.r, max(s1.g, s1.b)));
+              float b2 = smoothstep(0.45, 0.90, max(s2.r, max(s2.g, s2.b)));
+              vec3 warmTint = mix(vec3(1.0, 0.78, 0.35), vec3(1.0, 0.45, 0.85), f * 0.24);
+              bloom += (s1 * b1 + s2 * b2) * exp(-f * 0.45) * warmTint;
+            }
+          }
+          col += bloom * (0.36 * uTrip);
+
+          // Warm golden-rose-emerald organic palette shift & lush saturation
+          float warmShift = sin(uTime * 0.42 + vUv.y * 2.2) * 0.62;
+          vec3 warmCol = hueShift(col, warmShift) * vec3(1.12, 1.02, 0.92);
+          col = mix(col, warmCol, 0.82 * uTrip);
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(vec3(luma), col, 1.0 + uTrip * 1.15);
+        } else {
+          // MODE 2 — Galactic Alley Stardust (radial warp-speed edge streaks + blazing electric starbursts!)
+          vec3 warpAccum = vec3(0.0);
+          for (int rw = 1; rw <= 4; rw++) {
+            float wf = float(rw) * 0.014 * uTrip * smoothstep(0.18, 0.72, edge);
+            warpAccum += texture2D(tDiffuse, clamp(uv - fromC * wf, 0.002, 0.998)).rgb;
+          }
+          col = mix(col, warpAccum * 0.25, 0.45 * uTrip * smoothstep(0.20, 0.70, edge));
+
+          vec2 chromaOff = fromC * (0.017 * uTrip * (0.4 + edge));
+          float cr = texture2D(tDiffuse, clamp(uv + chromaOff, 0.002, 0.998)).r;
+          float cb = texture2D(tDiffuse, clamp(uv - chromaOff, 0.002, 0.998)).b;
+          col = mix(col, vec3(cr, col.g, cb), 0.78 * uTrip);
+
+          // Giant blazing 6-point electric cyan/gold/violet cosmic starbursts!
+          vec3 starburst = vec3(0.0);
+          float baseAng = uTime * 0.48;
+          for (int ax = 0; ax < 3; ax++) {
+            float ang = baseAng + float(ax) * 1.0471975;
+            vec2 dir = vec2(cos(ang), sin(ang) * 1.5);
+            for (int st = 1; st <= 5; st++) {
+              float f = float(st);
+              vec2 delta = dir * (f * 0.0115);
+              vec3 s1 = texture2D(tDiffuse, clamp(uv + delta, 0.002, 0.998)).rgb;
+              vec3 s2 = texture2D(tDiffuse, clamp(uv - delta, 0.002, 0.998)).rgb;
+              float b1 = smoothstep(0.42, 0.88, max(s1.r, max(s1.g, s1.b)));
+              float b2 = smoothstep(0.42, 0.88, max(s2.r, max(s2.g, s2.b)));
+              float falloff = exp(-f * 0.36);
+              vec3 cosmicTint = mix(vec3(0.35, 0.95, 1.0), vec3(1.0, 0.35, 0.95), fract(f * 0.35 + uTime * 0.6));
+              starburst += (s1 * b1 + s2 * b2) * falloff * cosmicTint;
+            }
+          }
+          col += starburst * (0.50 * uTrip);
+
+          // Electric cyber-ultraviolet hyper-saturation & punchy contrast
+          float shiftAng = sin(uTime * 1.25) * 0.45 - 0.55;
+          vec3 electric = hueShift(col, shiftAng) * vec3(0.95, 1.06, 1.18);
+          col = mix(col, electric, 0.76 * uTrip);
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(vec3(luma), col, 1.0 + uTrip * 1.38);
+        }
         col = max(col, vec3(0.0));
       }
 
-      // Vignette (warm magenta-amber when drunk, neon violet-cyan edge aura during trip, gold-red during slow-mo)
+      // Vignette (warm magenta-amber when drunk, mode-tinted aura during trip, gold-red during slow-mo)
       float d = distance(vUv, vec2(0.5));
       if (uDrunk > 0.1) {
         float vig = smoothstep(0.42, 0.88, d) * uDrunk * 0.35;
@@ -272,7 +360,11 @@ const postMat = new THREE.ShaderMaterial({
       }
       if (uTrip > 0.01) {
         float tvig = smoothstep(0.46, 0.92, d) * uTrip * 0.32;
-        vec3 aura = 0.5 + 0.5 * cos(uTime * 1.5 + vec3(0.0, 2.1, 4.2));
+        vec3 aura = uTripMode < 0.5
+          ? (0.5 + 0.5 * cos(uTime * 1.5 + vec3(0.0, 2.1, 4.2)))
+          : uTripMode < 1.5
+            ? vec3(0.95, 0.55, 0.25)
+            : vec3(0.25, 0.85, 1.0);
         col = mix(col, aura * 0.35, tvig);
       }
       if (uSlowMo > 0.01) {
@@ -292,11 +384,14 @@ const postMat = new THREE.ShaderMaterial({
 });
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
 
-// ---------------- 360° PROCEDURAL TIMELAPSE COSMIC SKY DOME (CLOUDS & GALAXIES PASSING BY!) ----------------
-const _tripFogCol = new THREE.Color(0x28104a);
+// ---------------- 360° PROCEDURAL TIMELAPSE COSMIC SKY DOME (3 DISTINCT ALLEY TRIP SKIES!) ----------------
+const _tripFogColAcid = new THREE.Color(0x28104a);
+const _tripFogColShrooms = new THREE.Color(0x3a1c2e);
+const _tripFogColStardust = new THREE.Color(0x0b163d);
 const cosmicSkyUniforms = {
   uTime: { value: 0 },
-  uAlpha: { value: 0 }
+  uAlpha: { value: 0 },
+  uTripMode: { value: 0 }
 };
 
 const cosmicSkyMat = new THREE.ShaderMaterial({
@@ -315,6 +410,7 @@ const cosmicSkyMat = new THREE.ShaderMaterial({
   fragmentShader: `
     uniform float uTime;
     uniform float uAlpha;
+    uniform float uTripMode;
     varying vec3 vDir;
 
     float hash21(vec2 p) {
@@ -375,51 +471,131 @@ const cosmicSkyMat = new THREE.ShaderMaterial({
       vec3 d = normalize(vDir);
       float elev = clamp(d.y, -0.1, 1.0);
       float skyMask = smoothstep(-0.08, 0.16, d.y);
+      vec3 col = vec3(0.0);
 
-      // Deep space twilight zenith -> vivid neon horizon
-      vec3 zenithCol = vec3(0.03, 0.02, 0.12);
-      vec3 horizonCol = vec3(0.22, 0.06, 0.34);
-      vec3 col = mix(horizonCol, zenithCol, pow(clamp(elev, 0.0, 1.0), 0.55));
+      if (uTripMode < 0.5) {
+        // MODE 0 — 5th Ave Neon Acid (EXACT classic timelapse clouds & galaxies!)
+        vec3 zenithCol = vec3(0.03, 0.02, 0.12);
+        vec3 horizonCol = vec3(0.22, 0.06, 0.34);
+        col = mix(horizonCol, zenithCol, pow(clamp(elev, 0.0, 1.0), 0.55));
 
-      // Fast timelapse celestial rotation (whole sky of galaxies & stars sweeps overhead!)
-      vec3 celD = rotY(d, uTime * 0.16);
+        vec3 celD = rotY(d, uTime * 0.16);
+        vec2 nebUv = celD.xz / (max(celD.y, 0.06) + 0.42);
+        float n1 = fbm(nebUv * 1.3 + vec2(uTime * 0.05, -uTime * 0.03));
+        float n2 = fbm(nebUv * 2.4 - vec2(uTime * 0.04, uTime * 0.06));
+        vec3 nebCol = mix(vec3(0.55, 0.10, 0.85), vec3(0.08, 0.78, 0.95), n2);
+        nebCol = mix(nebCol, vec3(1.0, 0.28, 0.72), smoothstep(0.52, 0.85, n1));
+        col += nebCol * smoothstep(0.36, 0.82, n1) * 0.72 * skyMask;
 
-      // Sweeping colorful cosmic nebula bands
-      vec2 nebUv = celD.xz / (max(celD.y, 0.06) + 0.42);
-      float n1 = fbm(nebUv * 1.3 + vec2(uTime * 0.05, -uTime * 0.03));
-      float n2 = fbm(nebUv * 2.4 - vec2(uTime * 0.04, uTime * 0.06));
-      vec3 nebCol = mix(vec3(0.55, 0.10, 0.85), vec3(0.08, 0.78, 0.95), n2);
-      nebCol = mix(nebCol, vec3(1.0, 0.28, 0.72), smoothstep(0.52, 0.85, n1));
-      col += nebCol * smoothstep(0.36, 0.82, n1) * 0.72 * skyMask;
+        col += drawGalaxy(celD, vec3(0.42, 0.62, -0.66), vec3(1.0, 0.92, 0.72), vec3(0.88, 0.35, 1.0), uTime * 0.85, 2.3) * skyMask;
+        col += drawGalaxy(celD, vec3(-0.58, 0.56, 0.58), vec3(0.85, 0.96, 1.0), vec3(0.18, 0.88, 1.0), -uTime * 0.72, 2.7) * skyMask;
+        col += drawGalaxy(celD, vec3(-0.18, 0.88, -0.44), vec3(1.0, 0.82, 0.95), vec3(1.0, 0.45, 0.25), uTime * 0.62, 3.1) * skyMask;
 
-      // 3 Swirling Spiral Galaxies passing overhead in timelapse!
-      col += drawGalaxy(celD, vec3(0.42, 0.62, -0.66), vec3(1.0, 0.92, 0.72), vec3(0.88, 0.35, 1.0), uTime * 0.85, 2.3) * skyMask;
-      col += drawGalaxy(celD, vec3(-0.58, 0.56, 0.58), vec3(0.85, 0.96, 1.0), vec3(0.18, 0.88, 1.0), -uTime * 0.72, 2.7) * skyMask;
-      col += drawGalaxy(celD, vec3(-0.18, 0.88, -0.44), vec3(1.0, 0.82, 0.95), vec3(1.0, 0.45, 0.25), uTime * 0.62, 3.1) * skyMask;
+        vec2 starGrid = vec2(atan(celD.z, celD.x) * 26.0, asin(clamp(celD.y, -1.0, 1.0)) * 26.0);
+        vec2 sgId = floor(starGrid);
+        vec2 sgUv = fract(starGrid) - 0.5;
+        float sr = hash21(sgId);
+        if (sr > 0.78) {
+          vec2 jitter = (vec2(hash21(sgId + 11.3), hash21(sgId + 27.9)) - 0.5) * 0.65;
+          float sd = length(sgUv - jitter);
+          float twinkle = 0.6 + 0.4 * sin(uTime * 7.5 + sr * 80.0);
+          float star = smoothstep(0.11, 0.015, sd) * twinkle * skyMask;
+          vec3 sTint = mix(vec3(0.75, 0.9, 1.0), vec3(1.0, 0.85, 0.65), fract(sr * 19.3));
+          col += sTint * star * 1.35;
+        }
 
-      // Crisp twinkling timelapse starfield
-      vec2 starGrid = vec2(atan(celD.z, celD.x) * 26.0, asin(clamp(celD.y, -1.0, 1.0)) * 26.0);
-      vec2 sgId = floor(starGrid);
-      vec2 sgUv = fract(starGrid) - 0.5;
-      float sr = hash21(sgId);
-      if (sr > 0.78) {
-        vec2 jitter = (vec2(hash21(sgId + 11.3), hash21(sgId + 27.9)) - 0.5) * 0.65;
-        float sd = length(sgUv - jitter);
-        float twinkle = 0.6 + 0.4 * sin(uTime * 7.5 + sr * 80.0);
-        float star = smoothstep(0.11, 0.015, sd) * twinkle * skyMask;
-        vec3 sTint = mix(vec3(0.75, 0.9, 1.0), vec3(1.0, 0.85, 0.65), fract(sr * 19.3));
-        col += sTint * star * 1.35;
+        vec2 cloudUv = d.xz / (max(d.y, 0.08) + 0.32);
+        float c1 = fbm(cloudUv * 1.35 + vec2(uTime * 0.42, uTime * 0.18));
+        float c2 = fbm(cloudUv * 2.55 + vec2(uTime * 0.68, -uTime * 0.26));
+        float cloudDensity = smoothstep(0.46, 0.80, c1 * 0.68 + c2 * 0.38) * smoothstep(0.02, 0.24, d.y);
+        vec3 cloudBase = vec3(0.14, 0.08, 0.28);
+        vec3 cloudRim = mix(vec3(1.0, 0.42, 0.82), vec3(0.32, 0.95, 1.0), c2);
+        vec3 cloudCol = mix(cloudBase, cloudRim, smoothstep(0.38, 0.78, c2) * 0.85);
+        col = mix(col, cloudCol, cloudDensity * 0.76);
+      } else if (uTripMode < 1.5) {
+        // MODE 1 — Midtown Cosmic Shrooms (Golden Sunset + Emerald/Pink Northern Lights Aurora + Billowing Clouds!)
+        vec3 zenithCol = vec3(0.07, 0.04, 0.18);
+        vec3 horizonCol = vec3(0.46, 0.16, 0.24);
+        col = mix(horizonCol, zenithCol, pow(clamp(elev, 0.0, 1.0), 0.50));
+
+        vec2 skyUv = d.xz / (max(d.y, 0.07) + 0.36);
+        float wNoise = fbm(skyUv * 1.6 + vec2(uTime * 0.12, -uTime * 0.09));
+        float ribbon1 = pow(0.5 + 0.5 * sin(skyUv.x * 3.4 + wNoise * 4.5 + uTime * 0.75), 3.0);
+        float ribbon2 = pow(0.5 + 0.5 * cos(skyUv.y * 2.9 - wNoise * 3.8 + uTime * 0.58), 3.0);
+        vec3 aurora = vec3(0.18, 0.95, 0.62) * ribbon1 * 0.85 + vec3(1.0, 0.42, 0.78) * ribbon2 * 0.72;
+        col += aurora * smoothstep(0.06, 0.42, d.y) * 0.78;
+
+        // Warm golden-rose drifting galaxy core
+        vec3 celD = rotY(d, uTime * 0.09);
+        col += drawGalaxy(celD, vec3(0.25, 0.74, -0.62), vec3(1.0, 0.94, 0.65), vec3(1.0, 0.48, 0.28), uTime * 0.45, 2.2) * skyMask;
+
+        // Warm twinkling stars
+        vec2 starGrid = vec2(atan(celD.z, celD.x) * 22.0, asin(clamp(celD.y, -1.0, 1.0)) * 22.0);
+        vec2 sgId = floor(starGrid);
+        vec2 sgUv = fract(starGrid) - 0.5;
+        float sr = hash21(sgId);
+        if (sr > 0.80) {
+          float sd = length(sgUv);
+          float star = smoothstep(0.12, 0.015, sd) * (0.65 + 0.35 * sin(uTime * 5.0 + sr * 50.0)) * skyMask;
+          col += vec3(1.0, 0.92, 0.70) * star * 1.15;
+        }
+
+        // Lush sunset-lit billowing timelapse clouds
+        float c1 = fbm(skyUv * 1.25 + vec2(uTime * 0.28, uTime * 0.14));
+        float c2 = fbm(skyUv * 2.30 - vec2(uTime * 0.18, -uTime * 0.24));
+        float cloudDensity = smoothstep(0.42, 0.78, c1 * 0.65 + c2 * 0.40) * smoothstep(0.01, 0.22, d.y);
+        vec3 cloudBase = vec3(0.28, 0.11, 0.24);
+        vec3 cloudRim = mix(vec3(1.0, 0.72, 0.32), vec3(1.0, 0.38, 0.68), c2);
+        vec3 cloudCol = mix(cloudBase, cloudRim, smoothstep(0.32, 0.76, c2) * 0.92);
+        col = mix(col, cloudCol, cloudDensity * 0.82);
+      } else {
+        // MODE 2 — Galactic Alley Stardust (HYPER-SPEED 2.6× Galaxies + Shooting Stars / Meteors + Electric Clouds!)
+        vec3 zenithCol = vec3(0.01, 0.02, 0.09);
+        vec3 horizonCol = vec3(0.08, 0.16, 0.38);
+        col = mix(horizonCol, zenithCol, pow(clamp(elev, 0.0, 1.0), 0.45));
+
+        vec3 celD = rotY(d, uTime * 0.42);
+        vec2 nebUv = celD.xz / (max(celD.y, 0.05) + 0.38);
+        float n1 = fbm(nebUv * 1.6 + vec2(uTime * 0.14, -uTime * 0.10));
+        vec3 nebCol = mix(vec3(0.05, 0.65, 1.0), vec3(0.75, 0.15, 1.0), n1);
+        col += nebCol * smoothstep(0.34, 0.80, n1) * 0.82 * skyMask;
+
+        // 3 Giant Blazing Hyper-Speed Spiral Galaxies!
+        col += drawGalaxy(celD, vec3(0.36, 0.65, -0.66), vec3(0.95, 1.0, 1.0), vec3(0.12, 0.92, 1.0), uTime * 1.9, 1.75) * skyMask;
+        col += drawGalaxy(celD, vec3(-0.55, 0.58, 0.58), vec3(1.0, 0.92, 0.68), vec3(1.0, 0.28, 0.88), -uTime * 1.7, 1.95) * skyMask;
+        col += drawGalaxy(celD, vec3(0.08, 0.88, 0.45), vec3(0.92, 0.96, 1.0), vec3(0.45, 0.55, 1.0), uTime * 1.5, 2.2) * skyMask;
+
+        // Dense hyper-twinkling starfield
+        vec2 starGrid = vec2(atan(celD.z, celD.x) * 32.0, asin(clamp(celD.y, -1.0, 1.0)) * 32.0);
+        vec2 sgId = floor(starGrid);
+        vec2 sgUv = fract(starGrid) - 0.5;
+        float sr = hash21(sgId);
+        if (sr > 0.72) {
+          vec2 jitter = (vec2(hash21(sgId + 7.1), hash21(sgId + 19.3)) - 0.5) * 0.65;
+          float sd = length(sgUv - jitter);
+          float star = smoothstep(0.11, 0.012, sd) * (0.55 + 0.45 * sin(uTime * 12.0 + sr * 90.0)) * skyMask;
+          col += mix(vec3(0.55, 0.95, 1.0), vec3(1.0, 0.82, 1.0), fract(sr * 13.7)) * star * 1.65;
+        }
+
+        // Streaking Shooting Stars / Meteors flashing rapidly across the sky!
+        vec2 mUv = d.xz / (max(d.y, 0.12) + 0.30);
+        vec2 mMove = mUv * 1.8 + vec2(uTime * 2.8, uTime * 1.4);
+        vec2 mCell = floor(mMove);
+        vec2 mLoc = fract(mMove) - 0.5;
+        float mr = hash21(mCell);
+        if (mr > 0.86) {
+          float streak = exp(-abs(mLoc.y - mLoc.x * 0.5) * 28.0) * smoothstep(0.45, 0.0, abs(mLoc.x)) * skyMask;
+          col += vec3(0.75, 0.98, 1.0) * streak * 2.2;
+        }
+
+        // Warp-speed electric timelapse clouds!
+        vec2 cloudUv = d.xz / (max(d.y, 0.08) + 0.32);
+        float c1 = fbm(cloudUv * 1.5 + vec2(uTime * 0.95, uTime * 0.42));
+        float c2 = fbm(cloudUv * 2.8 + vec2(uTime * 1.35, -uTime * 0.55));
+        float cloudDensity = smoothstep(0.52, 0.84, c1 * 0.65 + c2 * 0.38) * smoothstep(0.02, 0.24, d.y);
+        vec3 cloudCol = mix(vec3(0.08, 0.12, 0.30), vec3(0.32, 0.95, 1.0), smoothstep(0.40, 0.78, c2));
+        col = mix(col, cloudCol, cloudDensity * 0.65);
       }
-
-      // Fast timelapse sweeping clouds rolling right across the galaxies!
-      vec2 cloudUv = d.xz / (max(d.y, 0.08) + 0.32);
-      float c1 = fbm(cloudUv * 1.35 + vec2(uTime * 0.42, uTime * 0.18));
-      float c2 = fbm(cloudUv * 2.55 + vec2(uTime * 0.68, -uTime * 0.26));
-      float cloudDensity = smoothstep(0.46, 0.80, c1 * 0.68 + c2 * 0.38) * smoothstep(0.02, 0.24, d.y);
-      vec3 cloudBase = vec3(0.14, 0.08, 0.28);
-      vec3 cloudRim = mix(vec3(1.0, 0.42, 0.82), vec3(0.32, 0.95, 1.0), c2);
-      vec3 cloudCol = mix(cloudBase, cloudRim, smoothstep(0.38, 0.78, c2) * 0.85);
-      col = mix(col, cloudCol, cloudDensity * 0.76);
 
       gl_FragColor = vec4(col, uAlpha);
     }
@@ -710,6 +886,7 @@ const player = {
   drunk: 0,               // 0..1
   tripTimer: 0,           // 30-second cosmic alley drug trip countdown!
   tripFade: 0,            // 0..1 smooth visual fade for psychedelic shader + galaxy sky
+  tripType: "acid",       // acid | shrooms | stardust
   gifts: [],              // Purchased Midtown store gifts!
   storePurchaseDay: 0,    // Tracks the Day # of the player's 1/day store purchase!
   leadingStoreNpc: null,  // Superficial NPC currently leading player to a store item!
@@ -1408,10 +1585,16 @@ const social = new SocialSystem(dom, sfx, {
     }
   },
   onBuyDrugs: (item, dealerName) => {
+    player.tripType = item.tripType || "acid";
     player.tripTimer = 30.0;
-    sfx.playTripStart();
+    sfx.playTripStart(player.tripType);
     if (gameStarted && !isPaused) safePointerLock();
-    showToast(`${item.icon} Copped ${item.name} from ${dealerName}! 30s COSMIC TRIP — ALL CONTROLS REVERSED!! 🌌`);
+    const msg = player.tripType === "shrooms"
+      ? `${item.icon} Dropped ${item.name} from ${dealerName}! 30s MOON-GRAVITY SHROOM TRIP — REVERSED CONTROLS + MEGA JUMPS!! 🍄`
+      : player.tripType === "stardust"
+        ? `${item.icon} Snorted ${item.name} from ${dealerName}! 30s WARP-SPEED STARDUST — TURBO SPRINT + SUPERNOVA PUNCHES + REVERSED!! 🌌`
+        : `${item.icon} Dropped ${item.name} from ${dealerName}! 30s NEON ACID TRIP — ALL CONTROLS REVERSED!! 🌈`;
+    showToast(msg);
   },
   onStartBuddyDrinks: (buddyNpc) => {
     if (player.drinkingBuddy && player.drinkingBuddy !== buddyNpc) {
@@ -2279,9 +2462,10 @@ document.querySelectorAll(".btn-warp[data-warp]").forEach((btn) => {
 function tryPlayerJump() {
   if (player.isRagdoll || player.action === "in_bed" || player.action === "blackout" || player.action === "get_up" || player.action === "stumble_fall") return;
   if (!player.grounded) return;
-  player.vel.y = 10.6; // Generous arcade rooftop-jumping arc!
+  const isShrooms = player.tripTimer > 0 && player.tripType === "shrooms";
+  player.vel.y = isShrooms ? 14.2 : 10.6; // Shrooms = floaty moon-gravity rooftop leaps!
   player.grounded = false;
-  sfx.playWhoosh(1.25);
+  sfx.playWhoosh(isShrooms ? 0.92 : 1.25);
   flashChip("jump");
 }
 
@@ -2351,12 +2535,13 @@ function resolvePlayerMeleeHit() {
     const isKick = player.action === "kick";
     const isRight = player.action === "punch_right";
 
-    // Punchy Manhattan launch power (globally tuned for fun street-to-street arcs!)
+    // Punchy Manhattan launch power (globally tuned for fun street-to-street arcs; Stardust = Supernova!)
     const drunkBoost = 1 + player.drunk * 0.2;
-    let horizPower = isKick ? 28 : isRight ? 21 : 16;
-    let upPower = isKick ? 14.5 : isRight ? 11.5 : 8.5;
-    let popLabel = isKick ? "BOOTED!!" : isRight ? "WHAM!!" : "BAM!!";
-    let popColor = "#fff24c";
+    const stardustBoost = (player.tripTimer > 0 && player.tripType === "stardust") ? 1.75 : 1.0;
+    let horizPower = (isKick ? 28 : isRight ? 21 : 16) * stardustBoost;
+    let upPower = (isKick ? 14.5 : isRight ? 11.5 : 8.5) * stardustBoost;
+    let popLabel = stardustBoost > 1 ? "🌌 SUPERNOVA!!" : (isKick ? "BOOTED!!" : isRight ? "WHAM!!" : "BAM!!");
+    let popColor = stardustBoost > 1 ? "#48e5ff" : "#fff24c";
 
     if (isDuckUppercut) {
       upPower = 19;
@@ -3095,7 +3280,8 @@ function updatePlayer(dt, rawDt) {
 
   if (player.action !== "dodge") {
     const sprinting = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
-    const baseSpeed = isDuckHeld ? 2.8 : sprinting ? 9.4 : 6.0;
+    const speedMult = (player.tripTimer > 0 && player.tripType === "stardust") ? 1.75 : 1.0;
+    const baseSpeed = (isDuckHeld ? 2.8 : sprinting ? 9.4 : 6.0) * speedMult;
 
     if (moveLen > 0.01) {
       moveX /= moveLen;
@@ -3146,10 +3332,11 @@ function updatePlayer(dt, rawDt) {
     player.vel.z *= Math.max(0, 1 - dt * 5);
   }
 
-  // Gravity & 3D World Collision (smooth grounded probe prevents vertical micro-bounce!)
+  // Gravity & 3D World Collision (Shrooms = dreamy floaty moon gravity!)
   const prevPx = player.pos.x;
   const prevPz = player.pos.z;
-  player.vel.y = player.grounded ? -0.25 : player.vel.y - 24.0 * dt;
+  const gravity = (player.tripTimer > 0 && player.tripType === "shrooms") ? 10.5 : 24.0;
+  player.vel.y = player.grounded ? -0.25 : player.vel.y - gravity * dt;
   player.pos.addScaledVector(player.vel, dt);
   player.grounded = world.resolveActorCollision(player.pos, player.vel, 0.42, isDuckHeld ? 1.15 : 1.75);
   const actualPlayerSpeed = Math.hypot(player.pos.x - prevPx, player.pos.z - prevPz) / Math.max(0.001, dt);
@@ -3293,11 +3480,16 @@ function updateHud() {
     interiorLight.intensity = 0;
   }
 
-  // Cosmic Trip countdown banner
+  // Cosmic Trip countdown banner (shows exact active stash effect!)
   if (dom.tripBanner) {
     if (player.tripTimer > 0) {
       dom.tripBanner.classList.remove("hidden");
-      dom.tripBannerText.textContent = `🌀 COSMIC TRIP · ${Math.ceil(player.tripTimer)}s · CONTROLS REVERSED!`;
+      const sec = Math.ceil(player.tripTimer);
+      dom.tripBannerText.textContent = player.tripType === "shrooms"
+        ? `🍄 SHROOM TRIP · ${sec}s · MOON JUMPS + CONTROLS REVERSED!`
+        : player.tripType === "stardust"
+          ? `🌌 STARDUST WARP · ${sec}s · TURBO SPEED + SUPERNOVA + REVERSED!`
+          : `🌈 ACID TRIP · ${sec}s · CONTROLS REVERSED!`;
     } else {
       dom.tripBanner.classList.add("hidden");
     }
@@ -3648,16 +3840,35 @@ function loop(now) {
   updateCamera(rawDt);
   if (frameCount % 2 === 0) updateSpeechBubbles();
 
-  // Keep 360° Cosmic Timelapse Sky Dome centered on camera & blend cosmic fog while tripping!
+  // Keep 360° Cosmic Timelapse Sky Dome centered on camera, sync mode + FOV & blend cosmic fog while tripping!
   const tripVal = gameStarted ? player.tripFade : 0;
+  const tripModeVal = player.tripType === "shrooms" ? 1.0 : player.tripType === "stardust" ? 2.0 : 0.0;
+  const targetFov = (gameStarted && tripVal > 0.005)
+    ? (player.tripType === "shrooms"
+      ? 62 + Math.sin(now * 0.0022) * 8.5 * tripVal
+      : player.tripType === "stardust"
+        ? 62 + 16.0 * tripVal
+        : 62)
+    : 62;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 6.5);
+    camera.updateProjectionMatrix();
+  }
+
   if (tripVal > 0.005) {
     cosmicSkyMesh.visible = true;
     cosmicSkyMesh.position.copy(camera.position);
     cosmicSkyUniforms.uTime.value = now * 0.001;
     cosmicSkyUniforms.uAlpha.value = tripVal;
+    cosmicSkyUniforms.uTripMode.value = tripModeVal;
     const baseMood = TIME_MOODS[timeMoodIdx];
+    const targetFogCol = player.tripType === "shrooms"
+      ? _tripFogColShrooms
+      : player.tripType === "stardust"
+        ? _tripFogColStardust
+        : _tripFogColAcid;
     scene.fog.density = THREE.MathUtils.lerp(baseMood.fogDens, 0.0014, tripVal);
-    scene.fog.color.setHex(baseMood.fog).lerp(_tripFogCol, tripVal * 0.72);
+    scene.fog.color.setHex(baseMood.fog).lerp(targetFogCol, tripVal * 0.72);
   } else if (cosmicSkyMesh.visible) {
     cosmicSkyMesh.visible = false;
   }
@@ -3676,6 +3887,7 @@ function loop(now) {
     postUniforms.uSlowMo.value = 0;
     postUniforms.uFlash.value = flashAmount;
     postUniforms.uTrip.value = tripVal;
+    postUniforms.uTripMode.value = tripModeVal;
     renderer.setRenderTarget(renderTarget);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);

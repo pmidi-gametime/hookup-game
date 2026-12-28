@@ -1,4 +1,4 @@
-import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=66";
+import { BAR_MENUS, ALL_GIFTS_BY_ID } from "./social.js?v=68";
 
 // ============================================================================
 // HOOKUP — Back-and-Forth Branching Courting Conversation Engine
