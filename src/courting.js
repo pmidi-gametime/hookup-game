@@ -1400,14 +1400,18 @@ export class CourtingSystem {
       : null;
 
     if (isFemalePlayer) {
-      if (prof.tier !== "not_into_you" && !npc.boughtGiftForPlayer) {
+      if (prof.tier !== "not_into_you") {
         const womanGiftIds = GIFTS_BY_GENDER.woman || [];
         const storeGiftMatch = currentStore
           ? womanGiftIds.map((id) => ALL_GIFTS_BY_ID[id]).find((g) => g && (g.storeTheme === currentStore.storeTheme || g.buildingId === currentStore.id))
           : null;
+        // Always pick something NEW she doesn't already have (or rotate cleanly to the next item if she owns them all!)
+        const unownedIds = womanGiftIds.filter((id) => !ownedGifts.includes(id));
+        const pickPool = unownedIds.length ? unownedIds : womanGiftIds;
+        const pickIdx = Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0) + (npc.giftsBoughtForPlayerCount || 0)) % pickPool.length;
         const targetGift = storeGiftMatch
           || npc.treatStoreGift
-          || ALL_GIFTS_BY_ID[womanGiftIds[Math.abs((npc.chemistry || 1) + (npc.name.charCodeAt(0) || 0)) % womanGiftIds.length]];
+          || ALL_GIFTS_BY_ID[pickPool[pickIdx]];
 
         if (targetGift) {
           if (currentStore && (targetGift.storeTheme === currentStore.storeTheme || targetGift.buildingId === currentStore.id)) {
@@ -1418,10 +1422,13 @@ export class CourtingSystem {
               cls: "hookup",
               onClick: () => this._womanAskManToBuyStoreGift(npc, targetGift, true)
             });
-          } else if (!readyForApt) {
+          } else {
+            const postBed = npc.action === "in_bed" || (npc.hookupCount || 0) > 0;
             const askShop = npc.treatStoreGift
               ? `Come with me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`
-              : `If you're really tryna impress me, take me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`;
+              : postBed
+                ? `After a round like that, take me to ${targetGift.storeName} and buy me something new—that ${targetGift.icon} ${targetGift.name}!`
+                : `If you're really tryna impress me, take me to ${targetGift.storeName} and buy me that ${targetGift.icon} ${targetGift.name}!`;
             choices.push({
               label: `🛍️ "${askShop}"`,
               cls: "flirt",
@@ -1804,8 +1811,14 @@ export class CourtingSystem {
       }
 
       if (!alreadyInStore) {
-        const agreeOdds = Math.min(0.92, this._calcFlirtChance(npc, 0.16));
+        const postBedBoost = (npc.action === "in_bed" || (npc.hookupCount || 0) > 0) ? 0.30 : 0.16;
+        const agreeOdds = Math.min(0.96, this._calcFlirtChance(npc, postBedBoost));
         if (Math.random() <= agreeOdds) {
+          // If he's still chilling in bed, hop right up so he can walk to the store with you!
+          if (npc.action === "in_bed") {
+            npc.action = "none";
+            npc.bedRestTimer = 0;
+          }
           npc.mood = "bar_date";
           npc.treatStoreGift = gift;
           npc.vibe = Math.min(100, npc.vibe + 12);
@@ -1839,9 +1852,10 @@ export class CourtingSystem {
       }
 
       // Already inside the store together -> see if he actually buys it for her or fumbles!
-      const buyOdds = Math.min(0.92, this._calcFlirtChance(npc, 0.20));
+      const buyOdds = Math.min(0.95, this._calcFlirtChance(npc, (npc.hookupCount || 0) > 0 ? 0.28 : 0.20));
       if (Math.random() <= buyOdds) {
         npc.boughtGiftForPlayer = true;
+        npc.giftsBoughtForPlayerCount = (npc.giftsBoughtForPlayerCount || 0) + 1;
         npc.treatStoreGift = null;
         npc.chemistry = Math.min(98, npc.chemistry + 22);
         npc.vibe = Math.min(100, npc.vibe + 38);

@@ -6,7 +6,7 @@ import { NPCManager } from "./npcs.js?v=74";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=74";
+import { CourtingSystem } from "./courting.js?v=75";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -1468,13 +1468,11 @@ const courting = new CourtingSystem(dom, sfx, {
     minigame.startDrinkPour(drink, player.rig.appearance, player.drunk);
   },
   onNpcBoughtGiftForPlayer: (npc, gift) => {
-    if (!player.gifts.includes(gift.id)) {
-      player.gifts.push(gift.id);
-    }
+    player.gifts.push(gift.id);
     if (dom.statGifts) dom.statGifts.textContent = String(player.gifts.length);
     updateDateBanner();
     saveGame(true);
-    showToast(`🛍️ ${npc.name} bought you the ${gift.icon} ${gift.name} (${gift.price})! ♥`);
+    showToast(`🛍️ ${npc.name} bought you a brand-new ${gift.icon} ${gift.name} (${gift.price})! ♥`);
   },
   onStartImmediateBedRound: (npc) => {
     pendingHookupTarget = [npc];
