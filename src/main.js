@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=59";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=58";
+import { ManhattanWorld } from "./world.js?v=60";
+import { createCharacterRig, animateCharacterRig } from "./character.js?v=60";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=59";
+import { NPCManager } from "./npcs.js?v=60";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=57";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -530,18 +530,15 @@ const player = {
   rig: null
 };
 
-function rebuildPlayerRig(gender) {
+function rebuildPlayerRig(gender, forcedSeed = null) {
   if (player.rig) {
     scene.remove(player.rig.root);
   }
   player.gender = gender;
-  player.rig = createCharacterRig({
-    gender,
-    seed: gender === "woman" ? 404 : 707,
-    topColor: gender === "woman" ? 0xe0287c : 0x1e2c4a,
-    bottomColor: 0x191d28,
-    hairColor: gender === "woman" ? 0x3b2116 : 0x1c1818
-  });
+  const seed = Number.isFinite(forcedSeed) ? forcedSeed : Math.floor(Math.random() * 1000000);
+  player.seed = seed;
+  // Randomized 3D character from the selected gender's full pool (hairstyle, hair color, skin, outfit & shoes!)
+  player.rig = createCharacterRig({ gender, seed });
   player.rig.root.position.copy(player.pos);
   scene.add(player.rig.root);
 }
@@ -1436,6 +1433,7 @@ function saveGame(silent = true) {
       savedAt: Date.now(),
       player: {
         gender: player.gender,
+        seed: player.seed,
         pos: [player.pos.x, player.pos.y, player.pos.z],
         yaw: player.yaw,
         camYaw,
@@ -1505,7 +1503,7 @@ function loadSavedGame(data) {
   if (!data) return;
   sfx.ensure();
 
-  selectGender(data.player?.gender === "woman" ? "woman" : "man");
+  selectGender(data.player?.gender === "woman" ? "woman" : "man", data.player?.seed ?? null);
   if (Array.isArray(data.player?.pos) && data.player.pos.length === 3) {
     player.pos.set(data.player.pos[0], data.player.pos[1], data.player.pos[2]);
   }
@@ -1631,7 +1629,7 @@ function loadSavedGame(data) {
 function startFreshNewGame() {
   clearSavedGame();
   sfx.ensure();
-  selectGender(selectedGender);
+  selectGender(selectedGender, null);
   if (world.playerApt?.playerSpawnPos) {
     player.pos.copy(world.playerApt.playerSpawnPos);
     camYaw = Math.PI;
@@ -1694,11 +1692,11 @@ function startFreshNewGame() {
 window.addEventListener("beforeunload", () => saveGame(true));
 
 // ---------------- TITLE SCREEN & PAUSE MENU UI ----------------
-function selectGender(g) {
+function selectGender(g, forcedSeed = null) {
   selectedGender = g;
   dom.pickManBtn.classList.toggle("selected", g === "man");
   dom.pickWomanBtn.classList.toggle("selected", g === "woman");
-  rebuildPlayerRig(g);
+  rebuildPlayerRig(g, forcedSeed);
 }
 
 dom.pickManBtn.addEventListener("click", () => selectGender("man"));

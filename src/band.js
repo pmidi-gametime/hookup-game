@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig } from "./character.js?v=58";
+import { createCharacterRig } from "./character.js?v=60";
 
 // ============================================================================
 // HOOKUP — O'Malley's Dive 3-Piece Live Band (Bari Sax, Electric Guitar, Drums)
@@ -478,7 +478,8 @@ export class LiveBand {
       topColor: 0x1b2d4f, // Sharp midnight-blue jazz suit jacket w/ gold lapel
       bottomColor: 0x191c26,
       shoeColor: 0x15151a,
-      seed: 303
+      seed: 303,
+      noHat: true
     });
     this._addCoolShades(rig);
 

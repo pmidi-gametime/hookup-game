@@ -91,6 +91,13 @@ const G = {
   hairManBun: new THREE.BoxGeometry(0.072, 0.068, 0.072),
   beanieTop: new THREE.BoxGeometry(0.268, 0.105, 0.262),
   beanieRim: new THREE.BoxGeometry(0.282, 0.044, 0.278),
+  spaceBun: new THREE.BoxGeometry(0.088, 0.082, 0.088),
+  sideBraid: new THREE.BoxGeometry(0.066, 0.29, 0.066),
+  pixieSwoop: new THREE.BoxGeometry(0.18, 0.056, 0.15),
+  mohawkRidge: new THREE.BoxGeometry(0.074, 0.095, 0.275),
+  flatTopBlock: new THREE.BoxGeometry(0.248, 0.115, 0.244),
+  capCrown: new THREE.BoxGeometry(0.266, 0.088, 0.262),
+  capBrim: new THREE.BoxGeometry(0.21, 0.022, 0.125),
 
   // Arms & upgraded sculpted hands (wrist cuff + palm + fingers + thumb!)
   upperArm: new THREE.BoxGeometry(0.11, 0.30, 0.11),
@@ -116,8 +123,9 @@ const G = {
 export function createCharacterRig(opts = {}) {
   const gender = opts.gender || "man";
   const isWoman = gender === "woman";
-  const seed = opts.seed ?? Math.floor(Math.random() * 10000);
-  const pick = (arr, offset = 0) => arr[(seed + offset) % arr.length];
+  const seed = opts.seed ?? Math.floor(Math.random() * 100000);
+  const hash = (salt) => (Math.imul(seed + salt * 7919, 2654435761) >>> 0);
+  const pick = (arr, salt = 0) => arr[hash(salt) % arr.length];
 
   const skinColor = opts.skinColor ?? pick(SKIN_TONES, 1);
   const hairColor = opts.hairColor ?? pick(HAIR_COLORS, 3);
@@ -271,8 +279,8 @@ export function createCharacterRig(opts = {}) {
     head.add(mouth);
   }
 
-  // ==================== 10 CLEAN GEOMETRIC NYC HAIRSTYLES (ALWAYS CLEAR OF EYES!) ====================
-  const hairStyle = seed % 5;
+  // ==================== 18 CLEAN GEOMETRIC NYC HAIRSTYLES (9 WOMEN + 9 MEN, ALWAYS CLEAR OF EYES!) ====================
+  const hairStyle = hash(19) % 9;
   const crown = new THREE.Mesh(isWoman ? G.hairCrownF : G.hairCrownM, matHair);
   crown.position.set(0, 0.305, -0.005);
 
@@ -333,7 +341,7 @@ export function createCharacterRig(opts = {}) {
       band.position.set(0, 0.342, -0.035);
       band.rotation.x = Math.PI / 2;
       head.add(band);
-    } else {
+    } else if (hairStyle === 4) {
       // 5. Stylized Curly Halo (framing top & sides cleanly above forehead!)
       head.add(crown);
       const curlCoords = [
@@ -347,6 +355,68 @@ export function createCharacterRig(opts = {}) {
         cb.position.set(cx, cy, cz);
         head.add(cb);
       }
+    } else if (hairStyle === 5) {
+      // 6. Playful Twin Space Buns with Gold Bands!
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.218, -0.125);
+      head.add(back);
+      for (const sgn of [-1, 1]) {
+        const sb = new THREE.Mesh(G.spaceBun, matHair);
+        sb.position.set(sgn * 0.118, 0.365, -0.025);
+        head.add(sb);
+        const band = new THREE.Mesh(G.hairBand, matGold);
+        band.scale.set(0.85, 0.85, 0.85);
+        band.position.set(sgn * 0.112, 0.335, -0.025);
+        band.rotation.x = Math.PI / 2;
+        head.add(band);
+      }
+    } else if (hairStyle === 6) {
+      // 7. Side-Swept Long Braid draped cleanly over one shoulder!
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairBobBack, matHair);
+      back.position.set(0, 0.200, -0.130);
+      head.add(back);
+      const sideSign = hash(23) % 2 === 0 ? 1 : -1;
+      const braid = new THREE.Mesh(G.sideBraid, matHair);
+      braid.position.set(sideSign * 0.142, 0.105, 0.015);
+      braid.rotation.z = sideSign * 0.12;
+      head.add(braid);
+      const tie = new THREE.Mesh(G.hairBand, matGold);
+      tie.scale.set(0.68, 0.68, 0.68);
+      tie.position.set(sideSign * 0.155, -0.015, 0.018);
+      tie.rotation.x = Math.PI / 2;
+      head.add(tie);
+      const bang = new THREE.Mesh(G.hairBang, matHair);
+      bang.position.set(-sideSign * 0.02, 0.272, 0.105);
+      bang.rotation.z = sideSign * 0.12;
+      head.add(bang);
+    } else if (hairStyle === 7) {
+      // 8. Half-Up Half-Down (Long Back Waves + Cute Top Half-Bun!)
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairLongBack, matHair);
+      back.position.set(0, 0.135, -0.138);
+      head.add(back);
+      const halfBun = new THREE.Mesh(G.spaceBun, matHair);
+      halfBun.position.set(0, 0.372, -0.042);
+      head.add(halfBun);
+      const band = new THREE.Mesh(G.hairBand, matGold);
+      band.scale.set(0.85, 0.85, 0.85);
+      band.position.set(0, 0.340, -0.042);
+      band.rotation.x = Math.PI / 2;
+      head.add(band);
+    } else {
+      // 9. Chic Asymmetrical Pixie Cut + Bold Side Swoop!
+      head.add(crown);
+      const swoop = new THREE.Mesh(G.pixieSwoop, matHair);
+      swoop.position.set(0.035, 0.335, 0.045);
+      swoop.rotation.z = -0.18;
+      swoop.rotation.x = -0.10;
+      head.add(swoop);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.scale.set(0.95, 0.78, 0.9);
+      back.position.set(0, 0.228, -0.126);
+      head.add(back);
     }
   } else {
     if (hairStyle === 0) {
@@ -392,9 +462,9 @@ export function createCharacterRig(opts = {}) {
       const knot = new THREE.Mesh(G.hairManBun, matHair);
       knot.position.set(0, 0.278, -0.175);
       head.add(knot);
-    } else {
-      // 5. Neat Short Crop (or stylish Midtown Knit Beanie sitting cleanly ABOVE brows!)
-      if (!isBartender && seed % 2 === 0 && !opts.noHat) {
+    } else if (hairStyle === 4) {
+      // 5. Neat Short Crop (or Midtown Knit Beanie sitting cleanly ABOVE brows!)
+      if (!isBartender && !opts.noHat) {
         const matBeanie = getLambert(pick([0x212430, 0x7a1e28, 0x1e4d3a, 0x3b4861], 11));
         const bTop = new THREE.Mesh(G.beanieTop, matBeanie);
         bTop.position.set(0, 0.322, -0.008);
@@ -407,6 +477,56 @@ export function createCharacterRig(opts = {}) {
         const back = new THREE.Mesh(G.hairBackM, matHair);
         back.scale.set(1, 0.72, 0.9);
         back.position.set(0, 0.242, -0.132);
+        head.add(back);
+      }
+    } else if (hairStyle === 5) {
+      // 6. Bold NYC Mohawk / Fauxhawk!
+      const ridge = new THREE.Mesh(G.mohawkRidge, matHair);
+      ridge.position.set(0, 0.335, -0.01);
+      head.add(ridge);
+      const backTail = new THREE.Mesh(G.mohawkRidge, matHair);
+      backTail.scale.set(0.85, 0.85, 0.45);
+      backTail.position.set(0, 0.245, -0.138);
+      head.add(backTail);
+    } else if (hairStyle === 6) {
+      // 7. Long Rock / Surfer Flow!
+      head.add(crown);
+      const longBack = new THREE.Mesh(G.hairBobBack, matHair);
+      longBack.position.set(0, 0.178, -0.138);
+      head.add(longBack);
+      for (const sgn of [-1, 1]) {
+        const wave = new THREE.Mesh(G.hairBobSide, matHair);
+        wave.position.set(sgn * 0.132, 0.185, -0.025);
+        head.add(wave);
+      }
+    } else if (hairStyle === 7) {
+      // 8. Classic NYC High Flat-Top Fade!
+      const flatTop = new THREE.Mesh(G.flatTopBlock, matHair);
+      flatTop.position.set(0, 0.338, -0.004);
+      head.add(flatTop);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.scale.set(0.96, 0.65, 0.85);
+      back.position.set(0, 0.248, -0.132);
+      head.add(back);
+    } else {
+      // 9. Backwards NYC Baseball Cap (or crisp short buzz if bartender/noHat)
+      if (!isBartender && !opts.noHat) {
+        const matCap = getLambert(pick([0x1b2b4a, 0x8f1d2c, 0x1c1e26, 0x20523c, 0x7a4e1e], 29));
+        const cap = new THREE.Mesh(G.capCrown, matCap);
+        cap.position.set(0, 0.312, -0.005);
+        head.add(cap);
+        const brim = new THREE.Mesh(G.capBrim, matCap);
+        brim.position.set(0, 0.278, -0.175);
+        head.add(brim);
+        const back = new THREE.Mesh(G.hairBackM, matHair);
+        back.scale.set(0.92, 0.55, 0.85);
+        back.position.set(0, 0.215, -0.128);
+        head.add(back);
+      } else {
+        head.add(crown);
+        const back = new THREE.Mesh(G.hairBackM, matHair);
+        back.scale.set(1, 0.68, 0.88);
+        back.position.set(0, 0.244, -0.130);
         head.add(back);
       }
     }
