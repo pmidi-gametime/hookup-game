@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=66";
-import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
+import { ManhattanWorld } from "./world.js?v=70";
+import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=70";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=68";
+import { NPCManager } from "./npcs.js?v=70";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -918,15 +918,16 @@ const player = {
   rig: null
 };
 
-function rebuildPlayerRig(gender, forcedSeed = null) {
+function rebuildPlayerRig(gender, forcedSeed = null, forcedCustom = null) {
   if (player.rig) {
     scene.remove(player.rig.root);
   }
   player.gender = gender;
   const seed = Number.isFinite(forcedSeed) ? forcedSeed : Math.floor(Math.random() * 1000000);
   player.seed = seed;
-  // Randomized 3D character from the selected gender's full pool (hairstyle, hair color, skin, outfit & shoes!)
-  player.rig = createCharacterRig({ gender, seed });
+  player.avatarCustom = (forcedCustom && typeof forcedCustom === "object") ? { ...forcedCustom } : {};
+  // Randomized 3D character from the selected gender's full pool + any per-part Hair/Style/Shoes choices!
+  player.rig = createCharacterRig({ gender, seed, ...player.avatarCustom });
   player.rig.root.position.copy(player.pos);
   scene.add(player.rig.root);
 }
@@ -1839,6 +1840,7 @@ function saveGame(silent = true) {
       player: {
         gender: player.gender,
         seed: player.seed,
+        avatarCustom: player.avatarCustom || {},
         pos: [player.pos.x, player.pos.y, player.pos.z],
         yaw: player.yaw,
         camYaw,
@@ -1908,7 +1910,7 @@ function loadSavedGame(data) {
   if (!data) return;
   sfx.ensure();
 
-  selectGender(data.player?.gender === "woman" ? "woman" : "man", data.player?.seed ?? null);
+  selectGender(data.player?.gender === "woman" ? "woman" : "man", data.player?.seed ?? null, data.player?.avatarCustom || null);
   if (Array.isArray(data.player?.pos) && data.player.pos.length === 3) {
     player.pos.set(data.player.pos[0], data.player.pos[1], data.player.pos[2]);
   }
@@ -2034,10 +2036,10 @@ function loadSavedGame(data) {
   showToast(`💾 Loaded saved game — Welcome back to Day ${currentDay} in Manhattan!`);
 }
 
-function startFreshNewGame(forcedSeed = null) {
+function startFreshNewGame(forcedSeed = null, forcedCustom = null) {
   clearSavedGame();
   sfx.ensure();
-  selectGender(selectedGender, forcedSeed);
+  selectGender(selectedGender, forcedSeed, forcedCustom);
   if (world.playerApt?.playerSpawnPos) {
     player.pos.copy(world.playerApt.playerSpawnPos);
     camYaw = Math.PI;
@@ -2167,6 +2169,7 @@ avatarPreviewCam.lookAt(0, 0.94, 0);
 let avatarPreviewOpen = false;
 let avatarPreviewRig = null;
 let avatarPreviewSeed = Math.floor(Math.random() * 1000000);
+let avatarPreviewCustom = {};
 let avatarPreviewYaw = 0.22;
 let avatarPreviewSpinVel = 0;
 let avatarPreviewPop = 0;
@@ -2184,18 +2187,20 @@ function pickDistinctAvatarSeed(gender, prevApp) {
   return Math.floor(Math.random() * 1000000);
 }
 
-function randomizePreviewAvatar(withSound = false) {
-  const prevApp = avatarPreviewRig?.appearance || null;
+function rebuildPreviewAvatar(withSound = false, resetYaw = true) {
   if (avatarPreviewRig) {
     avatarPreviewScene.remove(avatarPreviewRig.root);
     avatarPreviewRig = null;
   }
-  avatarPreviewSeed = pickDistinctAvatarSeed(selectedGender, prevApp);
-  avatarPreviewRig = createCharacterRig({ gender: selectedGender, seed: avatarPreviewSeed });
+  avatarPreviewRig = createCharacterRig({
+    gender: selectedGender,
+    seed: avatarPreviewSeed,
+    ...avatarPreviewCustom
+  });
   avatarPreviewRig.root.position.set(0, 0, 0);
   avatarPreviewScene.add(avatarPreviewRig.root);
 
-  avatarPreviewYaw = 0.22;
+  if (resetYaw) avatarPreviewYaw = 0.22;
   avatarPreviewSpinVel = 0;
   avatarPreviewPop = withSound ? 0.85 : 0.35;
 
@@ -2203,15 +2208,29 @@ function randomizePreviewAvatar(withSound = false) {
   const gLabel = selectedGender === "woman" ? "WOMAN" : "MAN";
   dom.avatarEyebrow.textContent = `NEW GAME · ${gLabel} AVATAR`;
   dom.avatarTraits.innerHTML = [
-    `<span class="avatar-trait-pill"><b>Hair</b>${app.hairStyleName}</span>`,
-    `<span class="avatar-trait-pill"><b>Style</b>${app.facialHairName}</span>`,
-    `<span class="avatar-trait-pill"><b>Shoes</b>${app.footwearName}</span>`
+    `<button type="button" class="avatar-trait-pill" data-part="hair" title="Click to randomize Hair">🎲 <b>Hair</b>${app.hairStyleName}</button>`,
+    `<button type="button" class="avatar-trait-pill" data-part="style" title="Click to randomize Style &amp; Outfit">🎲 <b>Style</b>${app.facialHairName}</button>`,
+    `<button type="button" class="avatar-trait-pill" data-part="shoes" title="Click to randomize Shoes">🎲 <b>Shoes</b>${app.footwearName}</button>`
   ].join("");
 
   if (withSound) {
     sfx.ensure();
     sfx.playWhoosh(1.35);
   }
+}
+
+function randomizePreviewAvatar(withSound = false) {
+  const prevApp = avatarPreviewRig?.appearance || null;
+  avatarPreviewSeed = pickDistinctAvatarSeed(selectedGender, prevApp);
+  avatarPreviewCustom = {};
+  rebuildPreviewAvatar(withSound, true);
+}
+
+function randomizePreviewPart(part) {
+  const prevApp = avatarPreviewRig?.appearance || null;
+  const patch = randomizeCharacterPart(part, selectedGender, prevApp);
+  avatarPreviewCustom = { ...avatarPreviewCustom, ...patch };
+  rebuildPreviewAvatar(true, false);
 }
 
 function openAvatarPreview() {
@@ -2288,15 +2307,21 @@ dom.avatarPreviewCanvas.addEventListener("pointermove", (e) => {
 dom.avatarPreviewCanvas.addEventListener("pointerup", () => { avatarPreviewDragging = false; });
 dom.avatarPreviewCanvas.addEventListener("pointercancel", () => { avatarPreviewDragging = false; });
 
+dom.avatarTraits.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-part]");
+  if (!btn) return;
+  randomizePreviewPart(btn.dataset.part);
+});
+
 dom.avatarRandomizeBtn.addEventListener("click", () => randomizePreviewAvatar(true));
-dom.avatarContinueBtn.addEventListener("click", () => startFreshNewGame(avatarPreviewSeed));
+dom.avatarContinueBtn.addEventListener("click", () => startFreshNewGame(avatarPreviewSeed, avatarPreviewCustom));
 
 // ---------------- TITLE SCREEN & PAUSE MENU UI ----------------
-function selectGender(g, forcedSeed = null) {
+function selectGender(g, forcedSeed = null, forcedCustom = null) {
   selectedGender = g;
   dom.pickManBtn.classList.toggle("selected", g === "man");
   dom.pickWomanBtn.classList.toggle("selected", g === "woman");
-  rebuildPlayerRig(g, forcedSeed);
+  rebuildPlayerRig(g, forcedSeed, forcedCustom);
 }
 
 dom.pickManBtn.addEventListener("click", () => selectGender("man"));

@@ -16,6 +16,58 @@ const SNEAKER_COLORS_M = [0x1e222e, 0x9e2626, 0x244c7a, 0xe8e8ee, 0x3d2a1c];
 const SHOE_COLORS_F = [0x1d1624, 0xb8245a, 0xd9a84c, 0xf0eff5, 0x5c2626];
 const LIP_COLORS_F = [0xc94a6a, 0xb83254, 0xd96b7e, 0xa8384c, 0xc95b72];
 const MEN_ACCENT_COLORS = [0xdba948, 0xc83e52, 0x48a9c5, 0xe8ebf2, 0x3b8c6e, 0x9b5de5];
+const HAT_COLORS = [0x212430, 0x7a1e28, 0x1e4d3a, 0x3b4861, 0x1b2b4a, 0x8f1d2c, 0x7a4e1e];
+
+export function randomizeCharacterPart(part, gender, prevApp = null) {
+  const isWoman = gender === "woman";
+  const pickRand = (arr, exclude = null) => {
+    const pool = exclude !== null ? arr.filter((x) => x !== exclude) : arr;
+    const src = pool.length ? pool : arr;
+    return src[Math.floor(Math.random() * src.length)];
+  };
+
+  if (part === "hair") {
+    const styles = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const hairStyle = pickRand(styles, prevApp ? prevApp.hairStyle : null);
+    const hairColor = pickRand(HAIR_COLORS, prevApp ? prevApp.hairColor : null);
+    const hatColor = pickRand(HAT_COLORS);
+    return { hairStyle, hairColor, hatColor };
+  }
+
+  if (part === "style") {
+    const topColor = pickRand(isWoman ? TOP_COLORS_F : TOP_COLORS_M, prevApp ? prevApp.topColor : null);
+    const bottomColor = pickRand(BOTTOM_COLORS, prevApp ? prevApp.bottomColor : null);
+    if (isWoman) {
+      const hasEarrings = prevApp ? !prevApp.hasEarrings : Math.random() < 0.6;
+      const lipColor = pickRand(LIP_COLORS_F);
+      return { hasEarrings, lipColor, topColor, bottomColor };
+    }
+    // Men: guarantee a different facial hair style (0 = Clean Shaven, 1 = Trimmed Beard, 2 = Goatee & Stache) + fresh outfit/accent!
+    const prevFh = prevApp ? (prevApp.facialHair === 1 || prevApp.facialHair === 2 ? prevApp.facialHair : 0) : null;
+    const facialHair = pickRand([0, 1, 2], prevFh);
+    const accentColor = pickRand(MEN_ACCENT_COLORS, prevApp ? prevApp.accentColor : null);
+    return { facialHair, topColor, bottomColor, accentColor };
+  }
+
+  if (part === "shoes") {
+    if (isWoman) {
+      // Cycle/randomize across Manhattan Heels, NYC Sneakers, City Boots + fresh shoe color!
+      const prevMode = prevApp ? (prevApp.wearHeels ? "heels" : (prevApp.isSneaker ? "sneaker" : "boot")) : null;
+      const nextMode = pickRand(["heels", "sneaker", "boot"], prevMode);
+      const shoeColor = pickRand(SHOE_COLORS_F, prevApp ? prevApp.shoeColor : null);
+      return {
+        wearHeels: nextMode === "heels",
+        isSneaker: nextMode === "sneaker",
+        shoeColor
+      };
+    }
+    const isSneaker = prevApp ? !prevApp.isSneaker : Math.random() < 0.5;
+    const shoeColor = pickRand(SNEAKER_COLORS_M, prevApp ? prevApp.shoeColor : null);
+    return { wearHeels: false, isSneaker, shoeColor };
+  }
+
+  return {};
+}
 const WOMAN_HAIR_NAMES = [
   "Long Flowing Waves",
   "Sleek High Ponytail",
@@ -163,7 +215,7 @@ export function createCharacterRig(opts = {}) {
   const matTop = getLambert(isBartender ? 0x181a24 : topColor);
   const matBottom = getLambert(bottomColor);
   const matShoe = getLambert(shoeColor);
-  const accentColor = isBartender ? 0xf2f2f2 : pick(MEN_ACCENT_COLORS, 13);
+  const accentColor = opts.accentColor ?? (isBartender ? 0xf2f2f2 : pick(MEN_ACCENT_COLORS, 13));
   const matAccent = getLambert(accentColor);
 
   const root = new THREE.Group();
@@ -221,11 +273,12 @@ export function createCharacterRig(opts = {}) {
   head.add(skull);
 
   // Clean 3D Ears (+ gold hoop earrings on women!)
+  const hasEarrings = isWoman && (typeof opts.hasEarrings === "boolean" ? opts.hasEarrings : (hash(15) % 4 !== 0));
   for (const sgn of [-1, 1]) {
     const ear = new THREE.Mesh(G.ear, matSkin);
     ear.position.set(sgn * (headHalfW + 0.012), 0.165, -0.005);
     head.add(ear);
-    if (isWoman && hash(15) % 4 !== 0) {
+    if (hasEarrings) {
       const hoop = new THREE.Mesh(G.earring, matGold);
       hoop.position.set(sgn * (headHalfW + 0.020), 0.128, 0.004);
       hoop.rotation.y = Math.PI / 2;
@@ -269,9 +322,10 @@ export function createCharacterRig(opts = {}) {
   head.add(nose);
 
   // Clean 3D Mouth / Rosy Lips (+ optional blush on women & trimmed beard/goatee on men)
-  let facialHairName = isWoman ? (hash(15) % 4 !== 0 ? "Gold Hoops" : "Minimalist") : "Clean Shaven";
+  const facialHair = isWoman ? 0 : (Number.isFinite(opts.facialHair) ? opts.facialHair : (hash(17) % 5));
+  let facialHairName = isWoman ? (hasEarrings ? "Gold Hoops" : "Minimalist") : "Clean Shaven";
   if (isWoman) {
-    const matLip = getLambert(pick(LIP_COLORS_F, 2));
+    const matLip = getLambert(opts.lipColor ?? pick(LIP_COLORS_F, 2));
     const lips = new THREE.Mesh(G.lipsF, matLip);
     lips.position.set(0, 0.098, headHalfD + 0.005);
     head.add(lips);
@@ -281,7 +335,6 @@ export function createCharacterRig(opts = {}) {
       head.add(bl);
     }
   } else {
-    const facialHair = hash(17) % 5;
     if (facialHair === 1) {
       facialHairName = "Trimmed Beard";
       // Crisp trimmed NYC beard + mustache
@@ -307,7 +360,7 @@ export function createCharacterRig(opts = {}) {
   }
 
   // ==================== 18 CLEAN GEOMETRIC NYC HAIRSTYLES (9 WOMEN + 9 MEN, ALWAYS CLEAR OF EYES!) ====================
-  const hairStyle = hash(19) % 9;
+  const hairStyle = Number.isFinite(opts.hairStyle) ? (((opts.hairStyle % 9) + 9) % 9) : (hash(19) % 9);
   const crown = new THREE.Mesh(isWoman ? G.hairCrownF : G.hairCrownM, matHair);
   crown.position.set(0, 0.305, -0.005);
 
@@ -492,7 +545,7 @@ export function createCharacterRig(opts = {}) {
     } else if (hairStyle === 4) {
       // 5. Neat Short Crop (or Midtown Knit Beanie sitting cleanly ABOVE brows!)
       if (!isBartender && !opts.noHat) {
-        const matBeanie = getLambert(pick([0x212430, 0x7a1e28, 0x1e4d3a, 0x3b4861], 11));
+        const matBeanie = getLambert(opts.hatColor ?? pick([0x212430, 0x7a1e28, 0x1e4d3a, 0x3b4861], 11));
         const bTop = new THREE.Mesh(G.beanieTop, matBeanie);
         bTop.position.set(0, 0.322, -0.008);
         head.add(bTop);
@@ -538,7 +591,7 @@ export function createCharacterRig(opts = {}) {
     } else {
       // 9. Backwards NYC Baseball Cap (or crisp short buzz if bartender/noHat)
       if (!isBartender && !opts.noHat) {
-        const matCap = getLambert(pick([0x1b2b4a, 0x8f1d2c, 0x1c1e26, 0x20523c, 0x7a4e1e], 29));
+        const matCap = getLambert(opts.hatColor ?? pick([0x1b2b4a, 0x8f1d2c, 0x1c1e26, 0x20523c, 0x7a4e1e], 29));
         const cap = new THREE.Mesh(G.capCrown, matCap);
         cap.position.set(0, 0.312, -0.005);
         head.add(cap);
@@ -606,6 +659,9 @@ export function createCharacterRig(opts = {}) {
   };
 
   // ==================== LEGS + UPGRADED NYC SHOES (SNEAKERS / BOOTS / HEELS!) ====================
+  const wearHeels = isWoman && (typeof opts.wearHeels === "boolean" ? opts.wearHeels : (hash(21) % 3 !== 0));
+  const isSneaker = typeof opts.isSneaker === "boolean" ? opts.isSneaker : (hash(25) % 2 === 0);
+
   const buildLeg = (side) => {
     const sgn = side === "L" ? -1 : 1;
     const hip = new THREE.Group();
@@ -628,7 +684,6 @@ export function createCharacterRig(opts = {}) {
     shoeGroup.position.set(0, -0.40, 0.04);
     knee.add(shoeGroup);
 
-    const wearHeels = isWoman && (hash(21) % 3 !== 0);
     if (wearHeels) {
       // Sleek Manhattan Heels / Dress Pumps
       const vamp = new THREE.Mesh(G.heelFront, matShoe);
@@ -646,7 +701,6 @@ export function createCharacterRig(opts = {}) {
       shoeGroup.add(heel);
     } else {
       // Fresh NYC Sneakers / Leather Boots (rounded toe cap + white/dark midsole + tongue & laces!)
-      const isSneaker = (hash(25) % 2 === 0);
       const upper = new THREE.Mesh(G.shoeUpper, matShoe);
       upper.position.set(0, 0.010, 0.0);
       shoeGroup.add(upper);
@@ -681,9 +735,7 @@ export function createCharacterRig(opts = {}) {
   const legR = buildLeg("R");
 
   const hairStyleName = isWoman ? WOMAN_HAIR_NAMES[hairStyle] : MAN_HAIR_NAMES[hairStyle];
-  const footwearName = (isWoman && (hash(21) % 3 !== 0))
-    ? "Manhattan Heels"
-    : ((hash(25) % 2 === 0) ? "NYC Sneakers" : "City Boots");
+  const footwearName = wearHeels ? "Manhattan Heels" : (isSneaker ? "NYC Sneakers" : "City Boots");
 
   return {
     root,
@@ -703,8 +755,13 @@ export function createCharacterRig(opts = {}) {
       hairColor,
       topColor,
       bottomColor,
+      accentColor,
       shoeColor,
       hairStyle,
+      facialHair,
+      hasEarrings,
+      wearHeels,
+      isSneaker,
       hairStyleName,
       facialHairName,
       footwearName
