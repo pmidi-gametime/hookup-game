@@ -11,6 +11,8 @@ export class SoundFX {
     this.cityVol = 0;
     this.loungeAudio = null;
     this.loungeVol = 0;
+    this.velvetAudio = null;
+    this.velvetVol = 0;
     this.barAudio = null;
     this.barVol = 0;
     this.barSource = null;
@@ -154,6 +156,11 @@ export class SoundFX {
     this._updateSimpleLoop("loungeAudio", "loungeVol", "assets/music/ipanema_daydream.mp3", dt, targetVol, 3.0);
   }
 
+  // Looping funky lounge groove inside The Velvet Tap (with soft street-doorway fade bleed!)
+  updateVelvetMusic(dt, targetVol) {
+    this._updateSimpleLoop("velvetAudio", "velvetVol", "assets/music/velvet_tap_loop.mp3", dt, targetVol, 3.5);
+  }
+
   ensure() {
     if (this.muted) return null;
     if (!this.ctx) {
@@ -170,7 +177,7 @@ export class SoundFX {
   setMuted(m) {
     this.muted = !!m;
     if (this.muted) {
-      for (const a of [this.cafeAudio, this.cityAudio, this.loungeAudio]) {
+      for (const a of [this.cafeAudio, this.cityAudio, this.loungeAudio, this.velvetAudio]) {
         if (a && !a.paused) {
           a.volume = 0;
           a.pause();

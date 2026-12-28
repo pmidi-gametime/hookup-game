@@ -4,7 +4,7 @@ import { createCharacterRig, animateCharacterRig } from "./character.js?v=60";
 import { TrafficSystem } from "./traffic.js?v=50";
 import { NPCManager } from "./npcs.js?v=60";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
-import { SoundFX } from "./audio.js?v=57";
+import { SoundFX } from "./audio.js?v=61";
 import { HookupMinigame } from "./minigame.js?v=55";
 import { CourtingSystem } from "./courting.js?v=59";
 import { RelationshipSystem } from "./relationship.js?v=46";
@@ -3129,6 +3129,18 @@ function loop(now) {
         if (dDoor < 7.5) barVol = 0.20 * (1 - dDoor / 7.5);
       }
       sfx.updateBarMusic(rawDt, barVol);
+
+      // Loop funky cocktail-lounge groove inside The Velvet Tap (with warm street bleed outside!)
+      const velvetB = world.buildings.find((x) => x.barId === "velvet");
+      const inVelvet = player.location?.building?.barId === "velvet" && player.location.floor === "ground";
+      let velvetVol = 0;
+      if (inVelvet) {
+        velvetVol = 0.62;
+      } else if (velvetB && player.pos.y < 2.0) {
+        const dDoor = player.pos.distanceTo(velvetB.doorPos);
+        if (dDoor < 7.0) velvetVol = 0.18 * (1 - dDoor / 7.0);
+      }
+      sfx.updateVelvetMusic(rawDt, velvetVol);
 
       // 1. Outdoor NYC street & rooftop ambience (city_sounds.mp3) anytime player is outside!
       const locB = player.location?.building;
