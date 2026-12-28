@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig } from "./character.js?v=56";
+import { createCharacterRig } from "./character.js?v=58";
 
 // ============================================================================
 // HOOKUP — O'Malley's Dive 3-Piece Live Band (Bari Sax, Electric Guitar, Drums)
@@ -146,9 +146,9 @@ export class LiveBand {
   }
 
   _addCoolShades(rig) {
-    // Classic dark jazz/blues sunglasses proud of skull eyes
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.04), this.matShades);
-    frame.position.set(0, 0.215, 0.135);
+    // Classic dark jazz/blues sunglasses sitting cleanly across the eyes
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.058, 0.032), this.matShades);
+    frame.position.set(0, 0.184, 0.132);
     rig.head.add(frame);
   }
 
@@ -484,13 +484,13 @@ export class LiveBand {
 
     // Classic jazz fedora / trilby hat on the Bari Sax player!
     const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 12), this.matBlack);
-    hatBrim.position.set(0, 0.37, 0);
+    hatBrim.position.set(0, 0.34, 0);
     rig.head.add(hatBrim);
     const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.13, 10), this.matBlack);
-    hatCrown.position.set(0, 0.44, 0);
+    hatCrown.position.set(0, 0.41, 0);
     rig.head.add(hatCrown);
     const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.162, 0.03, 10), this.matBrass);
-    hatBand.position.set(0, 0.395, 0);
+    hatBand.position.set(0, 0.365, 0);
     rig.head.add(hatBand);
 
     const basePos = new THREE.Vector3(2.15, 0, 0.55);

@@ -14,8 +14,7 @@ const TOP_COLORS_F = [0xc92c6d, 0x2b6cb0, 0x22232e, 0x9b2c2c, 0x2d8a68, 0xd48b28
 const BOTTOM_COLORS = [0x1e2538, 0x2b2d36, 0x3f4a61, 0x45352b, 0x1a1a22];
 const SNEAKER_COLORS_M = [0x1e222e, 0x9e2626, 0x244c7a, 0xe8e8ee, 0x3d2a1c];
 const SHOE_COLORS_F = [0x1d1624, 0xb8245a, 0xd9a84c, 0xf0eff5, 0x5c2626];
-const IRIS_COLORS = ["#2b5c8f", "#4a3322", "#2e6b48", "#3b3f52", "#6e4c2a"];
-const LIP_COLORS_F = ["#c94a6a", "#b83254", "#d96b7e", "#a8384c", "#c95b72"];
+const LIP_COLORS_F = [0xc94a6a, 0xb83254, 0xd96b7e, 0xa8384c, 0xc95b72];
 
 const matPool = new Map();
 function getLambert(color) {
@@ -26,187 +25,24 @@ function getLambert(color) {
   }
   return m;
 }
+function shadeInt(hex, factor) {
+  const r = Math.min(255, Math.max(0, Math.round(((hex >> 16) & 255) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((hex >> 8) & 255) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((hex & 255) * factor)));
+  return (r << 16) | (g << 8) | b;
+}
+
+const matEyeWhite = new THREE.MeshBasicMaterial({ color: 0xf8fbff });
+const matEyePupil = new THREE.MeshBasicMaterial({ color: 0x11131a });
+const matEyeGlint = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const matMouthM = new THREE.MeshLambertMaterial({ color: 0x5c2c22 });
+const matBlushF = new THREE.MeshLambertMaterial({ color: 0xe6849a });
 const matGold = new THREE.MeshLambertMaterial({ color: 0xefd06b, emissive: 0x523b08, emissiveIntensity: 0.25 });
 const matSoleWhite = getLambert(0xf0f2f7);
 const matSoleDark = getLambert(0x161820);
 const matLace = getLambert(0xe2e6f0);
 
-function hexToCss(num) {
-  return "#" + (num >>> 0).toString(16).padStart(6, "0");
-}
-
-function shadeHex(num, factor) {
-  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
-  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
-  const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
-  return `rgb(${r},${g},${b})`;
-}
-
-// Cached expressive stylized face textures (zero per-NPC canvas duplication!)
-const faceMatCache = new Map();
-function getFaceMaterial(skinColor, hairColor, isWoman, variant) {
-  const key = `${skinColor}|${hairColor}|${isWoman ? "F" : "M"}|${variant}`;
-  let m = faceMatCache.get(key);
-  if (m) return m;
-
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext("2d");
-
-  // Transparent background so the curved face overlay blends seamlessly onto the sculpted 3D head!
-  ctx.clearRect(0, 0, 128, 128);
-
-  const hairCss = hexToCss(hairColor);
-  const irisCss = IRIS_COLORS[variant % IRIS_COLORS.length];
-  const hasBeard = !isWoman && (variant % 3 === 1);
-  const hasGoatee = !isWoman && (variant % 3 === 2);
-
-  // Subtle warm cheek blush
-  ctx.fillStyle = isWoman ? "rgba(235, 92, 128, 0.24)" : "rgba(215, 110, 95, 0.12)";
-  ctx.beginPath();
-  ctx.ellipse(29, 76, 13, 8, 0, 0, Math.PI * 2);
-  ctx.ellipse(99, 76, 13, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Expressive eyebrows matching hair color
-  ctx.strokeStyle = hairCss;
-  ctx.lineCap = "round";
-  ctx.lineWidth = isWoman ? 4.2 : 6.0;
-  const browTilt = (variant % 2 === 0) ? 1.5 : -1.0;
-  // Left brow
-  ctx.beginPath();
-  ctx.moveTo(24, 38 - browTilt);
-  ctx.quadraticCurveTo(40, 32, 54, 38 + browTilt);
-  ctx.stroke();
-  // Right brow
-  ctx.beginPath();
-  ctx.moveTo(74, 38 + browTilt);
-  ctx.quadraticCurveTo(88, 32, 104, 38 - browTilt);
-  ctx.stroke();
-
-  // Crisp stylized eyes (white sclera, colored iris, dark pupil, bright catchlight, upper lid/lashes!)
-  for (const [ex, side] of [[40, -1], [88, 1]]) {
-    // Sclera
-    ctx.fillStyle = "#f9fbff";
-    ctx.beginPath();
-    ctx.ellipse(ex, 56, 12.5, isWoman ? 10.5 : 9.0, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Colored Iris
-    ctx.fillStyle = irisCss;
-    ctx.beginPath();
-    ctx.arc(ex, 56, 6.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dark Pupil
-    ctx.fillStyle = "#10121a";
-    ctx.beginPath();
-    ctx.arc(ex, 56, 4.0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Specular catchlight sparkle!
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(ex - 2.3, 53.2, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Upper eyelid & subtle lash wing for women
-    ctx.strokeStyle = "#141620";
-    ctx.lineWidth = isWoman ? 3.4 : 2.6;
-    ctx.beginPath();
-    ctx.arc(ex, 57, 12.5, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.stroke();
-    if (isWoman) {
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(ex + side * 11, 51);
-      ctx.lineTo(ex + side * 16, 46);
-      ctx.stroke();
-    }
-  }
-
-  // Subtle nose bridge shadow (3D nose sits right over this!)
-  ctx.fillStyle = shadeHex(skinColor, 0.80);
-  ctx.beginPath();
-  ctx.ellipse(64, 76, 5.5, 3.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Optional NYC trimmed beard or goatee on men
-  if (hasBeard) {
-    ctx.fillStyle = hairCss;
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.moveTo(22, 82);
-    ctx.quadraticCurveTo(28, 118, 64, 122);
-    ctx.quadraticCurveTo(100, 118, 106, 82);
-    ctx.lineTo(94, 86);
-    ctx.quadraticCurveTo(64, 108, 34, 86);
-    ctx.closePath();
-    ctx.fill();
-    // Mustache
-    ctx.beginPath();
-    ctx.ellipse(64, 88, 18, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1.0;
-  } else if (hasGoatee) {
-    ctx.fillStyle = hairCss;
-    ctx.globalAlpha = 0.74;
-    ctx.beginPath();
-    ctx.ellipse(64, 106, 15, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(64, 88, 14, 3.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1.0;
-  }
-
-  // Expressive mouth / lips
-  if (isWoman) {
-    const lipCss = LIP_COLORS_F[variant % LIP_COLORS_F.length];
-    ctx.fillStyle = lipCss;
-    ctx.beginPath();
-    ctx.moveTo(47, 96);
-    ctx.quadraticCurveTo(56, 90, 64, 93);
-    ctx.quadraticCurveTo(72, 90, 81, 96);
-    ctx.quadraticCurveTo(64, 108, 47, 96);
-    ctx.fill();
-    // Glossy lip highlight
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.beginPath();
-    ctx.ellipse(64, 99, 7, 2.0, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.strokeStyle = "#4d231c";
-    ctx.lineWidth = 4.2;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    if (variant % 2 === 0) {
-      // Confident smile
-      ctx.moveTo(48, 96);
-      ctx.quadraticCurveTo(64, 105, 80, 95);
-    } else {
-      // Cheeky NYC smirk
-      ctx.moveTo(50, 97);
-      ctx.quadraticCurveTo(66, 101, 81, 92);
-    }
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  m = new THREE.MeshLambertMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1
-  });
-  faceMatCache.set(key, m);
-  return m;
-}
-
-// Shared limb, sculpted head, hairstyle, hand & shoe geometries (zero duplicate GPU buffers!)
+// Shared stylized low-poly arcade geometries (cohesive with body, ultra-low draw calls!)
 const G = {
   pelvisM: new THREE.BoxGeometry(0.38, 0.18, 0.22),
   pelvisF: new THREE.BoxGeometry(0.36, 0.18, 0.22),
@@ -216,34 +52,45 @@ const G = {
   skirt: new THREE.CylinderGeometry(0.18, 0.24, 0.24, 7),
   lapel: new THREE.BoxGeometry(0.14, 0.42, 0.03),
 
-  // Sculpted head + neck + ears + 3D nose + curved face plate
-  neck: new THREE.CylinderGeometry(0.058, 0.068, 0.12, 8),
-  headCranium: new THREE.SphereGeometry(0.138, 12, 10),
-  headJawM: new THREE.CylinderGeometry(0.118, 0.098, 0.125, 10),
-  headJawF: new THREE.CylinderGeometry(0.112, 0.084, 0.118, 10),
-  facePlate: new THREE.CylinderGeometry(0.134, 0.116, 0.175, 10, 1, true, -Math.PI * 0.34, Math.PI * 0.68),
-  ear: new THREE.SphereGeometry(0.032, 6, 6),
-  earring: new THREE.TorusGeometry(0.022, 0.005, 5, 10),
-  noseM: new THREE.ConeGeometry(0.024, 0.052, 5),
-  noseF: new THREE.ConeGeometry(0.019, 0.042, 5),
+  // Crisp cohesive stylized head + short neck + sculpted 3D facial features
+  neck: new THREE.CylinderGeometry(0.056, 0.064, 0.065, 8),
+  headM: new THREE.BoxGeometry(0.245, 0.26, 0.24),
+  headF: new THREE.BoxGeometry(0.228, 0.248, 0.228),
+  ear: new THREE.BoxGeometry(0.032, 0.062, 0.042),
+  earring: new THREE.TorusGeometry(0.018, 0.005, 5, 10),
+  eyeWhite: new THREE.BoxGeometry(0.048, 0.036, 0.010),
+  eyePupil: new THREE.BoxGeometry(0.025, 0.028, 0.012),
+  eyeGlint: new THREE.BoxGeometry(0.010, 0.010, 0.012),
+  lashWing: new THREE.BoxGeometry(0.018, 0.010, 0.010),
+  browM: new THREE.BoxGeometry(0.056, 0.016, 0.014),
+  browF: new THREE.BoxGeometry(0.050, 0.012, 0.012),
+  noseM: new THREE.BoxGeometry(0.028, 0.040, 0.024),
+  noseF: new THREE.BoxGeometry(0.022, 0.032, 0.020),
+  mouthM: new THREE.BoxGeometry(0.066, 0.015, 0.012),
+  lipsF: new THREE.BoxGeometry(0.062, 0.022, 0.014),
+  blush: new THREE.BoxGeometry(0.034, 0.016, 0.008),
+  beardChin: new THREE.BoxGeometry(0.252, 0.072, 0.062),
+  mustache: new THREE.BoxGeometry(0.088, 0.018, 0.016),
+  goatee: new THREE.BoxGeometry(0.076, 0.046, 0.020),
 
-  // Varied stylized NYC hair shapes
-  hairCap: new THREE.SphereGeometry(0.148, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.58),
-  hairBangSwept: new THREE.BoxGeometry(0.24, 0.062, 0.09),
-  hairLongBack: new THREE.BoxGeometry(0.27, 0.36, 0.10),
-  hairSideLock: new THREE.CylinderGeometry(0.042, 0.034, 0.28, 7),
-  hairBobSide: new THREE.BoxGeometry(0.075, 0.22, 0.18),
-  hairBobBack: new THREE.BoxGeometry(0.27, 0.22, 0.10),
-  hairBun: new THREE.SphereGeometry(0.088, 10, 8),
-  hairBand: new THREE.TorusGeometry(0.055, 0.012, 5, 10),
-  hairPonytail: new THREE.ConeGeometry(0.072, 0.30, 8),
-  hairCurlPuff: new THREE.DodecahedronGeometry(0.095, 0),
-  hairQuiff: new THREE.BoxGeometry(0.19, 0.088, 0.22),
-  hairSideTrim: new THREE.BoxGeometry(0.045, 0.12, 0.18),
-  hairBackShort: new THREE.BoxGeometry(0.24, 0.14, 0.07),
-  hairManBun: new THREE.SphereGeometry(0.058, 8, 6),
-  beanieCap: new THREE.SphereGeometry(0.154, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.56),
-  beanieCuff: new THREE.TorusGeometry(0.144, 0.026, 6, 14),
+  // Crisp stylized hairstyles (sit cleanly ABOVE brows/eyes — never cover the face!)
+  hairCrownM: new THREE.BoxGeometry(0.268, 0.074, 0.266),
+  hairCrownF: new THREE.BoxGeometry(0.252, 0.072, 0.252),
+  hairBang: new THREE.BoxGeometry(0.19, 0.036, 0.042),
+  hairLongBack: new THREE.BoxGeometry(0.258, 0.35, 0.085),
+  hairSidePanel: new THREE.BoxGeometry(0.048, 0.26, 0.12),
+  hairBobSide: new THREE.BoxGeometry(0.048, 0.19, 0.15),
+  hairBobBack: new THREE.BoxGeometry(0.258, 0.21, 0.085),
+  hairBun: new THREE.BoxGeometry(0.115, 0.095, 0.115),
+  hairBand: new THREE.TorusGeometry(0.052, 0.012, 5, 10),
+  hairPonytail: new THREE.BoxGeometry(0.092, 0.24, 0.085),
+  hairCurlBlock: new THREE.BoxGeometry(0.095, 0.085, 0.095),
+  hairQuiff: new THREE.BoxGeometry(0.19, 0.062, 0.14),
+  hairSideFade: new THREE.BoxGeometry(0.032, 0.095, 0.18),
+  hairBackM: new THREE.BoxGeometry(0.252, 0.145, 0.062),
+  hairManBun: new THREE.BoxGeometry(0.072, 0.068, 0.072),
+  beanieTop: new THREE.BoxGeometry(0.268, 0.105, 0.262),
+  beanieRim: new THREE.BoxGeometry(0.282, 0.044, 0.278),
 
   // Arms & upgraded sculpted hands (wrist cuff + palm + fingers + thumb!)
   upperArm: new THREE.BoxGeometry(0.11, 0.30, 0.11),
@@ -280,6 +127,7 @@ export function createCharacterRig(opts = {}) {
   const isBartender = !!opts.isBartender;
 
   const matSkin = getLambert(skinColor);
+  const matNose = getLambert(shadeInt(skinColor, 0.90));
   const matHair = getLambert(hairColor);
   const matTop = getLambert(isBartender ? 0x181a24 : topColor);
   const matBottom = getLambert(bottomColor);
@@ -322,195 +170,243 @@ export function createCharacterRig(opts = {}) {
     torso.add(lapel);
   }
 
-  // ==================== SCULPTED HEAD, NECK, FACE & HAIRSTYLE ====================
+  // ==================== CLEAN COHESIVE HEAD, 3D FACE & HAIRSTYLE ====================
   const head = new THREE.Group();
-  head.position.y = chestH + 0.04;
+  head.position.y = chestH + 0.015;
   torso.add(head);
 
-  // Smooth cylindrical neck connecting torso collar to head
+  const headHalfD = isWoman ? 0.114 : 0.120;
+  const headHalfW = isWoman ? 0.114 : 0.1225;
+
+  // Short sturdy neck connecting torso cleanly to chin
   const neck = new THREE.Mesh(G.neck, matSkin);
-  neck.position.set(0, 0.035, 0);
+  neck.position.set(0, 0.026, 0);
   head.add(neck);
 
-  // Sculpted rounded cranium + tapered jawline
-  const cranium = new THREE.Mesh(G.headCranium, matSkin);
-  cranium.position.set(0, 0.225, 0);
-  cranium.scale.set(0.96, 1.04, 0.98);
-  head.add(cranium);
+  // Stylized geometric head (matches body silhouette cleanly!)
+  const skull = new THREE.Mesh(isWoman ? G.headF : G.headM, matSkin);
+  skull.position.set(0, 0.168, 0);
+  head.add(skull);
 
-  const jaw = new THREE.Mesh(isWoman ? G.headJawF : G.headJawM, matSkin);
-  jaw.position.set(0, 0.148, 0.008);
-  head.add(jaw);
-
-  // Expressive curved front face texture (eyes, iris, catchlights, brows, lips, optional facial hair!)
-  const faceVariant = seed % 6;
-  const faceMesh = new THREE.Mesh(G.facePlate, getFaceMaterial(skinColor, hairColor, isWoman, faceVariant));
-  faceMesh.position.set(0, 0.195, 0.008);
-  head.add(faceMesh);
-
-  // Subtle 3D nose protruding cleanly on front face
-  const nose = new THREE.Mesh(isWoman ? G.noseF : G.noseM, matSkin);
-  nose.rotation.x = Math.PI * 0.42;
-  nose.position.set(0, 0.184, 0.132);
-  head.add(nose);
-
-  // Left & Right Ears (+ optional gold hoop earrings on women!)
+  // Clean 3D Ears (+ gold hoop earrings on women!)
   for (const sgn of [-1, 1]) {
     const ear = new THREE.Mesh(G.ear, matSkin);
-    ear.scale.set(0.55, 1.05, 0.78);
-    ear.position.set(sgn * 0.128, 0.195, -0.005);
+    ear.position.set(sgn * (headHalfW + 0.012), 0.165, -0.005);
     head.add(ear);
-    if (isWoman && seed % 5 !== 0) {
+    if (isWoman && seed % 4 !== 0) {
       const hoop = new THREE.Mesh(G.earring, matGold);
-      hoop.position.set(sgn * 0.136, 0.158, 0.005);
+      hoop.position.set(sgn * (headHalfW + 0.020), 0.128, 0.004);
       hoop.rotation.y = Math.PI / 2;
       head.add(hoop);
     }
   }
 
-  // Varied NYC Hairstyles (5 distinct styles for women, 5 for men; crown sits below y=0.36 so fedoras still fit cleanly!)
+  // Crisp 3D Eyes (sclera + dark pupil + white sparkle glint + subtle lashes for women)
+  const eyeY = 0.184;
+  const eyeX = isWoman ? 0.050 : 0.054;
+  for (const sgn of [-1, 1]) {
+    const ew = new THREE.Mesh(G.eyeWhite, matEyeWhite);
+    ew.position.set(sgn * eyeX, eyeY, headHalfD + 0.004);
+    head.add(ew);
+
+    const ep = new THREE.Mesh(G.eyePupil, matEyePupil);
+    ep.position.set(sgn * eyeX, eyeY - 0.001, headHalfD + 0.007);
+    head.add(ep);
+
+    const eg = new THREE.Mesh(G.eyeGlint, matEyeGlint);
+    eg.position.set(sgn * eyeX - 0.007, eyeY + 0.007, headHalfD + 0.010);
+    head.add(eg);
+
+    if (isWoman) {
+      const lash = new THREE.Mesh(G.lashWing, matEyePupil);
+      lash.position.set(sgn * (eyeX + 0.026), eyeY + 0.014, headHalfD + 0.006);
+      lash.rotation.z = sgn * 0.25;
+      head.add(lash);
+    }
+
+    // Eyebrows cleanly above eyes (never overlapped by hair!)
+    const brow = new THREE.Mesh(isWoman ? G.browF : G.browM, matHair);
+    brow.position.set(sgn * eyeX, eyeY + 0.036, headHalfD + 0.007);
+    brow.rotation.z = sgn * (seed % 2 === 0 ? -0.08 : 0.05);
+    head.add(brow);
+  }
+
+  // Subtle 3D Nose
+  const nose = new THREE.Mesh(isWoman ? G.noseF : G.noseM, matNose);
+  nose.position.set(0, 0.148, headHalfD + 0.011);
+  head.add(nose);
+
+  // Clean 3D Mouth / Rosy Lips (+ optional blush on women & trimmed beard/goatee on men)
+  if (isWoman) {
+    const matLip = getLambert(pick(LIP_COLORS_F, 2));
+    const lips = new THREE.Mesh(G.lipsF, matLip);
+    lips.position.set(0, 0.098, headHalfD + 0.005);
+    head.add(lips);
+    for (const sgn of [-1, 1]) {
+      const bl = new THREE.Mesh(G.blush, matBlushF);
+      bl.position.set(sgn * 0.068, 0.138, headHalfD + 0.002);
+      head.add(bl);
+    }
+  } else {
+    const facialHair = seed % 5;
+    if (facialHair === 1) {
+      // Crisp trimmed NYC beard + mustache
+      const beard = new THREE.Mesh(G.beardChin, matHair);
+      beard.position.set(0, 0.072, headHalfD - 0.020);
+      head.add(beard);
+      const stache = new THREE.Mesh(G.mustache, matHair);
+      stache.position.set(0, 0.114, headHalfD + 0.008);
+      head.add(stache);
+    } else if (facialHair === 2) {
+      // Neat goatee + mustache
+      const goatee = new THREE.Mesh(G.goatee, matHair);
+      goatee.position.set(0, 0.084, headHalfD + 0.005);
+      head.add(goatee);
+      const stache = new THREE.Mesh(G.mustache, matHair);
+      stache.position.set(0, 0.116, headHalfD + 0.008);
+      head.add(stache);
+    }
+    const mouth = new THREE.Mesh(G.mouthM, matMouthM);
+    mouth.position.set(0, 0.098, headHalfD + 0.009);
+    head.add(mouth);
+  }
+
+  // ==================== 10 CLEAN GEOMETRIC NYC HAIRSTYLES (ALWAYS CLEAR OF EYES!) ====================
   const hairStyle = seed % 5;
-  const hairCap = new THREE.Mesh(G.hairCap, matHair);
-  hairCap.position.set(0, 0.232, -0.008);
-  hairCap.scale.set(0.98, 0.96, 1.01);
+  const crown = new THREE.Mesh(isWoman ? G.hairCrownF : G.hairCrownM, matHair);
+  crown.position.set(0, 0.305, -0.005);
 
   if (isWoman) {
     if (hairStyle === 0) {
-      // 1. Long Flowing Manhattan Waves + Side-Swept Bangs + Framing Locks
-      head.add(hairCap);
+      // 1. Long Flowing Waves + High Side-Swept Bangs
+      head.add(crown);
       const back = new THREE.Mesh(G.hairLongBack, matHair);
-      back.position.set(0, 0.11, -0.118);
+      back.position.set(0, 0.135, -0.138);
       head.add(back);
       for (const sgn of [-1, 1]) {
-        const lock = new THREE.Mesh(G.hairSideLock, matHair);
-        lock.position.set(sgn * 0.122, 0.12, 0.02);
-        lock.rotation.z = sgn * 0.08;
-        head.add(lock);
+        const panel = new THREE.Mesh(G.hairSidePanel, matHair);
+        panel.position.set(sgn * 0.124, 0.155, -0.032);
+        head.add(panel);
       }
-      const bang = new THREE.Mesh(G.hairBangSwept, matHair);
-      bang.position.set(0.015, 0.305, 0.082);
-      bang.rotation.z = -0.14;
+      const bang = new THREE.Mesh(G.hairBang, matHair);
+      bang.position.set(0.018, 0.270, 0.106);
+      bang.rotation.z = -0.10;
       head.add(bang);
     } else if (hairStyle === 1) {
-      // 2. Sleek High Ponytail with Gold Hair Band
-      head.add(hairCap);
-      const band = new THREE.Mesh(G.hairBand, matGold);
-      band.position.set(0, 0.285, -0.145);
-      band.rotation.x = 0.55;
-      head.add(band);
+      // 2. Sleek High Ponytail with Gold Hair Tie
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.215, -0.125);
+      head.add(back);
+      const tie = new THREE.Mesh(G.hairBand, matGold);
+      tie.position.set(0, 0.265, -0.155);
+      tie.rotation.x = 0.5;
+      head.add(tie);
       const pony = new THREE.Mesh(G.hairPonytail, matHair);
-      pony.position.set(0, 0.17, -0.215);
-      pony.rotation.x = -0.35;
+      pony.position.set(0, 0.170, -0.205);
+      pony.rotation.x = -0.28;
       head.add(pony);
-      const bang = new THREE.Mesh(G.hairBangSwept, matHair);
-      bang.position.set(-0.015, 0.302, 0.08);
-      bang.rotation.z = 0.10;
-      head.add(bang);
     } else if (hairStyle === 2) {
       // 3. Chic SoHo Jawline Bob
-      head.add(hairCap);
+      head.add(crown);
       const bobBack = new THREE.Mesh(G.hairBobBack, matHair);
-      bobBack.position.set(0, 0.17, -0.112);
+      bobBack.position.set(0, 0.190, -0.134);
       head.add(bobBack);
       for (const sgn of [-1, 1]) {
         const side = new THREE.Mesh(G.hairBobSide, matHair);
-        side.position.set(sgn * 0.125, 0.18, -0.015);
+        side.position.set(sgn * 0.124, 0.195, -0.025);
         head.add(side);
       }
-      const fringe = new THREE.Mesh(G.hairBangSwept, matHair);
-      fringe.position.set(0, 0.305, 0.085);
-      head.add(fringe);
+      const bang = new THREE.Mesh(G.hairBang, matHair);
+      bang.position.set(0, 0.272, 0.105);
+      head.add(bang);
     } else if (hairStyle === 3) {
       // 4. Glamorous High Top Bun with Gold Band
-      head.add(hairCap);
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.215, -0.125);
+      head.add(back);
       const bun = new THREE.Mesh(G.hairBun, matHair);
-      bun.position.set(0, 0.405, -0.045);
+      bun.position.set(0, 0.375, -0.035);
       head.add(bun);
       const band = new THREE.Mesh(G.hairBand, matGold);
-      band.position.set(0, 0.365, -0.045);
+      band.position.set(0, 0.342, -0.035);
       band.rotation.x = Math.PI / 2;
       head.add(band);
-      for (const sgn of [-1, 1]) {
-        const wisp = new THREE.Mesh(G.hairSideLock, matHair);
-        wisp.scale.set(0.55, 0.55, 0.55);
-        wisp.position.set(sgn * 0.118, 0.19, 0.052);
-        head.add(wisp);
-      }
     } else {
-      // 5. Voluminous Midtown Curls / Halo Afro
-      head.add(hairCap);
-      const puffOffsets = [
-        [0, 0.34, -0.02], [-0.11, 0.30, -0.02], [0.11, 0.30, -0.02],
-        [-0.14, 0.21, -0.04], [0.14, 0.21, -0.04], [0, 0.25, -0.13],
-        [-0.09, 0.17, -0.11], [0.09, 0.17, -0.11]
+      // 5. Stylized Curly Halo (framing top & sides cleanly above forehead!)
+      head.add(crown);
+      const curlCoords = [
+        [0, 0.352, -0.01], [-0.095, 0.335, -0.02], [0.095, 0.335, -0.02],
+        [-0.135, 0.245, -0.045], [0.135, 0.245, -0.045],
+        [-0.130, 0.165, -0.065], [0.130, 0.165, -0.065],
+        [0, 0.220, -0.145], [0, 0.145, -0.142]
       ];
-      for (const [px, py, pz] of puffOffsets) {
-        const puff = new THREE.Mesh(G.hairCurlPuff, matHair);
-        puff.position.set(px, py, pz);
-        head.add(puff);
+      for (const [cx, cy, cz] of curlCoords) {
+        const cb = new THREE.Mesh(G.hairCurlBlock, matHair);
+        cb.position.set(cx, cy, cz);
+        head.add(cb);
       }
     }
   } else {
     if (hairStyle === 0) {
       // 1. Classic NYC Fade + Swept Quiff
-      head.add(hairCap);
+      head.add(crown);
       const quiff = new THREE.Mesh(G.hairQuiff, matHair);
-      quiff.position.set(0, 0.348, 0.032);
-      quiff.rotation.x = -0.18;
+      quiff.position.set(0, 0.342, 0.045);
+      quiff.rotation.x = -0.16;
       head.add(quiff);
-      const back = new THREE.Mesh(G.hairBackShort, matHair);
-      back.position.set(0, 0.225, -0.122);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.222, -0.136);
       head.add(back);
     } else if (hairStyle === 1) {
       // 2. Slick Midtown Side-Part
-      head.add(hairCap);
-      const partTop = new THREE.Mesh(G.hairQuiff, matHair);
-      partTop.scale.set(1.08, 0.72, 1.04);
-      partTop.position.set(0.015, 0.335, 0.005);
-      partTop.rotation.z = -0.12;
-      head.add(partTop);
+      head.add(crown);
       for (const sgn of [-1, 1]) {
-        const side = new THREE.Mesh(G.hairSideTrim, matHair);
-        side.position.set(sgn * 0.126, 0.24, -0.025);
+        const side = new THREE.Mesh(G.hairSideFade, matHair);
+        side.position.set(sgn * 0.128, 0.252, -0.028);
         head.add(side);
       }
-      const back = new THREE.Mesh(G.hairBackShort, matHair);
-      back.position.set(0, 0.22, -0.122);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.222, -0.136);
       head.add(back);
     } else if (hairStyle === 2) {
-      // 3. Textured Curly Crown Fade
-      head.add(hairCap);
-      for (const [px, py, pz] of [[0, 0.345, 0.02], [-0.075, 0.33, -0.01], [0.075, 0.33, -0.01], [0, 0.32, -0.08]]) {
-        const puff = new THREE.Mesh(G.hairCurlPuff, matHair);
-        puff.scale.set(0.82, 0.68, 0.82);
-        puff.position.set(px, py, pz);
-        head.add(puff);
+      // 3. Short Textured Curly Top + Fade
+      head.add(crown);
+      for (const [cx, cy, cz] of [[0, 0.348, 0.02], [-0.075, 0.342, -0.015], [0.075, 0.342, -0.015], [0, 0.338, -0.075]]) {
+        const cb = new THREE.Mesh(G.hairCurlBlock, matHair);
+        cb.scale.set(0.82, 0.62, 0.82);
+        cb.position.set(cx, cy, cz);
+        head.add(cb);
       }
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.scale.set(1, 0.75, 1);
+      back.position.set(0, 0.238, -0.134);
+      head.add(back);
     } else if (hairStyle === 3) {
-      // 4. Swept Flow + Small Man-Bun
-      head.add(hairCap);
-      const back = new THREE.Mesh(G.hairBackShort, matHair);
-      back.position.set(0, 0.23, -0.12);
+      // 4. Swept Crown + Small Man-Bun
+      head.add(crown);
+      const back = new THREE.Mesh(G.hairBackM, matHair);
+      back.position.set(0, 0.225, -0.136);
       head.add(back);
       const knot = new THREE.Mesh(G.hairManBun, matHair);
-      knot.position.set(0, 0.29, -0.165);
+      knot.position.set(0, 0.278, -0.175);
       head.add(knot);
     } else {
-      // 5. Crisp Buzz Fade (or stylish Midtown Beanie on non-bartender street men!)
+      // 5. Neat Short Crop (or stylish Midtown Knit Beanie sitting cleanly ABOVE brows!)
       if (!isBartender && seed % 2 === 0 && !opts.noHat) {
         const matBeanie = getLambert(pick([0x212430, 0x7a1e28, 0x1e4d3a, 0x3b4861], 11));
-        const bCap = new THREE.Mesh(G.beanieCap, matBeanie);
-        bCap.position.set(0, 0.242, -0.008);
-        head.add(bCap);
-        const bCuff = new THREE.Mesh(G.beanieCuff, matBeanie);
-        bCuff.rotation.x = Math.PI / 2;
-        bCuff.position.set(0, 0.285, -0.006);
-        head.add(bCuff);
+        const bTop = new THREE.Mesh(G.beanieTop, matBeanie);
+        bTop.position.set(0, 0.322, -0.008);
+        head.add(bTop);
+        const bRim = new THREE.Mesh(G.beanieRim, matBeanie);
+        bRim.position.set(0, 0.275, -0.005);
+        head.add(bRim);
       } else {
-        head.add(hairCap);
-        const back = new THREE.Mesh(G.hairBackShort, matHair);
-        back.scale.set(0.95, 0.72, 0.85);
-        back.position.set(0, 0.24, -0.118);
+        head.add(crown);
+        const back = new THREE.Mesh(G.hairBackM, matHair);
+        back.scale.set(1, 0.72, 0.9);
+        back.position.set(0, 0.242, -0.132);
         head.add(back);
       }
     }

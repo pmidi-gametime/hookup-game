@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LiveBand } from "./band.js?v=56";
+import { LiveBand } from "./band.js?v=58";
 
 // ============================================================================
 // HOOKUP — 4-Block Detailed Manhattan 3D World Generator (Batched for 60 FPS)
@@ -820,15 +820,17 @@ export class ManhattanWorld {
     const matRail = this.matGold;
 
     const buildFlight = (x0, x1, zStart, zEnd, yStart, yEnd) => {
-      const steps = 10;
+      const steps = 16;
       const w = x1 - x0;
       const cx = (x0 + x1) / 2;
       const dz = (zEnd - zStart) / steps;
       const dy = (yEnd - yStart) / steps;
+      const stepH = Math.abs(dy) + 0.06;
       for (let i = 0; i < steps; i++) {
-        const sy = yStart + dy * (i + 0.5);
+        // Align exact top surface of step i to yStart + dy * (i + 0.5) so shoes rest 100% flush with zero clipping!
+        const topY = yStart + dy * (i + 0.5);
         const sz = zStart + dz * (i + 0.5);
-        this._pushStatic(new THREE.BoxGeometry(w - 0.1, Math.abs(dy) + 0.14, Math.abs(dz) + 0.1), matStep, cx, sy, sz);
+        this._pushStatic(new THREE.BoxGeometry(w - 0.1, stepH, Math.abs(dz) + 0.04), matStep, cx, topY - stepH / 2, sz);
       }
       this.ramps.push({
         minX: x0, maxX: x1,
@@ -836,7 +838,8 @@ export class ManhattanWorld {
         axis: "z",
         dir: zEnd > zStart ? 1 : -1,
         yStart,
-        yEnd
+        yEnd,
+        steps
       });
     };
 
@@ -2008,7 +2011,17 @@ export class ManhattanWorld {
       if (pos.x >= r.minX - 0.15 && pos.x <= r.maxX + 0.15 && pos.z >= r.minZ - 0.15 && pos.z <= r.maxZ + 0.15) {
         const tRaw = (pos.z - r.minZ) / Math.max(0.01, r.maxZ - r.minZ);
         const t = r.dir > 0 ? THREE.MathUtils.clamp(tRaw, 0, 1) : THREE.MathUtils.clamp(1 - tRaw, 0, 1);
-        const rampY = THREE.MathUtils.lerp(r.yStart, r.yEnd, t);
+        let rampY;
+        if (r.steps) {
+          // Match exact stair tread height (flat across each tread, smooth glide over the nosing!) -> zero foot clipping!
+          const sFloat = t * r.steps;
+          const sIdx = Math.min(r.steps - 1, Math.floor(sFloat));
+          const sFrac = sFloat - sIdx;
+          const riseBlend = sFrac > 0.78 ? (sFrac - 0.78) / 0.22 : 0;
+          rampY = THREE.MathUtils.lerp(r.yStart, r.yEnd, Math.min(1, (sIdx + 0.5 + riseBlend) / r.steps));
+        } else {
+          rampY = THREE.MathUtils.lerp(r.yStart, r.yEnd, t);
+        }
         if (pos.y <= rampY + 0.65 && pos.y >= rampY - 0.9 && vel.y <= 1.2) {
           pos.y = rampY;
           vel.y = 0;
