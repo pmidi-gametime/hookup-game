@@ -1587,6 +1587,10 @@ const social = new SocialSystem(dom, sfx, {
   onBuyDrugs: (item, dealerName) => {
     player.tripType = item.tripType || "acid";
     player.tripTimer = 30.0;
+    // Cancel any mid-approach unsolicited admirer so nobody interrupts the trip!
+    for (const n of npcManager.npcs) {
+      if (n.mood === "approaching_flirt") n.mood = "chill";
+    }
     sfx.playTripStart(player.tripType);
     if (gameStarted && !isPaused) safePointerLock();
     const msg = player.tripType === "shrooms"
@@ -3658,8 +3662,8 @@ function loop(now) {
         return true;
       },
       (admirerNpc, arrived) => {
-        // Opposite-gender admirer walks right up out of the blue to hit on the player!
-        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed";
+        // Opposite-gender admirer walks right up out of the blue to hit on the player (suspended while on drugs!)
+        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed" || player.tripTimer > 0;
         if (busy) return false;
         if (!arrived) {
           // Request permission to begin walking over (don't interrupt if player is already escorting a date!)
@@ -3690,8 +3694,8 @@ function loop(now) {
       },
       traffic.cars,
       (exNpc) => {
-        // Ex spontaneously spots you on the street & asks to get back together!
-        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed";
+        // Ex spontaneously spots you on the street & asks to get back together (suspended while on drugs!)
+        const busy = !gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || player.action === "in_bed" || player.tripTimer > 0;
         if (busy || relationship.activePartner) return false;
         relationship.openExReconnectModal(exNpc);
         return true;
