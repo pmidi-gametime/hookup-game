@@ -587,4 +587,26 @@ export class SoundFX {
     hiss.connect(hp).connect(hg).connect(ctx.destination);
     hiss.start(t + 0.03);
   }
+
+  playTripStart() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Shimmering psychedelic ascending synth chord + dreamy sweep!
+    const notes = [261.63, 329.63, 392.0, 493.88, 587.33, 783.99];
+    notes.forEach((freq, i) => {
+      const o = ctx.createOscillator();
+      o.type = i % 2 === 0 ? "triangle" : "sine";
+      const start = t + i * 0.085;
+      o.frequency.setValueAtTime(freq, start);
+      o.frequency.exponentialRampToValueAtTime(freq * 1.18, start + 0.85);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.11, start + 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.95);
+      o.connect(g).connect(ctx.destination);
+      o.start(start);
+      o.stop(start + 1.0);
+    });
+  }
 }

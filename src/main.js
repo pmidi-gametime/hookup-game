@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=64";
+import { ManhattanWorld } from "./world.js?v=66";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=64";
-import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
-import { SoundFX } from "./audio.js?v=63";
+import { NPCManager } from "./npcs.js?v=66";
+import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=66";
+import { SoundFX } from "./audio.js?v=66";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=62";
+import { CourtingSystem } from "./courting.js?v=66";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -39,6 +39,8 @@ const dom = {
   testPhase3Btn: document.getElementById("testPhase3Btn"),
   relBanner: document.getElementById("relBanner"),
   relBannerText: document.getElementById("relBannerText"),
+  tripBanner: document.getElementById("tripBanner"),
+  tripBannerText: document.getElementById("tripBannerText"),
   relModal: document.getElementById("relModal"),
   relCard: document.getElementById("relCard"),
   relPhaseBadge: document.getElementById("relPhaseBadge"),
@@ -163,7 +165,8 @@ const postUniforms = {
   uTime: { value: 0 },
   uDrunk: { value: 0 },
   uSlowMo: { value: 0 },
-  uFlash: { value: 0 }
+  uFlash: { value: 0 },
+  uTrip: { value: 0 }
 };
 
 const postMat = new THREE.ShaderMaterial({
@@ -181,7 +184,14 @@ const postMat = new THREE.ShaderMaterial({
     uniform float uDrunk;
     uniform float uSlowMo;
     uniform float uFlash;
+    uniform float uTrip;
     varying vec2 vUv;
+
+    vec3 hueShift(vec3 col, float angle) {
+      const vec3 k = vec3(0.57735, 0.57735, 0.57735);
+      float cosA = cos(angle);
+      return col * cosA + cross(k, col) * sin(angle) + k * dot(k, col) * (1.0 - cosA);
+    }
 
     void main() {
       vec2 uv = vUv;
@@ -196,6 +206,14 @@ const postMat = new THREE.ShaderMaterial({
         uv = clamp(centered * zoom + 0.5, 0.002, 0.998);
       }
 
+      // Gentle breathing liquid-glass ripple during cosmic alley trip
+      if (uTrip > 0.005) {
+        float tw = uTrip * 0.0045;
+        uv.x += sin(uv.y * 10.0 + uTime * 2.6) * tw;
+        uv.y += cos(uv.x * 9.0 - uTime * 2.1) * tw;
+        uv = clamp(uv, 0.002, 0.998);
+      }
+
       vec3 col = texture2D(tDiffuse, uv).rgb;
 
       // Double-vision ghosting & RGB chromatic split when heavily intoxicated
@@ -208,11 +226,54 @@ const postMat = new THREE.ShaderMaterial({
         col = mix(col, ghost, clamp((uDrunk - 0.35) * 0.38, 0.0, 0.28));
       }
 
-      // Vignette (warm magenta-amber when drunk, dramatic gold-red during taxi slow-mo)
+      // Psychedelic Trip Filter: 6-point rainbow starbursts on bright lights + color hue-shift & hyper-saturation!
+      if (uTrip > 0.005) {
+        vec2 fromC = uv - 0.5;
+        float edge = length(fromC);
+        vec2 chromaOff = fromC * (0.011 * uTrip * (0.35 + edge));
+        float cr = texture2D(tDiffuse, clamp(uv + chromaOff, 0.002, 0.998)).r;
+        float cb = texture2D(tDiffuse, clamp(uv - chromaOff, 0.002, 0.998)).b;
+        col = mix(col, vec3(cr, col.g, cb), 0.65 * uTrip);
+
+        // 6-point optical diffraction starbursts radiating from bright streetlights, neon signs, headlights & galaxies!
+        vec3 starburst = vec3(0.0);
+        float baseAng = uTime * 0.22;
+        for (int ax = 0; ax < 3; ax++) {
+          float ang = baseAng + float(ax) * 1.0471975;
+          vec2 dir = vec2(cos(ang), sin(ang) * 1.5);
+          for (int st = 1; st <= 5; st++) {
+            float f = float(st);
+            vec2 delta = dir * (f * 0.0085);
+            vec3 s1 = texture2D(tDiffuse, clamp(uv + delta, 0.002, 0.998)).rgb;
+            vec3 s2 = texture2D(tDiffuse, clamp(uv - delta, 0.002, 0.998)).rgb;
+            float b1 = smoothstep(0.48, 0.92, max(s1.r, max(s1.g, s1.b)));
+            float b2 = smoothstep(0.48, 0.92, max(s2.r, max(s2.g, s2.b)));
+            float falloff = exp(-f * 0.42);
+            vec3 prism = 0.65 + 0.35 * cos(f * 0.95 + uTime * 2.6 + vec3(0.0, 2.094, 4.188));
+            starburst += (s1 * b1 + s2 * b2) * falloff * prism;
+          }
+        }
+        col += starburst * (0.38 * uTrip);
+
+        // Vivid shifting psychedelic hue rotation + rich hyper-saturation!
+        float shiftAng = uTime * 0.68 + sin(vUv.x * 3.6 + uTime * 1.15) * 0.38 + cos(vUv.y * 3.1 - uTime * 0.85) * 0.26;
+        vec3 shifted = hueShift(col, shiftAng);
+        col = mix(col, shifted, 0.78 * uTrip);
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(luma), col, 1.0 + uTrip * 1.28);
+        col = max(col, vec3(0.0));
+      }
+
+      // Vignette (warm magenta-amber when drunk, neon violet-cyan edge aura during trip, gold-red during slow-mo)
       float d = distance(vUv, vec2(0.5));
       if (uDrunk > 0.1) {
         float vig = smoothstep(0.42, 0.88, d) * uDrunk * 0.35;
         col = mix(col, vec3(0.28, 0.06, 0.25), vig);
+      }
+      if (uTrip > 0.01) {
+        float tvig = smoothstep(0.46, 0.92, d) * uTrip * 0.32;
+        vec3 aura = 0.5 + 0.5 * cos(uTime * 1.5 + vec3(0.0, 2.1, 4.2));
+        col = mix(col, aura * 0.35, tvig);
       }
       if (uSlowMo > 0.01) {
         float svig = smoothstep(0.35, 0.85, d) * uSlowMo * 0.55;
@@ -230,6 +291,146 @@ const postMat = new THREE.ShaderMaterial({
   `
 });
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+// ---------------- 360° PROCEDURAL TIMELAPSE COSMIC SKY DOME (CLOUDS & GALAXIES PASSING BY!) ----------------
+const _tripFogCol = new THREE.Color(0x28104a);
+const cosmicSkyUniforms = {
+  uTime: { value: 0 },
+  uAlpha: { value: 0 }
+};
+
+const cosmicSkyMat = new THREE.ShaderMaterial({
+  uniforms: cosmicSkyUniforms,
+  side: THREE.BackSide,
+  depthWrite: false,
+  transparent: true,
+  fog: false,
+  vertexShader: `
+    varying vec3 vDir;
+    void main() {
+      vDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform float uAlpha;
+    varying vec3 vDir;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float vnoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float amp = 0.52;
+      for (int i = 0; i < 4; i++) {
+        v += amp * vnoise(p);
+        p = p * 2.05 + vec2(13.7, 7.3);
+        amp *= 0.5;
+      }
+      return v;
+    }
+
+    vec3 rotY(vec3 v, float a) {
+      float c = cos(a);
+      float s = sin(a);
+      return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
+    }
+
+    vec3 drawGalaxy(vec3 d, vec3 center, vec3 coreCol, vec3 armCol, float spin, float radiusScale) {
+      vec3 cDir = normalize(center);
+      float facing = dot(d, cDir);
+      if (facing < 0.15) return vec3(0.0);
+      vec3 refUp = abs(cDir.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+      vec3 uAx = normalize(cross(refUp, cDir));
+      vec3 vAx = cross(cDir, uAx);
+      vec2 p = vec2(dot(d, uAx), dot(d, vAx)) / max(0.25, facing);
+      p *= radiusScale;
+      p.y *= 1.55;
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      float core = exp(-r * 8.5);
+      float spiral = pow(0.5 + 0.5 * cos(ang * 2.0 - log(r + 0.04) * 5.2 + spin), 2.4);
+      float dust = fbm(p * 3.8 + vec2(spin * 0.2, -spin * 0.15));
+      float arms = spiral * exp(-r * 2.3) * (0.55 + 0.85 * dust);
+      float halo = exp(-r * 1.45) * 0.25;
+      return coreCol * core * 1.65 + armCol * (arms * 1.35 + halo);
+    }
+
+    void main() {
+      vec3 d = normalize(vDir);
+      float elev = clamp(d.y, -0.1, 1.0);
+      float skyMask = smoothstep(-0.08, 0.16, d.y);
+
+      // Deep space twilight zenith -> vivid neon horizon
+      vec3 zenithCol = vec3(0.03, 0.02, 0.12);
+      vec3 horizonCol = vec3(0.22, 0.06, 0.34);
+      vec3 col = mix(horizonCol, zenithCol, pow(clamp(elev, 0.0, 1.0), 0.55));
+
+      // Fast timelapse celestial rotation (whole sky of galaxies & stars sweeps overhead!)
+      vec3 celD = rotY(d, uTime * 0.16);
+
+      // Sweeping colorful cosmic nebula bands
+      vec2 nebUv = celD.xz / (max(celD.y, 0.06) + 0.42);
+      float n1 = fbm(nebUv * 1.3 + vec2(uTime * 0.05, -uTime * 0.03));
+      float n2 = fbm(nebUv * 2.4 - vec2(uTime * 0.04, uTime * 0.06));
+      vec3 nebCol = mix(vec3(0.55, 0.10, 0.85), vec3(0.08, 0.78, 0.95), n2);
+      nebCol = mix(nebCol, vec3(1.0, 0.28, 0.72), smoothstep(0.52, 0.85, n1));
+      col += nebCol * smoothstep(0.36, 0.82, n1) * 0.72 * skyMask;
+
+      // 3 Swirling Spiral Galaxies passing overhead in timelapse!
+      col += drawGalaxy(celD, vec3(0.42, 0.62, -0.66), vec3(1.0, 0.92, 0.72), vec3(0.88, 0.35, 1.0), uTime * 0.85, 2.3) * skyMask;
+      col += drawGalaxy(celD, vec3(-0.58, 0.56, 0.58), vec3(0.85, 0.96, 1.0), vec3(0.18, 0.88, 1.0), -uTime * 0.72, 2.7) * skyMask;
+      col += drawGalaxy(celD, vec3(-0.18, 0.88, -0.44), vec3(1.0, 0.82, 0.95), vec3(1.0, 0.45, 0.25), uTime * 0.62, 3.1) * skyMask;
+
+      // Crisp twinkling timelapse starfield
+      vec2 starGrid = vec2(atan(celD.z, celD.x) * 26.0, asin(clamp(celD.y, -1.0, 1.0)) * 26.0);
+      vec2 sgId = floor(starGrid);
+      vec2 sgUv = fract(starGrid) - 0.5;
+      float sr = hash21(sgId);
+      if (sr > 0.78) {
+        vec2 jitter = (vec2(hash21(sgId + 11.3), hash21(sgId + 27.9)) - 0.5) * 0.65;
+        float sd = length(sgUv - jitter);
+        float twinkle = 0.6 + 0.4 * sin(uTime * 7.5 + sr * 80.0);
+        float star = smoothstep(0.11, 0.015, sd) * twinkle * skyMask;
+        vec3 sTint = mix(vec3(0.75, 0.9, 1.0), vec3(1.0, 0.85, 0.65), fract(sr * 19.3));
+        col += sTint * star * 1.35;
+      }
+
+      // Fast timelapse sweeping clouds rolling right across the galaxies!
+      vec2 cloudUv = d.xz / (max(d.y, 0.08) + 0.32);
+      float c1 = fbm(cloudUv * 1.35 + vec2(uTime * 0.42, uTime * 0.18));
+      float c2 = fbm(cloudUv * 2.55 + vec2(uTime * 0.68, -uTime * 0.26));
+      float cloudDensity = smoothstep(0.46, 0.80, c1 * 0.68 + c2 * 0.38) * smoothstep(0.02, 0.24, d.y);
+      vec3 cloudBase = vec3(0.14, 0.08, 0.28);
+      vec3 cloudRim = mix(vec3(1.0, 0.42, 0.82), vec3(0.32, 0.95, 1.0), c2);
+      vec3 cloudCol = mix(cloudBase, cloudRim, smoothstep(0.38, 0.78, c2) * 0.85);
+      col = mix(col, cloudCol, cloudDensity * 0.76);
+
+      gl_FragColor = vec4(col, uAlpha);
+    }
+  `
+});
+
+const cosmicSkyMesh = new THREE.Mesh(new THREE.SphereGeometry(205, 32, 20), cosmicSkyMat);
+cosmicSkyMesh.renderOrder = -10;
+cosmicSkyMesh.frustumCulled = false;
+cosmicSkyMesh.visible = false;
+scene.add(cosmicSkyMesh);
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -505,6 +706,8 @@ const player = {
   grounded: true,
   speed: 0,
   drunk: 0,               // 0..1
+  tripTimer: 0,           // 30-second cosmic alley drug trip countdown!
+  tripFade: 0,            // 0..1 smooth visual fade for psychedelic shader + galaxy sky
   gifts: [],              // Purchased Midtown store gifts!
   storePurchaseDay: 0,    // Tracks the Day # of the player's 1/day store purchase!
   leadingStoreNpc: null,  // Superficial NPC currently leading player to a store item!
@@ -1202,6 +1405,12 @@ const social = new SocialSystem(dom, sfx, {
       showToast(`🛍️ Bought ${item.icon} ${item.name}! (Daily 1/day store purchase used)`);
     }
   },
+  onBuyDrugs: (item, dealerName) => {
+    player.tripTimer = 30.0;
+    sfx.playTripStart();
+    if (gameStarted && !isPaused) safePointerLock();
+    showToast(`${item.icon} Copped ${item.name} from ${dealerName}! 30s COSMIC TRIP — ALL CONTROLS REVERSED!! 🌌`);
+  },
   onStartBuddyDrinks: (buddyNpc) => {
     if (player.drinkingBuddy && player.drinkingBuddy !== buddyNpc) {
       player.drinkingBuddy.mood = "chill";
@@ -1375,9 +1584,10 @@ window.addEventListener("mousemove", (e) => {
     return;
   }
   const sens = 0.0026 * mouseSensitivity;
-  const ySign = invertY ? -1 : 1;
+  const tripFlip = player.tripTimer > 0 ? -1 : 1;
+  const ySign = (invertY ? -1 : 1) * tripFlip;
   if (document.pointerLockElement === dom.canvas) {
-    camYaw -= e.movementX * sens;
+    camYaw -= e.movementX * sens * tripFlip;
     camPitch = THREE.MathUtils.clamp(camPitch + e.movementY * sens * ySign, -0.35, 1.05);
   } else {
     // Seamless unlocked free mouse-look fallback (just like Myma & Sparrow)
@@ -1385,7 +1595,7 @@ window.addEventListener("mousemove", (e) => {
       const dx = e.clientX - lastMouseX;
       const dy = e.clientY - lastMouseY;
       if (Math.abs(dx) < 120 && Math.abs(dy) < 120) {
-        camYaw -= dx * sens;
+        camYaw -= dx * sens * tripFlip;
         camPitch = THREE.MathUtils.clamp(camPitch + dy * sens * ySign, -0.35, 1.05);
       }
     }
@@ -1417,7 +1627,7 @@ function saveGame(silent = true) {
   try {
     const npcStates = {};
     for (const n of npcManager.npcs) {
-      if (n.isBartender) continue;
+      if (n.isBartender || n.isDrugDealer) continue;
       npcStates[n.id] = {
         chemistry: n.chemistry,
         vibe: n.vibe,
@@ -1518,6 +1728,9 @@ function loadSavedGame(data) {
   camPitch = data.player?.camPitch ?? 0.24;
   player.vel.set(0, 0, 0);
   player.drunk = data.player?.drunk ?? 0;
+  player.tripTimer = 0;
+  player.tripFade = 0;
+  cosmicSkyMesh.visible = false;
   player.gifts = Array.isArray(data.player?.gifts) ? [...data.player.gifts] : [];
   player.storePurchaseDay = data.player?.storePurchaseDay || 0;
   player.leadingStoreNpc = null;
@@ -1644,6 +1857,9 @@ function startFreshNewGame(forcedSeed = null) {
   }
   player.vel.set(0, 0, 0);
   player.drunk = 0;
+  player.tripTimer = 0;
+  player.tripFade = 0;
+  cosmicSkyMesh.visible = false;
   player.gifts = [];
   player.storePurchaseDay = 0;
   player.leadingStoreNpc = null;
@@ -1676,7 +1892,7 @@ function startFreshNewGame(forcedSeed = null) {
   relationship.updateHud();
   updateDateBanner();
   for (const n of npcManager.npcs) {
-    if (n.isBartender) continue;
+    if (n.isBartender || n.isDrugDealer) continue;
     n.hookupCount = 0;
     n.relStage = "casual";
     n.mood = "chill";
@@ -1961,7 +2177,7 @@ dom.testDrinkBtn.addEventListener("click", () => {
 });
 
 function pickTestPartner() {
-  const opp = npcManager.npcs.filter((n) => !n.isBartender && n.gender !== player.gender && n.action !== "passed_out");
+  const opp = npcManager.npcs.filter((n) => !n.isBartender && !n.isDrugDealer && n.gender !== player.gender && n.action !== "passed_out");
   return relationship.activePartner || opp.find((n) => n.chemistry >= 65) || opp[0];
 }
 
@@ -2153,7 +2369,7 @@ function resolvePlayerMeleeHit() {
 
     npcManager.launchNpc(npc, dirX / dLen, dirZ / dLen, horizPower * drunkBoost, upPower * drunkBoost, sfx, true);
     // Hitting an opposite-gender NPC drops their Vibe meter to 0 and tanks their Flirt Odds dramatically!
-    if (npc.gender !== player.gender && !npc.isBartender) {
+    if (npc.gender !== player.gender && !npc.isBartender && !npc.isDrugDealer) {
       npc.vibe = 0;
       npc.chemistry = Math.max(6, Math.round(npc.chemistry * 0.20));
       npc.wasHitByPlayer = true;
@@ -2253,6 +2469,16 @@ function findBestInteraction() {
           label: inter.label
         };
       }
+    } else if (inter.type === "drug_dealer") {
+      const d = player.pos.distanceTo(inter.pos);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          type: "drug_dealer",
+          inter,
+          label: inter.label
+        };
+      }
     } else if (inter.type === "watch_tv" && player.location?.building?.isPlayerHome && player.location?.floor === "apartment") {
       const d = player.pos.distanceTo(inter.pos);
       if (d < 3.0 && d < bestDist) {
@@ -2290,7 +2516,7 @@ function findBestInteraction() {
 
   // 3. Nearest non-ragdoll NPC to talk / flirt / insult (or unresponsive passed-out NPC / Relationship Partner / Ex!)
   for (const npc of npcManager.npcs) {
-    if (npc.action === "ragdoll" || npc.isBartender) continue;
+    if (npc.action === "ragdoll" || npc.isBartender || npc.isDrugDealer) continue;
     const d = player.pos.distanceTo(npc.pos);
     if (d < bestDist) {
       bestDist = d;
@@ -2383,6 +2609,8 @@ function triggerInteract() {
     social.openBarMenu("bleeker_cafe");
   } else if (target.type === "store_clerk") {
     social.openStoreMenu(target.inter.storeTheme, target.inter.barName);
+  } else if (target.type === "drug_dealer") {
+    social.openDealerMenu(target.inter.dealerName, target.inter.alleyName);
   } else if (target.type === "npc") {
     // Check if this NPC is our active Phase 1/2/3 partner or an Ex offering to get back together!
     if (relationship.tryInteractWithNpc(target.npc)) return;
@@ -2573,16 +2801,17 @@ function renderMinimap() {
     mmCtx.fillRect(toM(car.pos.x) - 1.5, toM(car.pos.z) - 1.5, 3, 3);
   }
 
-  // NPCs (highlight spouse/waiting/store-leading partner in gold, active following dates in pink, buddy in amber, passed-out in muted purple!)
+  // NPCs (highlight alley dealers in glowing violet, spouse/waiting/store-leading in gold, dates in pink, buddy in amber!)
   for (const npc of npcManager.npcs) {
+    const isDealer = !!npc.isDrugDealer;
     const isSpouse = npc.relStage === "married";
     const isWaiter = npc.mood === "waiting_threesome";
     const isStoreLead = npc.mood === "leading_to_store";
     const isBuddy = npc.mood === "buddy_drinks";
     const isDate = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit";
     const isOut = npc.action === "passed_out";
-    mmCtx.fillStyle = isOut ? "#8a78a8" : (isWaiter || isSpouse || isStoreLead) ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
-    const r = (isWaiter || isSpouse || isStoreLead) ? 4.0 : (isDate || isBuddy) ? 3.2 : isOut ? 2.4 : 1.5;
+    mmCtx.fillStyle = isDealer ? "#c84bff" : isOut ? "#8a78a8" : (isWaiter || isSpouse || isStoreLead) ? "#ffd028" : isBuddy ? "#ffae2b" : isDate ? "#ff4fd8" : npc.mood === "hostile" ? "#ff4455" : "rgba(255,255,255,0.5)";
+    const r = (isWaiter || isSpouse || isStoreLead) ? 4.0 : (isDate || isBuddy) ? 3.2 : isDealer ? 3.0 : isOut ? 2.4 : 1.5;
     mmCtx.beginPath();
     mmCtx.arc(toM(npc.pos.x), toM(npc.pos.z), r, 0, Math.PI * 2);
     mmCtx.fill();
@@ -2609,15 +2838,36 @@ function updatePlayer(dt, rawDt) {
   if (player.drunk > 0) {
     player.drunk = Math.max(0, player.drunk - rawDt * 0.0045);
   }
+
+  // 30-second Psychedelic Alley Drug Trip countdown & smooth cosmic sky/filter blend!
+  if (player.tripTimer > 0) {
+    player.tripTimer = Math.max(0, player.tripTimer - rawDt);
+    const fadeTarget = player.tripTimer < 2.2 ? Math.max(0, player.tripTimer / 2.2) : 1.0;
+    player.tripFade += (fadeTarget - player.tripFade) * Math.min(1, rawDt * 3.8);
+    if (player.tripTimer <= 0) {
+      player.tripFade = 0;
+      cosmicSkyMesh.visible = false;
+      applyTimeMood(timeMoodIdx, false);
+      showToast("✨ The cosmic trip wears off — controls & sky are back to normal!");
+    }
+  } else if (player.tripFade > 0.001) {
+    player.tripFade = Math.max(0, player.tripFade - rawDt * 2.0);
+    if (player.tripFade <= 0.001) {
+      player.tripFade = 0;
+      cosmicSkyMesh.visible = false;
+      applyTimeMood(timeMoodIdx, false);
+    }
+  }
+
   if (player.wasDuckingTimer > 0) player.wasDuckingTimer -= dt;
   if (player.dodgeInvuln > 0) player.dodgeInvuln -= dt;
 
-  // Arrow-key camera look fallback
-  const arrowSens = 2.0 * rawDt;
+  // Arrow-key camera look fallback (also reversed during trip!)
+  const arrowSens = 2.0 * rawDt * (player.tripTimer > 0 ? -1 : 1);
   if (keys["ArrowLeft"]) camYaw += arrowSens;
   if (keys["ArrowRight"]) camYaw -= arrowSens;
-  if (keys["ArrowUp"]) camPitch = Math.max(-0.35, camPitch - arrowSens * 0.7);
-  if (keys["ArrowDown"]) camPitch = Math.min(1.05, camPitch + arrowSens * 0.7);
+  if (keys["ArrowUp"]) camPitch = THREE.MathUtils.clamp(camPitch - arrowSens * 0.7, -0.35, 1.05);
+  if (keys["ArrowDown"]) camPitch = THREE.MathUtils.clamp(camPitch + arrowSens * 0.7, -0.35, 1.05);
 
   // Slow-mo disabled: keep full 100% normal speed at all times!
   timeScale = 1.0;
@@ -2825,6 +3075,11 @@ function updatePlayer(dt, rawDt) {
     if (keys["KeyS"]) iz -= 1;
     if (keys["KeyA"]) ix -= 1;
     if (keys["KeyD"]) ix += 1;
+    // During cosmic drug trip, reverse ALL walking directions (L->R, U->D)!
+    if (player.tripTimer > 0) {
+      ix = -ix;
+      iz = -iz;
+    }
   }
 
   const fwdX = -Math.sin(camYaw);
@@ -3034,6 +3289,16 @@ function updateHud() {
     interiorLight.intensity = isHomeLoft ? 32 : (isAnyApt || b.kind === "bar" || b.storeTheme === "cafe") ? 28 : 22;
   } else {
     interiorLight.intensity = 0;
+  }
+
+  // Cosmic Trip countdown banner
+  if (dom.tripBanner) {
+    if (player.tripTimer > 0) {
+      dom.tripBanner.classList.remove("hidden");
+      dom.tripBannerText.textContent = `🌀 COSMIC TRIP · ${Math.ceil(player.tripTimer)}s · CONTROLS REVERSED!`;
+    } else {
+      dom.tripBanner.classList.add("hidden");
+    }
   }
 
   // Intoxication / Buzz bar
@@ -3381,19 +3646,34 @@ function loop(now) {
   updateCamera(rawDt);
   if (frameCount % 2 === 0) updateSpeechBubbles();
 
+  // Keep 360° Cosmic Timelapse Sky Dome centered on camera & blend cosmic fog while tripping!
+  const tripVal = gameStarted ? player.tripFade : 0;
+  if (tripVal > 0.005) {
+    cosmicSkyMesh.visible = true;
+    cosmicSkyMesh.position.copy(camera.position);
+    cosmicSkyUniforms.uTime.value = now * 0.001;
+    cosmicSkyUniforms.uAlpha.value = tripVal;
+    const baseMood = TIME_MOODS[timeMoodIdx];
+    scene.fog.density = THREE.MathUtils.lerp(baseMood.fogDens, 0.0014, tripVal);
+    scene.fog.color.setHex(baseMood.fog).lerp(_tripFogCol, tripVal * 0.72);
+  } else if (cosmicSkyMesh.visible) {
+    cosmicSkyMesh.visible = false;
+  }
+
   // Render live 3D Avatar Preview turntable cleanly before main Manhattan backdrop render
   if (avatarPreviewOpen) {
     updateAndRenderAvatarPreview(rawDt);
   }
 
-  // Direct single-pass render when sober; switch to sRGB-corrected Drunk Warble shader only when intoxicated!
+  // Direct single-pass render when sober & not tripping; activate post-process shader for Drunk Warble OR Cosmic Trip!
   const drunkVal = gameStarted ? player.drunk : 0;
-  const needPost = drunkVal > 0.01;
+  const needPost = drunkVal > 0.01 || tripVal > 0.005;
   if (needPost) {
     postUniforms.uTime.value = now * 0.001;
     postUniforms.uDrunk.value = drunkVal;
     postUniforms.uSlowMo.value = 0;
     postUniforms.uFlash.value = flashAmount;
+    postUniforms.uTrip.value = tripVal;
     renderer.setRenderTarget(renderTarget);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);

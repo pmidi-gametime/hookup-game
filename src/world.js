@@ -373,6 +373,7 @@ export class ManhattanWorld {
     this._buildStreetsAndBlocks();
     this._buildAllBuildings();
     this._buildStreetProps();
+    this._buildAlleyDealerSpots();
     this._buildSkylineBackdrop();
     this._finalizeStaticBatches();
     this._buildColliderGrid();
@@ -1934,6 +1935,92 @@ export class ManhattanWorld {
     this.addBox(0.18, 1.15, 4.4, subX + 1.1, 0.78, subZ, railMat, true, "prop");
     this._pushStatic(new THREE.SphereGeometry(0.28, 6, 6), this._basic(0x43f07d), subX - 1.1, 2.35, subZ + 2.1);
     this._pushStatic(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 5), railMat, subX - 1.1, 1.55, subZ + 2.1);
+  }
+
+  _buildAlleyDealerSpots() {
+    const dumpsterMat = this._lambert(0x1f4f38);
+    const lidMat = this._lambert(0x191d26);
+    const bagMat = this._lambert(0x141720);
+    const crateMat = this._lambert(0x6b4b2b);
+    const lampCaseMat = this._lambert(0x222634);
+
+    // 2 hidden deep-alley drug dealer spots in opposite Manhattan blocks (NW & SE cross-alleys!)
+    const spots = [
+      {
+        dealerId: "alley_nw",
+        dealerName: "Slick Vic",
+        alleyName: "NW Deep Alley (Behind The Velvet Tap & Your Loft)",
+        cx: -35.0,
+        cz: -35.0,
+        dealerPos: new THREE.Vector3(-34.15, 0.22, -34.15),
+        dumpPos: [-36.05, -36.15],
+        cratePos: [-33.45, -36.35],
+        neonCol: 0xc84bff,
+        signBg: "#1a0729",
+        signFg: "#e7a6ff",
+        signGlow: "#c84bff",
+        dealerSeed: 40419
+      },
+      {
+        dealerId: "alley_se",
+        dealerName: "Neon Ziggy",
+        alleyName: "SE Deep Alley (Behind O'Malley's Dive & Pharmacy)",
+        cx: 35.0,
+        cz: 35.0,
+        dealerPos: new THREE.Vector3(34.15, 0.22, 34.15),
+        dumpPos: [36.05, 36.15],
+        cratePos: [33.45, 36.35],
+        neonCol: 0x38ffad,
+        signBg: "#062118",
+        signFg: "#a6ffdc",
+        signGlow: "#38ffad",
+        dealerSeed: 70727
+      }
+    ];
+
+    for (const sp of spots) {
+      const y0 = 0.22;
+      // Gritty NYC alley dumpster + trash bags tucked cleanly into corner (plenty of 4m alley walk room!)
+      this.addBox(1.55, 1.05, 0.95, sp.dumpPos[0], y0 + 0.525, sp.dumpPos[1], dumpsterMat, true, "prop");
+      this._pushStatic(new THREE.BoxGeometry(1.62, 0.12, 1.02), lidMat, sp.dumpPos[0], y0 + 1.11, sp.dumpPos[1], 0.08, 0, 0);
+      this._pushStatic(new THREE.DodecahedronGeometry(0.32, 0), bagMat, sp.dumpPos[0] + (sp.cx < 0 ? 1.0 : -1.0), y0 + 0.26, sp.dumpPos[1] + (sp.cz < 0 ? 0.15 : -0.15));
+      this._pushStatic(new THREE.DodecahedronGeometry(0.26, 0), bagMat, sp.dumpPos[0] + (sp.cx < 0 ? 0.25 : -0.25), y0 + 0.22, sp.dumpPos[1] + (sp.cz < 0 ? 0.85 : -0.85));
+
+      // Stacked wooden crates
+      this.addBox(0.68, 0.56, 0.68, sp.cratePos[0], y0 + 0.28, sp.cratePos[1], crateMat, true, "prop");
+      this._pushStatic(new THREE.BoxGeometry(0.54, 0.44, 0.54), crateMat, sp.cratePos[0], y0 + 0.78, sp.cratePos[1], 0, 0.35, 0);
+
+      // Eerie glowing alley beacon sconce high on the corner brick wall (visible peeking down the alley!)
+      const wallZ = sp.cz < 0 ? sp.cz - 1.92 : sp.cz + 1.92;
+      const wallX = sp.cx < 0 ? sp.cx - 1.92 : sp.cx + 1.92;
+      const glowMat = this._basic(sp.neonCol);
+      this._pushStatic(new THREE.BoxGeometry(0.35, 0.22, 0.22), lampCaseMat, sp.cx, y0 + 3.45, wallZ);
+      this._pushStatic(new THREE.SphereGeometry(0.24, 8, 6), glowMat, sp.cx, y0 + 3.22, wallZ + (sp.cz < 0 ? 0.14 : -0.14));
+
+      // Glowing alley neon bar visible from both alley entrances (N-S & E-W!)
+      this._pushStatic(new THREE.BoxGeometry(0.10, 1.35, 0.10), glowMat, wallX, y0 + 2.45, sp.cz);
+      this._pushStatic(new THREE.BoxGeometry(1.35, 0.10, 0.10), glowMat, sp.cx, y0 + 2.95, wallZ);
+
+      // Shady neon wall sign ("PSST... ALLEY") facing down the alley
+      const signMat = new THREE.MeshBasicMaterial({
+        map: createSignTexture("PSST... ★", sp.signBg, sp.signFg, sp.signGlow)
+      });
+      const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.45), signMat);
+      signMesh.position.set(sp.cx, y0 + 2.35, wallZ + (sp.cz < 0 ? 0.08 : -0.08));
+      if (sp.cz > 0) signMesh.rotation.y = Math.PI;
+      this.scene.add(signMesh);
+
+      this.interactables.push({
+        type: "drug_dealer",
+        dealerId: sp.dealerId,
+        dealerName: sp.dealerName,
+        alleyName: sp.alleyName,
+        dealerSeed: sp.dealerSeed,
+        pos: sp.dealerPos.clone(),
+        dealerPos: sp.dealerPos.clone(),
+        label: `🕶️ Talk to ${sp.dealerName} (Alley Dealer)`
+      });
+    }
   }
 
   _buildSkylineBackdrop() {

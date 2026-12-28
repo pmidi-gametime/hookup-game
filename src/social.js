@@ -60,6 +60,33 @@ Object.values(STORE_GIFTS).forEach((s) => {
   });
 });
 
+export const DEALER_GOODS = [
+  {
+    id: "cosmic_shrooms",
+    icon: "🍄",
+    name: "Midtown Cosmic Shrooms",
+    price: "$60",
+    tag: "30s TRIP",
+    desc: "Saturates all of Manhattan in wild shifting color & starburst streetlamps. Flips all movement + look controls!"
+  },
+  {
+    id: "neon_acid",
+    icon: "🌈",
+    name: "5th Ave Neon Acid Tab",
+    price: "$80",
+    tag: "30s TRIP",
+    desc: "Turns every bar sign & cab headlight into dazzling 6-point starbursts while the sky warps into timelapse galaxies."
+  },
+  {
+    id: "galaxy_dust",
+    icon: "🌌",
+    name: "Galactic Alley Stardust",
+    price: "$100",
+    tag: "30s TRIP",
+    desc: "Pure high-speed cloud & spiral-galaxy timelapse overhead. Left is right, up is down — hold on tight!"
+  }
+];
+
 export const BAR_MENUS = {
   velvet: {
     title: "THE VELVET TAP",
@@ -341,6 +368,35 @@ export class SocialSystem {
         this.sfx.playChime(true);
         if (this.cb.onBuyGift) this.cb.onBuyGift(item);
         this.openStoreMenu(storeTheme, storeName); // refresh OWNED / daily budget badge!
+      });
+      this.dom.drinkList.appendChild(btn);
+    });
+
+    this.dom.barModal.classList.remove("hidden");
+  }
+
+  openDealerMenu(dealerName, alleyName) {
+    this.activeBarId = "drug_dealer";
+    this.activeNpc = null;
+    this.dom.dialogueModal.classList.add("hidden");
+    this.dom.barModalTitle.textContent = `🕶️ ${dealerName.toUpperCase()} — ALLEY STASH`;
+    this.dom.barModalSub.textContent = `${alleyName} · Reverses all controls, cranks cosmic colors + starbursts & galaxy-cloud sky for 30s!`;
+    this.dom.drinkList.innerHTML = "";
+
+    DEALER_GOODS.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.className = "drink-item fav-drink";
+      btn.innerHTML = `
+        <div>
+          <div class="drink-name">${item.icon} ${item.name} <span class="fav-tag" style="background:linear-gradient(90deg,#c84bff,#38ffad);color:#090b16;">${item.tag}</span></div>
+          <div class="drink-desc">${item.desc}</div>
+        </div>
+        <div class="drink-strength" style="color:#d696ff;">${item.price}</div>
+      `;
+      btn.addEventListener("click", () => {
+        this.dom.barModal.classList.add("hidden");
+        this.activeBarId = null;
+        if (this.cb.onBuyDrugs) this.cb.onBuyDrugs(item, dealerName);
       });
       this.dom.drinkList.appendChild(btn);
     });

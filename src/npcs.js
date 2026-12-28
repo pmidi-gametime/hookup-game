@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=64";
-import { GIFTS_BY_GENDER } from "./social.js?v=49";
+import { GIFTS_BY_GENDER } from "./social.js?v=66";
 
 // ============================================================================
 // HOOKUP — Manhattan NPC System (NYC Sidewalk Foot-Traffic Network, Crosswalks,
@@ -25,6 +25,14 @@ const AMBIENT_STREET_BARKS = [
   "Grabbed a slice at Joe's—still burnin' my tongue.",
   "Those yellow cabs don't brake for nobody.",
   "Need a drink at O'Malley's..."
+];
+
+const DEALER_BARKS = [
+  "Psst... hey. Wanna bend reality for 30 seconds?",
+  "Yo—got that cosmic Midtown special right here...",
+  "Step deeper into the alley... got the good stuff.",
+  "Ever seen galaxies melt over 5th Ave? Come check this out.",
+  "Shhh... one hit and the whole city goes technicolor."
 ];
 
 const DRUNK_BARKS = [
@@ -608,8 +616,11 @@ export class NPCManager {
       const gender = cfg.gender;
       const rig = createCharacterRig({
         gender,
-        seed: idCounter * 173 + 19,
-        isBartender: !!cfg.isBartender
+        seed: cfg.seed ?? (idCounter * 173 + 19),
+        isBartender: !!cfg.isBartender,
+        topColor: cfg.topColor,
+        bottomColor: cfg.bottomColor,
+        shoeColor: cfg.shoeColor
       });
       rig.root.position.copy(cfg.pos);
       this.scene.add(rig.root);
@@ -643,6 +654,10 @@ export class NPCManager {
         homeBuilding: cfg.homeBuilding || null,
         barId: cfg.barId || null,
         isBartender: !!cfg.isBartender,
+        isDrugDealer: !!cfg.isDrugDealer,
+        dealerId: cfg.dealerId || null,
+        alleyName: cfg.alleyName || null,
+        homePos: cfg.homePos ? cfg.homePos.clone() : null,
         pos: cfg.pos.clone(),
         vel: new THREE.Vector3(),
         yaw: cfg.yaw ?? Math.random() * Math.PI * 2,
@@ -747,6 +762,23 @@ export class NPCManager {
           pos: inter.bartenderPos.clone(),
           yaw: Math.PI / 2,
           drunk: 0.0
+        });
+      } else if (inter.type === "drug_dealer") {
+        addNpc({
+          name: inter.dealerName,
+          gender: "man",
+          role: "Alley Dealer",
+          isDrugDealer: true,
+          dealerId: inter.dealerId,
+          alleyName: inter.alleyName,
+          seed: inter.dealerSeed,
+          topColor: inter.dealerId === "alley_nw" ? 0x1a1526 : 0x12211d,
+          bottomColor: 0x12131a,
+          shoeColor: 0x181a24,
+          pos: inter.dealerPos.clone(),
+          homePos: inter.dealerPos.clone(),
+          yaw: inter.dealerPos.x < 0 ? 0.78 : -2.35,
+          drunk: 0.1
         });
       }
     }
@@ -1378,6 +1410,36 @@ export class NPCManager {
         npc.rig.root.position.copy(npc.pos);
         npc.rig.root.rotation.y = npc.yaw;
         animateCharacterRig(npc.rig, dt, { speed: 0, drunk: 0, grounded: true, action: "none" });
+        continue;
+      }
+
+      // Alley drug dealers lurk in their deep alley corner, watch the player & whisper shady offers!
+      if (npc.isDrugDealer) {
+        if (npc.homePos) {
+          const hx = npc.homePos.x - npc.pos.x;
+          const hz = npc.homePos.z - npc.pos.z;
+          const hDist = Math.hypot(hx, hz);
+          if (hDist > 0.35) {
+            const step = Math.min(hDist, dt * 3.0);
+            npc.pos.x += (hx / hDist) * step;
+            npc.pos.z += (hz / hDist) * step;
+            npc.pos.y = npc.homePos.y;
+          }
+        }
+        const dx = player.pos.x - npc.pos.x;
+        const dz = player.pos.z - npc.pos.z;
+        const distP = Math.hypot(dx, dz);
+        if (distP < 14) {
+          npc.yaw = Math.atan2(dx, dz);
+          if (npc.barkTimer <= 0 && distP < 13) {
+            npc.barkText = DEALER_BARKS[Math.floor(Math.random() * DEALER_BARKS.length)];
+            npc.barkType = "dealer";
+            npc.barkTimer = 5.5 + Math.random() * 4.0;
+          }
+        }
+        npc.rig.root.position.copy(npc.pos);
+        npc.rig.root.rotation.y = npc.yaw;
+        animateCharacterRig(npc.rig, dt, { speed: 0, drunk: 0.12, grounded: true, action: "none" });
         continue;
       }
 
