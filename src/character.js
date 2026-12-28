@@ -907,7 +907,7 @@ export function animateCharacterRig(rig, dt, state) {
     const pop = Math.sin(actionTime * 18.0);
     const sway = Math.sin(actionTime * 9.0);
     hipX = sway * 0.05;
-    hipY = 0.64 + pop * 0.045;
+    hipY = 0.75 + pop * 0.035;           // Calibrated so shoe soles stay 100% flush above the floor!
     hipZ = -0.24 + pop * 0.065;          // Butt pushed way back!
     hipRx = 0.52 + pop * 0.34;           // Pelvis tilted back & up (butt out + popping!)
     hipRz = sway * 0.14;
@@ -923,10 +923,10 @@ export function animateCharacterRig(rig, dt, state) {
     rShX = -0.58 + pop * 0.08; rShY = -0.18; rShZ = 0.44; rElX = -0.22;
     // Wide-open squat: left leg (-X) splayed out with NEGATIVE Z, right leg (+X) with POSITIVE Z,
     // knees counter-rotated so shins drop straight down to planted shoes!
-    lHpX = -0.78 - pop * 0.24; lHpY = -0.22; lHpZ = -0.86;
-    rHpX = -0.78 - pop * 0.24; rHpY = 0.22; rHpZ = 0.86;
-    lKnX = 0.42; lKnZ = 0.82;
-    rKnX = 0.42; rKnZ = -0.82;
+    lHpX = -0.82 - pop * 0.22; lHpY = -0.22; lHpZ = -0.92;
+    rHpX = -0.82 - pop * 0.22; rHpY = 0.22; rHpZ = 0.92;
+    lKnX = 0.46; lKnZ = 0.88;
+    rKnX = 0.46; rKnZ = -0.88;
   } else if (action === "dance_carlton") {
     // 🕺 MALE DANCE: Iconic Fresh Prince CARLTON — synchronized sweeping double-arm swings + joyful hip sway!
     const sway = Math.sin(actionTime * 6.8);

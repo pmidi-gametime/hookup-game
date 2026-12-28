@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createCharacterRig } from "./character.js?v=77";
+import { createCharacterRig } from "./character.js?v=78";
 
 // ============================================================================
 // HOOKUP — O'Malley's Dive 3-Piece Live Band (Bari Sax, Electric Guitar, Drums)
