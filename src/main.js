@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=78";
-import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=78";
+import { ManhattanWorld } from "./world.js?v=81";
+import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=81";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=78";
+import { NPCManager } from "./npcs.js?v=81";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";

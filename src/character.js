@@ -223,7 +223,7 @@ export function createCharacterRig(opts = {}) {
   root.add(body);
 
   const hips = new THREE.Group();
-  hips.position.y = 0.90;
+  hips.position.y = 0.935;
   body.add(hips);
 
   const pelvisMesh = new THREE.Mesh(isWoman ? G.pelvisF : G.pelvisM, matBottom);
@@ -892,7 +892,7 @@ export function animateCharacterRig(rig, dt, state) {
 
   // Compute target pose values, then smoothly damp every joint toward target!
   let bodyY = 0, bodyRx = 0;
-  let hipX = 0, hipY = 0.90, hipZ = 0, hipRx = 0, hipRz = 0;
+  let hipX = 0, hipY = 0.935, hipZ = 0, hipRx = 0, hipRz = 0;
   let torsoRx = 0, torsoRy = 0, torsoRz = 0;
   let headRx = 0, headRy = 0, headRz = 0;
   let lShX = 0, lShY = 0, lShZ = 0.08;
@@ -907,7 +907,7 @@ export function animateCharacterRig(rig, dt, state) {
     const pop = Math.sin(actionTime * 18.0);
     const sway = Math.sin(actionTime * 9.0);
     hipX = sway * 0.05;
-    hipY = 0.75 + pop * 0.035;           // Calibrated so shoe soles stay 100% flush above the floor!
+    hipY = 0.78 + pop * 0.035;           // Calibrated so shoe soles stay 100% flush above every floor & rug!
     hipZ = -0.24 + pop * 0.065;          // Butt pushed way back!
     hipRx = 0.52 + pop * 0.34;           // Pelvis tilted back & up (butt out + popping!)
     hipRz = sway * 0.14;
@@ -995,11 +995,11 @@ export function animateCharacterRig(rig, dt, state) {
       rShX = stride * amp * 0.85;
       lElX = -0.22 - Math.max(0, stride) * 0.42 * blend;
       rElX = -0.22 - Math.max(0, opp) * 0.42 * blend;
-      hipY = 0.90 + Math.abs(Math.cos(t * 2.1)) * 0.05 * moveFactor;
+      hipY = 0.935 + Math.abs(Math.cos(t * 2.1)) * 0.05 * moveFactor;
       torsoRx = 0.08 * moveFactor;
       torsoRy = stride * 0.11 * moveFactor;
     } else {
-      hipY = 0.90 + Math.sin(t * 2.0) * 0.014;
+      hipY = 0.935 + Math.sin(t * 2.0) * 0.014;
       lShZ = 0.08 + Math.sin(t * 1.6) * 0.02;
       rShZ = -0.08 - Math.sin(t * 1.6) * 0.02;
     }

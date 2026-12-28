@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LiveBand } from "./band.js?v=78";
+import { LiveBand } from "./band.js?v=81";
 
 // ============================================================================
 // HOOKUP — 4-Block Detailed Manhattan 3D World Generator (Batched for 60 FPS)
@@ -619,8 +619,8 @@ export class ManhattanWorld {
       spec.style === "brick" ? 0x733b31 : spec.style === "deco" ? 0x585049 : spec.style === "glass" ? 0x2f4466 : 0x363d52
     );
 
-    // Ground floor slab (inset inside outer walls & raised cleanly above sidewalk y=0.22 -> zero z-fighting!)
-    this.addBox(W - wallT * 2 - 0.04, 0.08, D - wallT * 2 - 0.04, cx, floor1Y + 0.015, cz, matFloor1, false, "floor");
+    // Ground floor slab (inset inside outer walls & flush just 8mm above sidewalk -> zero z-fighting & zero shoe burial!)
+    this.addBox(W - wallT * 2 - 0.04, 0.02, D - wallT * 2 - 0.04, cx, floor1Y - 0.002, cz, matFloor1, false, "floor");
 
     const stairMinX = cx + 5.0;
     const stairMaxX = cx + 10.45;
@@ -875,7 +875,7 @@ export class ManhattanWorld {
       const matPinkGlow = this._basic(0xff7be5);
 
       // Rich Art-Deco lounge carpet under seating + velvet bar front with brass footrail & marble top!
-      this._pushStatic(new THREE.PlaneGeometry(9.6, 13.5), matVelvetRug, b.cx + 0.6, y0 + 0.06, b.cz + 1.2, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(9.6, 13.5), matVelvetRug, b.cx + 0.6, y0 + 0.016, b.cz + 1.2, -Math.PI / 2, 0, 0);
       this.addBox(1.4, 1.15, 11.5, bx, y0 + 0.575, bz, matBarFront, true, "counter");
       this.addBox(1.68, 0.12, 11.8, bx, y0 + 1.18, bz, matMarble, false, "decor");
       this._pushStatic(new THREE.BoxGeometry(0.08, 0.08, 11.4), matBrass, bx + 0.82, y0 + 0.20, bz); // brass footrail
@@ -950,7 +950,7 @@ export class ManhattanWorld {
       const matGreenGlass = this._lambert(0x16803d, 0x0d5929, 0.45);
 
       // Warm scuffed hardwood pub floor (inset inside walls, avoids z-fighting!)
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPubWood, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPubWood, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
 
       // Classic heavy mahogany bar counter + brass footrail + 3 gleaming brass draft beer tap towers!
       this.addBox(1.4, 1.15, 11.5, bx, y0 + 0.575, bz, matMahogany, true, "counter");
@@ -1077,7 +1077,7 @@ export class ManhattanWorld {
 
     if (b.storeTheme === "bodega") {
       // === 24/7 MIDTOWN BODEGA — Checkered Tile, Glowing Drink Coolers, Flowers & Sleeping 3D Bodega Cat! ===
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
       this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x276b43), true, "counter");
       this.addBox(1.42, 0.08, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
       // Sleeping orange 3D Bodega Cat right on the deli counter!!
@@ -1109,7 +1109,7 @@ export class ManhattanWorld {
       // === JOE'S LATE-NIGHT PIZZA — Red-Checkered Tile, Brick Wood-Fired Oven, Giant 3D Pepperoni Slices! ===
       const matPizzaFloor = new THREE.MeshLambertMaterial({ map: createMarbleTileTexture() });
       const matPizzaSign = new THREE.MeshBasicMaterial({ map: createSignTexture("HOT SLICES $3 · HEART PIES", "#2b0d06", "#ffe39c", "#ff5e24") });
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPizzaFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matPizzaFloor, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
       this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x8c2a1e), true, "counter");
       this.addBox(1.42, 0.10, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
       // Glass warm display case with 3 giant 3D pepperoni pizzas!
@@ -1141,7 +1141,7 @@ export class ManhattanWorld {
       const matTechFloor = this._lambert(0xdfe8f5);
       const matCyanGlow = this._basic(0x48e5ff);
       const matTechSign = new THREE.MeshBasicMaterial({ map: createSignTexture("NEON TECH · LUXURY GEAR", "#061426", "#99f5ff", "#00d9ff") });
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTechFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTechFloor, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
       this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x162136), true, "counter");
       this.addBox(1.42, 0.08, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
       this._pushStatic(new THREE.BoxGeometry(0.06, 0.06, 5.5), matCyanGlow, cxBar + 0.72, y0 + 1.00, b.cz);
@@ -1165,7 +1165,7 @@ export class ManhattanWorld {
       const matBoutiqueFloor = this._lambert(0xf7e4ef);
       const matPinkGlow = this._basic(0xff7be5);
       const matBoutiqueSign = new THREE.MeshBasicMaterial({ map: createSignTexture("SOHO COUTURE · LUXURY", "#240a1d", "#ffd6f4", "#ff4fd8") });
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matBoutiqueFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matBoutiqueFloor, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
       this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x4a1638), true, "counter");
       this.addBox(1.42, 0.09, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
       this._pushStatic(new THREE.BoxGeometry(0.12, 0.95, 5.2), matBoutiqueSign, b.cx - 10.12, y0 + 3.1, b.cz);
@@ -1194,7 +1194,7 @@ export class ManhattanWorld {
       const matRxFloor = this._lambert(0xe4f5f7);
       const matRxGlow = this._basic(0x3be8ff);
       const matRxSign = new THREE.MeshBasicMaterial({ map: createSignTexture("24H RX · LUXURY PERFUME", "#07212b", "#b8f7ff", "#2de2ff") });
-      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matRxFloor, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
+      this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matRxFloor, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
       this.addBox(1.3, 1.05, 5.5, cxBar, y0 + 0.525, b.cz, this._lambert(0x1f6478), true, "counter");
       this.addBox(1.42, 0.09, 5.65, cxBar, y0 + 1.08, b.cz, matMarble, false, "decor");
       // Glowing glass perfume display case with jewel-toned luxury fragrance bottles!
@@ -1244,8 +1244,8 @@ export class ManhattanWorld {
     const matPlant = this._lambert(0x2da859);
 
     // Warm espresso hardwood floor + cozy Persian listening rug in SE lounge corner
-    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matCafeWood, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
-    this._pushStatic(new THREE.PlaneGeometry(6.0, 5.4), matCafeRug, b.cx + 6.8, y0 + 0.075, b.cz + 6.4, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matCafeWood, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(6.0, 5.4), matCafeRug, b.cx + 6.8, y0 + 0.022, b.cz + 6.4, -Math.PI / 2, 0, 0);
 
     // 1. ARTISANAL ESPRESSO & PASTRY BAR (keeps exact store counter footprint -> NPC aisles stay 100% clear!)
     const cxBar = b.cx - 6.8;
@@ -1379,8 +1379,8 @@ export class ManhattanWorld {
     const matPlant = this._lambert(0x2da859);
 
     // Polished marble tile floor + ornate lobby rug in center!
-    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.06, b.cz, -Math.PI / 2, 0, 0);
-    this._pushStatic(new THREE.PlaneGeometry(6.8, 5.4), matRug, b.cx + 0.8, y0 + 0.075, b.cz + 1.0, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(19.6, 19.6), matTile, b.cx, y0 + 0.014, b.cz, -Math.PI / 2, 0, 0);
+    this._pushStatic(new THREE.PlaneGeometry(6.8, 5.4), matRug, b.cx + 0.8, y0 + 0.022, b.cz + 1.0, -Math.PI / 2, 0, 0);
 
     // Upgraded concierge reception desk (exact same collider -> NPCs walk smoothly around it!)
     const deskMat = b.style === "brick" ? this._lambert(0x522b1a) : b.style === "deco" ? this._lambert(0x2d243b) : this._lambert(0x1f344d);
