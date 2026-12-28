@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LiveBand } from "./band.js?v=76";
+import { LiveBand } from "./band.js?v=77";
 
 // ============================================================================
 // HOOKUP — 4-Block Detailed Manhattan 3D World Generator (Batched for 60 FPS)

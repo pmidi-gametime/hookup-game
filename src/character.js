@@ -894,33 +894,39 @@ export function animateCharacterRig(rig, dt, state) {
   let bodyY = 0, bodyRx = 0;
   let hipX = 0, hipY = 0.90, hipZ = 0, hipRx = 0, hipRz = 0;
   let torsoRx = 0, torsoRy = 0, torsoRz = 0;
-  let headRx = 0, headRz = 0;
+  let headRx = 0, headRy = 0, headRz = 0;
   let lShX = 0, lShY = 0, lShZ = 0.08;
   let rShX = 0, rShY = 0, rShZ = -0.08;
   let lElX = -0.18, rElX = -0.18;
-  let lHpX = 0, lHpZ = 0, rHpX = 0, rHpZ = 0;
-  let lKnX = 0, rKnX = 0;
+  let lHpX = 0, lHpY = 0, lHpZ = 0, rHpX = 0, rHpY = 0, rHpZ = 0;
+  let lKnX = 0, lKnZ = 0, rKnX = 0, rKnZ = 0;
 
   if (action === "dance_twerk") {
-    // 💃 FEMALE DANCE: Wide squat + hands on knees + rapid rhythmic hip-pop twerk!
-    const pop = Math.sin(actionTime * 17.5);
-    const sway = Math.sin(actionTime * 8.75);
-    hipX = sway * 0.055;
-    hipY = 0.65 + pop * 0.05;
-    hipZ = -0.11 + pop * 0.065;
-    hipRx = -0.32 + pop * 0.34;
-    hipRz = sway * 0.16;
-    torsoRx = 0.88 - pop * 0.28;
-    torsoRy = sway * 0.12;
+    // 💃 FEMALE TWERK: Ultra-wide squat stance (thighs splayed wide, shins vertical), hands braced on knees,
+    // butt pushed far back & arched up with rapid rhythmic hip-pop shake!
+    const pop = Math.sin(actionTime * 18.0);
+    const sway = Math.sin(actionTime * 9.0);
+    hipX = sway * 0.05;
+    hipY = 0.64 + pop * 0.045;
+    hipZ = -0.24 + pop * 0.065;          // Butt pushed way back!
+    hipRx = 0.52 + pop * 0.34;           // Pelvis tilted back & up (butt out + popping!)
+    hipRz = sway * 0.14;
+    // Proud arched lower back leaning slightly forward with sassy over-the-shoulder head glance!
+    torsoRx = 0.12 - pop * 0.30;
+    torsoRy = sway * 0.10;
     torsoRz = -sway * 0.10;
-    headRx = -0.44 + pop * 0.08;
-    headRz = sway * 0.14;
-    // Hands resting down toward knees/thighs for classic twerk balance!
-    lShX = -0.78 + pop * 0.10; lShY = 0.12; lShZ = 0.18; lElX = -0.42;
-    rShX = -0.78 + pop * 0.10; rShY = -0.12; rShZ = -0.18; rElX = -0.42;
-    // Wide knee-bent stance
-    lHpX = -0.68 - pop * 0.10; lHpZ = 0.24; lKnX = 1.15 + pop * 0.14;
-    rHpX = -0.68 - pop * 0.10; rHpZ = -0.24; rKnX = 1.15 + pop * 0.14;
+    headRx = -0.42 + pop * 0.06;
+    headRy = 0.32 + sway * 0.18;
+    headRz = sway * 0.10;
+    // Arms angled outward & forward to plant hands right onto the wide-spread knees!
+    lShX = -0.58 + pop * 0.08; lShY = 0.18; lShZ = -0.44; lElX = -0.22;
+    rShX = -0.58 + pop * 0.08; rShY = -0.18; rShZ = 0.44; rElX = -0.22;
+    // Wide-open squat: left leg (-X) splayed out with NEGATIVE Z, right leg (+X) with POSITIVE Z,
+    // knees counter-rotated so shins drop straight down to planted shoes!
+    lHpX = -0.78 - pop * 0.24; lHpY = -0.22; lHpZ = -0.86;
+    rHpX = -0.78 - pop * 0.24; rHpY = 0.22; rHpZ = 0.86;
+    lKnX = 0.42; lKnZ = 0.82;
+    rKnX = 0.42; rKnZ = -0.82;
   } else if (action === "dance_carlton") {
     // 🕺 MALE DANCE: Iconic Fresh Prince CARLTON — synchronized sweeping double-arm swings + joyful hip sway!
     const sway = Math.sin(actionTime * 6.8);
@@ -1065,12 +1071,14 @@ export function animateCharacterRig(rig, dt, state) {
   rig.torso.rotation.y = damp(rig.torso.rotation.y, torsoRy, rate, dt);
   rig.torso.rotation.z = damp(rig.torso.rotation.z, torsoRz, rate, dt);
   rig.head.rotation.x = damp(rig.head.rotation.x, headRx, rate, dt);
+  rig.head.rotation.y = damp(rig.head.rotation.y, headRy, rate, dt);
   rig.head.rotation.z = damp(rig.head.rotation.z, headRz, rate, dt);
 
   lSh.x = damp(lSh.x, lShX, rate, dt); lSh.y = damp(lSh.y, lShY, rate, dt); lSh.z = damp(lSh.z, lShZ, rate, dt);
   rSh.x = damp(rSh.x, rShX, rate, dt); rSh.y = damp(rSh.y, rShY, rate, dt); rSh.z = damp(rSh.z, rShZ, rate, dt);
   lEl.x = damp(lEl.x, lElX, rate, dt); rEl.x = damp(rEl.x, rElX, rate, dt);
-  lHp.x = damp(lHp.x, lHpX, rate, dt); lHp.z = damp(lHp.z, lHpZ, rate, dt);
-  rHp.x = damp(rHp.x, rHpX, rate, dt); rHp.z = damp(rHp.z, rHpZ, rate, dt);
-  lKn.x = damp(lKn.x, lKnX, rate, dt); rKn.x = damp(rKn.x, rKnX, rate, dt);
+  lHp.x = damp(lHp.x, lHpX, rate, dt); lHp.y = damp(lHp.y, lHpY, rate, dt); lHp.z = damp(lHp.z, lHpZ, rate, dt);
+  rHp.x = damp(rHp.x, rHpX, rate, dt); rHp.y = damp(rHp.y, rHpY, rate, dt); rHp.z = damp(rHp.z, rHpZ, rate, dt);
+  lKn.x = damp(lKn.x, lKnX, rate, dt); lKn.z = damp(lKn.z, lKnZ, rate, dt);
+  rKn.x = damp(rKn.x, rKnX, rate, dt); rKn.z = damp(rKn.z, rKnZ, rate, dt);
 }
