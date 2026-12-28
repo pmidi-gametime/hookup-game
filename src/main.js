@@ -522,12 +522,23 @@ const tvInteriorLight = new THREE.PointLight(0xffd2a6, 0, 28, 1.5);
 scene.add(tvInteriorLight);
 
 let tvWatching = false;
-let tvChannelIdx = 0;
+let tvChannelIdx = 0; // 0: Velvet Tap, 1: O'Malley's, 2: Bleeker Cafe (60% indoor) | 3: 5th Ave, 4: Taxi Cam (40% street)
 let tvChannelTimer = 0;
+let tvChannelDuration = 10.0;
 let tvWatchElapsed = 0;
 let tvBreakingNpc = null;
 let tvBreakingTimer = 0;
-let tvCurrentLabel = "CH 1 · 5TH AVE TRAFFIC & TAXI CAM";
+let tvCurrentLabel = "CH 1 · THE VELVET TAP — LIVE BAR CAM 🍸";
+
+function pickNextTvChannel(prevIdx = -1) {
+  // Exact 60% indoor (both bars + coffee shop) / 40% street mix, never repeating the exact same clip back-to-back!
+  const indoorChs = [0, 1, 2];
+  const streetChs = [3, 4];
+  const wantIndoor = Math.random() < 0.60;
+  let pool = (wantIndoor ? indoorChs : streetChs).filter((c) => c !== prevIdx);
+  if (!pool.length) pool = wantIndoor ? indoorChs : streetChs;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 function startWatchingTv() {
   if (!world.loftTvScreen || !world.loftCouchSeatPos) return;
@@ -535,7 +546,8 @@ function startWatchingTv() {
   tvWatching = true;
   tvWatchElapsed = 0;
   tvChannelTimer = 0;
-  tvChannelIdx = 0;
+  tvChannelDuration = 8.0 + Math.random() * 4.0;
+  tvChannelIdx = pickNextTvChannel(-1);
   tvBreakingNpc = null;
   tvBreakingTimer = 0;
   player.pos.copy(world.loftCouchSeatPos);
@@ -589,49 +601,59 @@ function updateAndRenderTvFeed(dt, now) {
     }
   }
 
-  // Rotate live NYC channels every 4.6 seconds!
-  const CHANNEL_COUNT = 6;
-  if (tvChannelTimer >= 4.6) {
+  // Hold on each live NYC clip for 8-12 seconds, then switch (60% bars/coffee shop, 40% street)!
+  if (tvChannelTimer >= tvChannelDuration) {
     tvChannelTimer = 0;
-    tvChannelIdx = (tvChannelIdx + 1) % CHANNEL_COUNT;
+    tvChannelDuration = 8.0 + Math.random() * 4.0;
+    tvChannelIdx = pickNextTvChannel(tvChannelIdx);
   }
 
   let insideBarOrShop = null;
   if (tvBreakingNpc) {
-    // 🚨 BREAKING NEWS: LIVE TAXI SMASH CAM FOLLOWING FLYING PEDESTRIAN!
+    // 🚨 BREAKING NEWS: LIVE TAXI SMASH CAM FOLLOWING FLYING PEDESTRIAN (slow smooth orbit!)
     tvCurrentLabel = `🚨 BREAKING NEWS · ${tvBreakingNpc.name.toUpperCase()} SMASHED ON 5TH AVE!`;
     const p = tvBreakingNpc.pos;
-    tvCam.position.set(p.x + Math.cos(t * 1.4) * 7.5, Math.max(2.6, p.y + 3.2), p.z + Math.sin(t * 1.4) * 7.5);
+    tvCam.position.set(p.x + Math.cos(t * 0.30) * 7.8, Math.max(2.6, p.y + 3.2), p.z + Math.sin(t * 0.30) * 7.8);
     tvCam.lookAt(p.x, p.y + 1.0, p.z);
   } else if (tvChannelIdx === 0) {
-    // CH 1: 5th Ave & Broadway Live Intersection / Yellow Cab Traffic Cam!
-    tvCurrentLabel = "CH 1 · 5TH AVE LIVE TRAFFIC & CROSSWALK CAM 🚕";
-    const ang = t * 0.32;
-    tvCam.position.set(Math.cos(ang) * 14.5, 4.6, Math.sin(ang) * 14.5);
-    tvCam.lookAt(0, 1.3, 0);
-  } else if (tvChannelIdx === 1) {
-    // CH 2: The Velvet Tap — Live Neon Cocktail Lounge Flirting Cam!
+    // INDOOR (20%): The Velvet Tap — Live Neon Cocktail Lounge Flirting Cam!
     const b = world.buildings.find((x) => x.barId === "velvet");
-    tvCurrentLabel = "CH 2 · THE VELVET TAP — LIVE BAR FLIRTING CAM 🍸";
+    tvCurrentLabel = "CH 1 · THE VELVET TAP — LIVE BAR FLIRTING CAM 🍸";
     if (b) {
       insideBarOrShop = b;
-      const pan = Math.sin(t * 0.55) * 3.4;
+      const pan = Math.sin(t * 0.16) * 2.4;
       tvCam.position.set(b.cx + 3.4, b.floor1Y + 2.5, b.cz + 6.4);
       tvCam.lookAt(b.cx - 2.2, b.floor1Y + 1.35, b.cz - 0.8 + pan);
     }
-  } else if (tvChannelIdx === 2) {
-    // CH 3: O'Malley's Dive — Live Peter Gunn Band & Bar Crowd Cam!
+  } else if (tvChannelIdx === 1) {
+    // INDOOR (20%): O'Malley's Dive — Live Peter Gunn Band & Bar Crowd Cam!
     const b = world.buildings.find((x) => x.barId === "omalleys");
-    tvCurrentLabel = "CH 3 · O'MALLEY'S DIVE — LIVE BAND & BAR CAM 🎷";
+    tvCurrentLabel = "CH 2 · O'MALLEY'S DIVE — LIVE BAND & BAR CAM 🎷";
     if (b) {
       insideBarOrShop = b;
-      const pan = Math.sin(t * 0.7) * 2.6;
+      const pan = Math.sin(t * 0.18) * 1.9;
       tvCam.position.set(b.cx + pan, b.floor1Y + 2.2, b.cz + 1.4);
       tvCam.lookAt(b.cx - 0.1, b.floor1Y + 1.65, b.cz + 8.15);
     }
+  } else if (tvChannelIdx === 2) {
+    // INDOOR (20%): Bleeker Vinyl & Cafe — Live Vinyl & Coffee Shop Cam!
+    const b = world.buildings.find((x) => x.id === "sw_vinyl");
+    tvCurrentLabel = "CH 3 · BLEEKER VINYL & CAFE — LIVE CAM ☕🎵";
+    if (b) {
+      insideBarOrShop = b;
+      const pan = Math.sin(t * 0.16) * 1.8;
+      tvCam.position.set(b.cx + 3.2, b.floor1Y + 2.4, b.cz + 6.4);
+      tvCam.lookAt(b.cx - 2.6, b.floor1Y + 1.25, b.cz + pan);
+    }
   } else if (tvChannelIdx === 3) {
-    // CH 4: Live Manhattan Taxi Hood / Chase Cam barreling down Midtown!
-    tvCurrentLabel = "CH 4 · MIDTOWN YELLOW CAB DASHCAM 🚕💨";
+    // STREET (20%): 5th Ave & 42nd St Live Intersection / Yellow Cab Traffic Cam (slow cinematic orbit!)
+    tvCurrentLabel = "CH 4 · 5TH AVE LIVE TRAFFIC & CROSSWALK CAM 🚕";
+    const ang = t * 0.085;
+    tvCam.position.set(Math.cos(ang) * 14.5, 4.6, Math.sin(ang) * 14.5);
+    tvCam.lookAt(0, 1.3, 0);
+  } else {
+    // STREET (20%): Live Manhattan Taxi Hood / Chase Cam barreling down Midtown!
+    tvCurrentLabel = "CH 5 · MIDTOWN YELLOW CAB DASHCAM 🚕💨";
     const taxi = traffic.cars.find((c) => c.alive && c.isTaxi) || traffic.cars[0];
     if (taxi) {
       const dir = taxi.vel.lengthSq() > 0.1 ? taxi.vel.clone().normalize() : new THREE.Vector3(0, 0, 1);
@@ -641,26 +663,6 @@ function updateAndRenderTvFeed(dt, now) {
         taxi.pos.z - dir.z * 5.2 - dir.x * 2.1
       );
       tvCam.lookAt(taxi.pos.x + dir.x * 8.5, 1.35, taxi.pos.z + dir.z * 8.5);
-    }
-  } else if (tvChannelIdx === 4) {
-    // CH 5: SoHo Style Boutique — Live Shoppers Cam!
-    const b = world.buildings.find((x) => x.storeTheme === "boutique");
-    tvCurrentLabel = "CH 5 · SOHO STYLE BOUTIQUE — LIVE SHOP CAM 🛍️";
-    if (b) {
-      insideBarOrShop = b;
-      const pan = Math.sin(t * 0.6) * 2.8;
-      tvCam.position.set(b.cx + 3.2, b.floor1Y + 2.4, b.cz + 6.8);
-      tvCam.lookAt(b.cx - 2.4, b.floor1Y + 1.25, b.cz - 0.5 + pan);
-    }
-  } else {
-    // CH 6: Bleeker Vinyl & Cafe — Live Vinyl & Coffee Shop Cam!
-    const b = world.buildings.find((x) => x.id === "sw_vinyl");
-    tvCurrentLabel = "CH 6 · BLEEKER VINYL & CAFE — LIVE CAM ☕🎵";
-    if (b) {
-      insideBarOrShop = b;
-      const pan = Math.sin(t * 0.6) * 2.4;
-      tvCam.position.set(b.cx + 3.2, b.floor1Y + 2.4, b.cz + 6.4);
-      tvCam.lookAt(b.cx - 2.6, b.floor1Y + 1.25, b.cz + pan);
     }
   }
 
@@ -3623,8 +3625,8 @@ function loop(now) {
       }
       sfx.updateLoungeMusic(rawDt, loungeVol);
 
-      // Animate O'Malley's Dive 3-piece live band (also animates live when tuned to CH 3 on Loft TV!)
-      const tvOnOmalleys = tvWatching && !tvBreakingNpc && tvChannelIdx === 2;
+      // Animate O'Malley's Dive 3-piece live band (also animates live when tuned to O'Malley's on Loft TV!)
+      const tvOnOmalleys = tvWatching && !tvBreakingNpc && tvChannelIdx === 1;
       world.updateLiveBand(simDt, sfx.getBarBandState(), inOmalleys || barVol > 0.01 || tvOnOmalleys);
     }
 
