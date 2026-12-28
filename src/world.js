@@ -2110,17 +2110,17 @@ export class ManhattanWorld {
     if (pos.z < -lim) { pos.z = -lim; vel.z = Math.abs(vel.z) * 0.65; bounced = true; }
     if (pos.z > lim) { pos.z = lim; vel.z = -Math.abs(vel.z) * 0.65; bounced = true; }
 
-    if (pos.y < 0.28) {
+    if (pos.y < 0.28 && vel.y <= 0) {
       pos.y = 0.28;
       if (vel.y < -2.2) {
-        vel.y = -vel.y * 0.45;
-        vel.x *= 0.72;
-        vel.z *= 0.72;
+        vel.y = -vel.y * 0.48;
+        vel.x *= 0.78;
+        vel.z *= 0.78;
         bounced = true;
       } else {
         vel.y = 0;
-        vel.x *= 0.82;
-        vel.z *= 0.82;
+        vel.x *= 0.85;
+        vel.z *= 0.85;
       }
     }
 

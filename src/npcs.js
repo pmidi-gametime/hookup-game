@@ -900,6 +900,8 @@ export class NPCManager {
     npc.actionDur = 4.0;
     npc.grounded = false;
     npc.routeQueue = [];
+    // Lift cleanly above road/curb surface on frame 0 so upward arc is never clipped at high FPS!
+    npc.pos.y = Math.max(npc.pos.y, 0.36);
     npc.vel.set(dirX * horizPower, upPower, dirZ * horizPower);
     npc.ragdollSpin.set(0, 0, 0);
     npc.ragdollSpinVel.set(

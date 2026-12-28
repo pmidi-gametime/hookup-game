@@ -681,8 +681,9 @@ export class CourtingSystem {
     if (npc.chemistry <= 17) return 0;
     const chemFactor = (npc.chemistry - 18) / 82;
     const drunkBoost = Math.pow(Math.min(1, npc.drunk), 0.85) * 0.55;
-    const raw = 0.15 + chemFactor * 0.55 + drunkBoost + moveBonus;
-    return Math.max(0.05, Math.min(0.97, raw));
+    const hitPenalty = npc.wasHitByPlayer ? 0.38 : 0;
+    const raw = 0.15 + chemFactor * 0.55 + drunkBoost + moveBonus - hitPenalty;
+    return Math.max(0.03, Math.min(0.97, raw));
   }
 
   _drawFreshReplies(inBar, count) {

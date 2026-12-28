@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=58";
+import { ManhattanWorld } from "./world.js?v=59";
 import { createCharacterRig, animateCharacterRig } from "./character.js?v=58";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=58";
+import { NPCManager } from "./npcs.js?v=59";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
 import { SoundFX } from "./audio.js?v=57";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=49";
+import { CourtingSystem } from "./courting.js?v=59";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -1680,6 +1680,7 @@ function startFreshNewGame() {
     n.passedOutDay = 0;
     n.giftReceived = false;
     n.askedForGift = false;
+    n.wasHitByPlayer = false;
   }
 
   gameStarted = true;
@@ -1958,6 +1959,19 @@ function resolvePlayerMeleeHit() {
     const dLen = Math.hypot(dirX, dirZ) || 1;
 
     npcManager.launchNpc(npc, dirX / dLen, dirZ / dLen, horizPower * drunkBoost, upPower * drunkBoost, sfx, true);
+    // Hitting an opposite-gender NPC drops their Vibe meter to 0 and tanks their Flirt Odds dramatically!
+    if (npc.gender !== player.gender && !npc.isBartender) {
+      npc.vibe = 0;
+      npc.chemistry = Math.max(6, Math.round(npc.chemistry * 0.20));
+      npc.wasHitByPlayer = true;
+      if (player.followingDate === npc) player.followingDate = null;
+      if (player.leadingStoreNpc === npc) player.leadingStoreNpc = null;
+      if (player.threesomeWaiter === npc) player.threesomeWaiter = null;
+      if (player.threesomeRecruit === npc) player.threesomeRecruit = null;
+      if (player.aptPartners.includes(npc)) player.aptPartners = player.aptPartners.filter((p) => p !== npc);
+      updateDateBanner();
+      showToast(`💔 You hit ${npc.name}! Their Vibe dropped to 0% & Flirt Odds tanked!`);
+    }
     spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 1.6, npc.pos.z), popLabel, popColor);
     stats.launches++;
     dom.statLaunches.textContent = String(stats.launches);
@@ -2192,6 +2206,7 @@ function triggerInteract() {
 function launchPlayerRagdoll(vx, vy, vz, bannerLabel) {
   player.isRagdoll = true;
   player.ragdollTime = 0;
+  player.pos.y = Math.max(player.pos.y, 0.36); // Clear asphalt/curb on frame 0 so upward flight never clips at 120 FPS!
   player.ragdollPeakY = player.pos.y;
   player.ragdollLabel = bannerLabel;
   player.action = "ragdoll";
@@ -2213,10 +2228,14 @@ function launchPlayerRagdoll(vx, vy, vz, bannerLabel) {
 function handlePlayerHitByCar(car) {
   sfx.playCarSmash(!!car.isTaxi);
   const carDir = car.vel.clone().normalize();
+  // Diagonal cross-street launch so taxis/cars send you flying across the avenue!
+  const sideSign = Math.random() > 0.5 ? 1 : -1;
+  const perpX = -carDir.z * sideSign;
+  const perpZ = carDir.x * sideSign;
   launchPlayerRagdoll(
-    carDir.x * 15.0 + (Math.random() - 0.5) * 3,
-    17.5,
-    carDir.z * 15.0 + (Math.random() - 0.5) * 3,
+    carDir.x * 22.0 + perpX * 13.5,
+    18.5,
+    carDir.z * 22.0 + perpZ * 13.5,
     car.isTaxi ? "TAXI SMASH!!" : "MIDTOWN EXPRESS!!"
   );
   spawnImpactPop(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), car.isTaxi ? "TAXI SMASH!!" : "CAR SMASH!!", "#ffb838");
@@ -2891,8 +2910,13 @@ function loop(now) {
       },
       (npc, car) => {
         const dir = car.vel.clone().normalize();
+        // Diagonal cross-street fling so cars send pedestrians soaring across the avenue!
+        const sideSign = Math.random() > 0.5 ? 1 : -1;
+        const fx = dir.x * 0.80 - dir.z * sideSign * 0.60;
+        const fz = dir.z * 0.80 + dir.x * sideSign * 0.60;
+        const fl = Math.hypot(fx, fz) || 1;
         // No global SFX for random NPCs getting clipped by cabs (player-only SFX!)
-        npcManager.launchNpc(npc, dir.x, dir.z, 19, 12.5, null, false, false);
+        npcManager.launchNpc(npc, fx / fl, fz / fl, 27.5, 16.5, null, false, false);
         if (tvWatching) {
           tvBreakingNpc = npc;
           tvBreakingTimer = 3.2;
@@ -2952,9 +2976,11 @@ function loop(now) {
             relationship.onSpouseCalmDownAfterCheating(attacker.spouseForceCollapse);
           }
         } else {
-          // Normal payback landed -> NPC calms down & stops chasing you!
+          // Normal payback landed -> NPC calms down & stops chasing you (don't restore vibe if opposite-gender NPC was hit!)
           attacker.mood = attacker.relStage === "married" ? "spouse_follow" : "chill";
-          attacker.vibe = Math.max(attacker.vibe, 35);
+          if (!attacker.wasHitByPlayer) {
+            attacker.vibe = Math.max(attacker.vibe, 35);
+          }
           attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
           attacker.barkType = "normal";
           attacker.barkTimer = 3.5;
