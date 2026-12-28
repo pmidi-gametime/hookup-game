@@ -4,7 +4,7 @@ import { createCharacterRig, animateCharacterRig } from "./character.js?v=60";
 import { TrafficSystem } from "./traffic.js?v=50";
 import { NPCManager } from "./npcs.js?v=60";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=49";
-import { SoundFX } from "./audio.js?v=61";
+import { SoundFX } from "./audio.js?v=63";
 import { HookupMinigame } from "./minigame.js?v=55";
 import { CourtingSystem } from "./courting.js?v=62";
 import { RelationshipSystem } from "./relationship.js?v=46";
@@ -3149,13 +3149,17 @@ function loop(now) {
       const cityVol = !locB ? 0.48 : (locFloor === "roof" ? 0.34 : 0);
       sfx.updateCityAmbience(rawDt, cityVol);
 
-      // 2. Ipanema_Daydream inside any store, apartment lobby, or 2F apartment that doesn't already have music!
+      // 2. Player's own 2F apartment (Your Midtown Loft) custom looping music!
+      const inPlayerApt = !!(locB && locB.isPlayerHome && locFloor === "apartment");
+      sfx.updatePlayerAptMusic(rawDt, inPlayerApt ? (tvWatching ? 0.24 : 0.50) : 0);
+
+      // 3. Ipanema_Daydream inside any store, apartment lobby, or other 2F apartment that doesn't already have music!
       const inOtherStore = !!(locB && locB.kind === "store" && locB.id !== "sw_vinyl" && locFloor === "ground");
       const inAptLobby = !!(locB && locB.kind === "apartment" && locFloor === "ground");
-      const inAny2FApt = !!(locB && locFloor === "apartment");
+      const inOther2FApt = !!(locB && !locB.isPlayerHome && locFloor === "apartment");
       let loungeVol = 0;
-      if (!isOutside && (inOtherStore || inAptLobby || inAny2FApt)) {
-        loungeVol = tvWatching ? 0.24 : inOtherStore ? 0.46 : inAny2FApt ? 0.42 : 0.38;
+      if (!isOutside && (inOtherStore || inAptLobby || inOther2FApt)) {
+        loungeVol = inOtherStore ? 0.46 : inOther2FApt ? 0.42 : 0.38;
       }
       sfx.updateLoungeMusic(rawDt, loungeVol);
 

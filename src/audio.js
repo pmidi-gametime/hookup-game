@@ -13,6 +13,8 @@ export class SoundFX {
     this.loungeVol = 0;
     this.velvetAudio = null;
     this.velvetVol = 0;
+    this.loftAudio = null;
+    this.loftVol = 0;
     this.barAudio = null;
     this.barVol = 0;
     this.barSource = null;
@@ -161,6 +163,11 @@ export class SoundFX {
     this._updateSimpleLoop("velvetAudio", "velvetVol", "assets/music/velvet_tap_loop.mp3", dt, targetVol, 3.5);
   }
 
+  // Custom looping music track inside the player's own 2F apartment (Your Midtown Loft)!
+  updatePlayerAptMusic(dt, targetVol) {
+    this._updateSimpleLoop("loftAudio", "loftVol", "assets/music/player_apt_loop.mp3", dt, targetVol, 3.2);
+  }
+
   ensure() {
     if (this.muted) return null;
     if (!this.ctx) {
@@ -177,7 +184,7 @@ export class SoundFX {
   setMuted(m) {
     this.muted = !!m;
     if (this.muted) {
-      for (const a of [this.cafeAudio, this.cityAudio, this.loungeAudio, this.velvetAudio]) {
+      for (const a of [this.cafeAudio, this.cityAudio, this.loungeAudio, this.velvetAudio, this.loftAudio]) {
         if (a && !a.paused) {
           a.volume = 0;
           a.pause();
