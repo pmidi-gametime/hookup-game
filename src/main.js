@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=74";
-import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=74";
+import { ManhattanWorld } from "./world.js?v=76";
+import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=76";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=74";
+import { NPCManager } from "./npcs.js?v=76";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -136,6 +136,7 @@ const dom = {
     kick: document.getElementById("chipKick"),
     duck: document.getElementById("chipDuck"),
     dodge: document.getElementById("chipDodge"),
+    dance: document.getElementById("chipDance"),
     jump: document.getElementById("chipJump")
   }
 };
@@ -3293,15 +3294,96 @@ function updatePlayer(dt, rawDt) {
     return;
   }
 
-  // 3. STANDARD MOVEMENT + DUCK + COMBAT SWINGS
+  // 3. STANDARD MOVEMENT + DUCK + HOLD [R] DANCE + COMBAT SWINGS
   const isDuckHeld = !!(keys["KeyC"] || keys["ControlLeft"] || keys["ControlRight"]);
-  if (isDuckHeld && (player.action === "none" || player.action === "duck")) {
-    player.action = "duck";
-    player.wasDuckingTimer = 0.48;
-    dom.chips.duck.classList.add("active");
-  } else {
+  const isDanceHeld = !!(keys["KeyR"] && !anyUiModalOpen() && player.grounded && !isDuckHeld);
+  const danceActionName = player.gender === "woman" ? "dance_twerk" : "dance_carlton";
+
+  if (isDanceHeld && (player.action === "none" || player.action === "dance_twerk" || player.action === "dance_carlton")) {
+    if (player.action !== danceActionName) {
+      player.action = danceActionName;
+      player.actionTime = 0;
+      player.dancePulseTimer = 0.35;
+    } else {
+      player.actionTime += dt;
+    }
+    dom.chips.dance?.classList.add("active");
     dom.chips.duck.classList.remove("active");
-    if (player.action === "duck") player.action = "none";
+
+    // Impress nearby NPCs with your moves!
+    player.dancePulseTimer = (player.dancePulseTimer || 0) - rawDt;
+    if (player.dancePulseTimer <= 0) {
+      player.dancePulseTimer = 0.95;
+      const nowMs = performance.now();
+      for (const npc of npcManager.npcs) {
+        if (npc.isBartender || npc.isDrugDealer || npc.action === "ragdoll" || npc.action === "passed_out" || npc.action === "in_bed" || npc.mood === "hostile") continue;
+        if (Math.abs(npc.pos.y - player.pos.y) > 1.8) continue;
+        const dx = player.pos.x - npc.pos.x;
+        const dz = player.pos.z - npc.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 7.8) continue;
+
+        // Nearby NPC turns to watch your dance!
+        npc.yaw = Math.atan2(dx, dz);
+        const oppGender = npc.gender !== player.gender;
+
+        if (oppGender) {
+          if (npc.chemistry > 17) {
+            npc.vibe = Math.min(100, npc.vibe + 8);
+            npc.chemistry = Math.min(98, npc.chemistry + 4);
+            if (!npc.lastDanceReact || nowMs - npc.lastDanceReact > 4500) {
+              npc.lastDanceReact = nowMs;
+              const lines = player.gender === "woman"
+                ? [
+                  "DAAAMN!! Look at those moves!! 🔥♥",
+                  "WHOA—okay, she's got my full attention!! ♥",
+                  "Sheesh!! Throw it back, queen!! 🔥",
+                  "Alright, drinks are DEFINITELY on me now!! ♥"
+                ]
+                : [
+                  "OMG IS THAT THE CARLTON?! Haha okay I'm obsessed!! ♥",
+                  "Haha wait—why is that actually kinda cute?! 🔥♥",
+                  "Okay goofy king, you actually got rhythm!! ♥",
+                  "Not the Fresh Prince moves in Midtown!! I love it ♥"
+                ];
+              npc.barkText = lines[Math.floor(Math.random() * lines.length)];
+              npc.barkType = "flirt";
+              npc.barkTimer = 3.8;
+              spawnImpactPop(new THREE.Vector3(npc.pos.x, npc.pos.y + 2.0, npc.pos.z), "♥ IMPRESSED!", "#ff4fd8");
+              sfx.playChime(true);
+            }
+          } else if (!npc.lastDanceReact || nowMs - npc.lastDanceReact > 6000) {
+            npc.lastDanceReact = nowMs;
+            npc.barkText = player.gender === "woman"
+              ? "Girl, really? Right here in Midtown...?"
+              : "Sir, please stop doing the Carlton in front of me...";
+            npc.barkType = "normal";
+            npc.barkTimer = 3.5;
+          }
+        } else if (dist < 6.0 && (!npc.lastDanceReact || nowMs - npc.lastDanceReact > 6500)) {
+          npc.lastDanceReact = nowMs;
+          npc.barkText = player.gender === "woman"
+            ? ["Yaaas go off, sis!! 💃🔥", "Okay bestie, work it!! 🔥"][Math.floor(Math.random() * 2)]
+            : ["Ayyy my boy hitting the Carlton!! 🕺🔥", "Fresh Prince energy right there, bro!! 🕺"][Math.floor(Math.random() * 2)];
+          npc.barkType = "normal";
+          npc.barkTimer = 3.2;
+        }
+      }
+    }
+  } else {
+    dom.chips.dance?.classList.remove("active");
+    if (player.action === "dance_twerk" || player.action === "dance_carlton") {
+      player.action = "none";
+      player.actionTime = 0;
+    }
+    if (isDuckHeld && (player.action === "none" || player.action === "duck")) {
+      player.action = "duck";
+      player.wasDuckingTimer = 0.48;
+      dom.chips.duck.classList.add("active");
+    } else {
+      dom.chips.duck.classList.remove("active");
+      if (player.action === "duck") player.action = "none";
+    }
   }
 
   // Advance timed combat / dodge action
@@ -3342,7 +3424,8 @@ function updatePlayer(dt, rawDt) {
   let moveZ = fwdZ * iz + rightZ * ix;
   const moveLen = Math.hypot(moveX, moveZ);
 
-  if (player.action !== "dodge") {
+  const isDancing = player.action === "dance_twerk" || player.action === "dance_carlton";
+  if (player.action !== "dodge" && !isDancing) {
     const sprinting = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
     const speedMult = (player.tripTimer > 0 && player.tripType === "stardust") ? 1.75 : 1.0;
     const baseSpeed = (isDuckHeld ? 2.8 : sprinting ? 9.4 : 6.0) * speedMult;

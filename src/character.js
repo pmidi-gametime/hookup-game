@@ -892,7 +892,7 @@ export function animateCharacterRig(rig, dt, state) {
 
   // Compute target pose values, then smoothly damp every joint toward target!
   let bodyY = 0, bodyRx = 0;
-  let hipX = 0, hipY = 0.90;
+  let hipX = 0, hipY = 0.90, hipZ = 0, hipRx = 0, hipRz = 0;
   let torsoRx = 0, torsoRy = 0, torsoRz = 0;
   let headRx = 0, headRz = 0;
   let lShX = 0, lShY = 0, lShZ = 0.08;
@@ -901,7 +901,51 @@ export function animateCharacterRig(rig, dt, state) {
   let lHpX = 0, lHpZ = 0, rHpX = 0, rHpZ = 0;
   let lKnX = 0, rKnX = 0;
 
-  if (action === "stumble_fall") {
+  if (action === "dance_twerk") {
+    // 💃 FEMALE DANCE: Wide squat + hands on knees + rapid rhythmic hip-pop twerk!
+    const pop = Math.sin(actionTime * 17.5);
+    const sway = Math.sin(actionTime * 8.75);
+    hipX = sway * 0.055;
+    hipY = 0.65 + pop * 0.05;
+    hipZ = -0.11 + pop * 0.065;
+    hipRx = -0.32 + pop * 0.34;
+    hipRz = sway * 0.16;
+    torsoRx = 0.88 - pop * 0.28;
+    torsoRy = sway * 0.12;
+    torsoRz = -sway * 0.10;
+    headRx = -0.44 + pop * 0.08;
+    headRz = sway * 0.14;
+    // Hands resting down toward knees/thighs for classic twerk balance!
+    lShX = -0.78 + pop * 0.10; lShY = 0.12; lShZ = 0.18; lElX = -0.42;
+    rShX = -0.78 + pop * 0.10; rShY = -0.12; rShZ = -0.18; rElX = -0.42;
+    // Wide knee-bent stance
+    lHpX = -0.68 - pop * 0.10; lHpZ = 0.24; lKnX = 1.15 + pop * 0.14;
+    rHpX = -0.68 - pop * 0.10; rHpZ = -0.24; rKnX = 1.15 + pop * 0.14;
+  } else if (action === "dance_carlton") {
+    // 🕺 MALE DANCE: Iconic Fresh Prince CARLTON — synchronized sweeping double-arm swings + joyful hip sway!
+    const sway = Math.sin(actionTime * 6.8);
+    const bounce = Math.abs(Math.cos(actionTime * 6.8));
+    hipX = -sway * 0.15;
+    hipY = 0.84 + bounce * 0.08;
+    hipRz = sway * 0.12;
+    torsoRx = 0.06 + bounce * 0.05;
+    torsoRy = sway * 0.36;
+    torsoRz = -sway * 0.24;
+    headRx = -0.08 + bounce * 0.10;
+    headRz = sway * 0.24;
+    // Both elbows bent 90° swinging TOGETHER side-to-side in unison!
+    lShX = -0.58 - Math.abs(sway) * 0.34;
+    rShX = -0.58 - Math.abs(sway) * 0.34;
+    lShY = sway * 0.58;
+    rShY = sway * 0.58;
+    lShZ = 0.52 + sway * 0.72;
+    rShZ = -0.52 + sway * 0.72;
+    lElX = -1.38;
+    rElX = -1.38;
+    // Alternating step & knee bounce!
+    lHpX = -0.18 - Math.max(0, sway) * 0.32; lHpZ = 0.10; lKnX = 0.30 + Math.max(0, sway) * 0.52;
+    rHpX = -0.18 - Math.max(0, -sway) * 0.32; rHpZ = -0.10; rKnX = 0.30 + Math.max(0, -sway) * 0.52;
+  } else if (action === "stumble_fall") {
     const p = THREE.MathUtils.clamp(actionTime / Math.max(0.1, actionDur), 0, 1);
     const fallEase = Math.min(1, p * 2.4);
     bodyRx = fallEase * (Math.PI / 2 - 0.08);
@@ -1005,8 +1049,8 @@ export function animateCharacterRig(rig, dt, state) {
     }
   }
 
-  // Smooth exponential damping on all joints (crisp 24/s for combat, silky 16/s for walk/idle!)
-  const rate = (action === "punch_left" || action === "punch_right" || action === "kick") ? 28 : 16;
+  // Smooth exponential damping on all joints (crisp 28/s for combat & dance, silky 16/s for walk/idle!)
+  const rate = (action === "punch_left" || action === "punch_right" || action === "kick" || action === "dance_twerk" || action === "dance_carlton") ? 26 : 16;
   rig.body.position.y = damp(rig.body.position.y, bodyY, rate, dt);
   rig.body.rotation.x = damp(rig.body.rotation.x, bodyRx, rate, dt);
   rig.body.rotation.y = damp(rig.body.rotation.y, 0, rate, dt);
@@ -1014,6 +1058,9 @@ export function animateCharacterRig(rig, dt, state) {
 
   rig.hips.position.x = damp(rig.hips.position.x, hipX, rate, dt);
   rig.hips.position.y = damp(rig.hips.position.y, hipY, rate, dt);
+  rig.hips.position.z = damp(rig.hips.position.z, hipZ, rate, dt);
+  rig.hips.rotation.x = damp(rig.hips.rotation.x, hipRx, rate, dt);
+  rig.hips.rotation.z = damp(rig.hips.rotation.z, hipRz, rate, dt);
   rig.torso.rotation.x = damp(rig.torso.rotation.x, torsoRx, rate, dt);
   rig.torso.rotation.y = damp(rig.torso.rotation.y, torsoRy, rate, dt);
   rig.torso.rotation.z = damp(rig.torso.rotation.z, torsoRz, rate, dt);
