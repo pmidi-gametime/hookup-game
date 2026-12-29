@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { ManhattanWorld } from "./world.js?v=81";
+import { ManhattanWorld } from "./world.js?v=84";
 import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=81";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=83";
+import { NPCManager } from "./npcs.js?v=84";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -3757,13 +3757,23 @@ function loop(now) {
       },
       (npc, car) => {
         const dir = car.vel.clone().normalize();
-        // Diagonal cross-street fling so cars send pedestrians soaring across the avenue!
-        const sideSign = Math.random() > 0.5 ? 1 : -1;
-        const fx = dir.x * 0.80 - dir.z * sideSign * 0.60;
-        const fz = dir.z * 0.80 + dir.x * sideSign * 0.60;
+        // Diagonal cross-street fling — biased INWARD near outer perimeter avenues so cars NEVER knock NPCs off the map!
+        const nearEdge = Math.abs(npc.pos.x) > 56 || Math.abs(npc.pos.z) > 56;
+        let fx, fz;
+        if (nearEdge) {
+          const inX = -npc.pos.x;
+          const inZ = -npc.pos.z;
+          const inLen = Math.hypot(inX, inZ) || 1;
+          fx = dir.x * 0.45 + (inX / inLen) * 0.85;
+          fz = dir.z * 0.45 + (inZ / inLen) * 0.85;
+        } else {
+          const sideSign = Math.random() > 0.5 ? 1 : -1;
+          fx = dir.x * 0.80 - dir.z * sideSign * 0.60;
+          fz = dir.z * 0.80 + dir.x * sideSign * 0.60;
+        }
         const fl = Math.hypot(fx, fz) || 1;
         // No global SFX for random NPCs getting clipped by cabs (player-only SFX!)
-        npcManager.launchNpc(npc, fx / fl, fz / fl, 27.5, 16.5, null, false, false);
+        npcManager.launchNpc(npc, fx / fl, fz / fl, 24.5, 15.5, null, false, false);
         if (tvWatching) {
           tvBreakingNpc = npc;
           tvBreakingTimer = 3.2;

@@ -74,13 +74,20 @@ function createSignTexture(text, bgColor, fgColor, glowColor) {
     ctx.strokeStyle = glowColor;
     ctx.lineWidth = 8;
     ctx.strokeRect(8, 8, w - 16, h - 16);
-    ctx.font = "900 46px Inter, Arial, sans-serif";
+    // Auto-fit font size so long shop & bar banners NEVER clip past the neon border!
+    const maxTextW = w - 52;
+    let fontSize = 46;
+    ctx.font = `900 ${fontSize}px Inter, Arial, sans-serif`;
+    while (fontSize > 20 && ctx.measureText(text).width > maxTextW) {
+      fontSize -= 2;
+      ctx.font = `900 ${fontSize}px Inter, Arial, sans-serif`;
+    }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = 18;
     ctx.fillStyle = fgColor;
-    ctx.fillText(text, w / 2, h / 2 + 2);
+    ctx.fillText(text, w / 2, h / 2 + 2, maxTextW);
   });
 }
 
@@ -2191,11 +2198,12 @@ export class ManhattanWorld {
 
   resolveRagdollBounce(pos, vel, radius = 0.52) {
     let bounced = false;
-    const lim = WORLD_BOUNDS + 4;
-    if (pos.x < -lim) { pos.x = -lim; vel.x = Math.abs(vel.x) * 0.65; bounced = true; }
-    if (pos.x > lim) { pos.x = lim; vel.x = -Math.abs(vel.x) * 0.65; bounced = true; }
-    if (pos.z < -lim) { pos.z = -lim; vel.z = Math.abs(vel.z) * 0.65; bounced = true; }
-    if (pos.z > lim) { pos.z = lim; vel.z = -Math.abs(vel.z) * 0.65; bounced = true; }
+    // Keep ragdolls strictly inside playable Manhattan so cars NEVER knock NPCs/spouses off the map!
+    const lim = 71.8;
+    if (pos.x < -lim) { pos.x = -lim; vel.x = Math.max(4.5, Math.abs(vel.x) * 0.72); bounced = true; }
+    if (pos.x > lim) { pos.x = lim; vel.x = -Math.max(4.5, Math.abs(vel.x) * 0.72); bounced = true; }
+    if (pos.z < -lim) { pos.z = -lim; vel.z = Math.max(4.5, Math.abs(vel.z) * 0.72); bounced = true; }
+    if (pos.z > lim) { pos.z = lim; vel.z = -Math.max(4.5, Math.abs(vel.z) * 0.72); bounced = true; }
 
     if (pos.y < 0.28 && vel.y <= 0) {
       pos.y = 0.28;

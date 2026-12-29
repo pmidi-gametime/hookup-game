@@ -1524,20 +1524,48 @@ export class NPCManager {
       if (npc.exReconnectCooldown > 0) npc.exReconnectCooldown -= dt;
       if (npc.jumpCooldown > 0) npc.jumpCooldown -= dt;
 
-      // Safety guard: recover any NPC that ever glitched out-of-bounds or NaN so nobody can ever disappear!
-      if (!Number.isFinite(npc.pos.x) || !Number.isFinite(npc.pos.y) || !Number.isFinite(npc.pos.z)
-        || Math.abs(npc.pos.x) > 74 || Math.abs(npc.pos.z) > 74 || npc.pos.y < -1.5 || npc.pos.y > 46) {
-        if (npc.homeBuilding && npc.homeBuilding.kind === "bar") {
+      // Safety guard: recover any NPC that ever went out-of-bounds or NaN so nobody (especially spouses/dates!) can ever disappear!
+      const isCompanion = npc.relStage === "married"
+        || npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit"
+        || npc.mood === "waiting_threesome" || npc.mood === "leading_to_store" || npc.mood === "buddy_drinks"
+        || npc.mood === "spouse_follow" || npc.mood === "defend_player";
+      const badCoords = !Number.isFinite(npc.pos.x) || !Number.isFinite(npc.pos.y) || !Number.isFinite(npc.pos.z)
+        || npc.pos.y < -1.5 || npc.pos.y > 46;
+      const outOfMap = Math.abs(npc.pos.x) > 73.2 || Math.abs(npc.pos.z) > 73.2;
+
+      if (badCoords || outOfMap) {
+        if (!badCoords && outOfMap) {
+          // Gently pull back inside the Manhattan curb right where they are (preserving spouse/flirt state!)
+          npc.pos.x = THREE.MathUtils.clamp(npc.pos.x, -71.0, 71.0);
+          npc.pos.z = THREE.MathUtils.clamp(npc.pos.z, -71.0, 71.0);
+          npc.pos.y = Math.max(0.22, npc.pos.y);
+          npc.vel.x *= -0.4;
+          npc.vel.z *= -0.4;
+        } else if (isCompanion) {
+          // Recover active spouse / flirting partner safely near the player instead of warping them away!
+          npc.pos.set(
+            THREE.MathUtils.clamp(player.pos.x + 2.2, -70, 70),
+            Math.max(0.22, player.pos.y),
+            THREE.MathUtils.clamp(player.pos.z + 2.2, -70, 70)
+          );
+          npc.vel.set(0, 0, 0);
+          npc.grounded = true;
+          npc.action = "none";
+        } else if (npc.homeBuilding && npc.homeBuilding.kind === "bar") {
           const spot = this._pickCleanInteriorSpot(npc.homeBuilding);
           npc.pos.set(spot.x, npc.homeBuilding.floor1Y, spot.z);
+          npc.vel.set(0, 0, 0);
+          npc.grounded = true;
+          npc.action = "none";
+          npc.routeQueue = [];
         } else {
           const fallback = NYC_NODES.NW_SE;
           npc.pos.set(fallback.x, 0.22, fallback.z);
+          npc.vel.set(0, 0, 0);
+          npc.grounded = true;
+          npc.action = "none";
+          npc.routeQueue = [];
         }
-        npc.vel.set(0, 0, 0);
-        npc.grounded = true;
-        npc.action = "none";
-        npc.routeQueue = [];
       }
 
       // Always keep visibility accurate across EVERY state (and also near live Loft TV camera!)
