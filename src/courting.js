@@ -1550,14 +1550,14 @@ export class CourtingSystem {
       }
     }
 
-    // Add varied multi-location Drink / Bar action (Female player asks HIM to buy HER a drink!)
+    // Add varied multi-location Drink / Bar action (Female player can ALWAYS ask HIM to buy/meet for a drink!)
     let drinkAction = null;
     if (isFemalePlayer) {
-      if (!inBar && !readyForApt && npc.mood !== "bar_date" && npc.mood !== "apt_date") {
+      if (!inBar) {
         const barInvites = [
           "Buy me a drink at The Velvet Tap or O'Malley's and maybe I'll hear you out.",
-          "Prove you're a gentleman—walk with me to a bar and get the first round?",
-          "I'm thirsty. Take me to a bar nearby and buy me a cocktail?"
+          "Meet me at a bar nearby and buy me a cocktail?",
+          "Prove you're a gentleman—walk with me to a bar and get the first round?"
         ];
         const inv = barInvites[Math.floor(Math.random() * barInvites.length)];
         drinkAction = {
@@ -1565,7 +1565,7 @@ export class CourtingSystem {
           cls: "flirt",
           onClick: () => this._chooseInviteToBar(inv, true)
         };
-      } else if (inBar) {
+      } else {
         const barMenu = BAR_MENUS[inBar.barId] || BAR_MENUS.velvet;
         const alcDrinks = barMenu.drinks.filter((d) => d.buzz > 0);
         const pickDrink = alcDrinks[Math.floor(Math.random() * alcDrinks.length)] || barMenu.drinks[0];
@@ -1625,9 +1625,12 @@ export class CourtingSystem {
       };
     }
 
+    // Always keep drinkAction before filling remaining vetting/flirt replies so it's NEVER sliced off!
+    if (drinkAction) choices.push(drinkAction);
+
     // Draw 1 or 2 BRAND-NEW never-just-seen replies (for Female player: vetting prompts to test if he's worth dating!)
-    const slotsTaken = choices.length + (drinkAction ? 1 : 0);
-    const replyCount = Math.max(1, 2 - slotsTaken);
+    const maxPositive = isFemalePlayer ? 4 : 3;
+    const replyCount = Math.max(1, Math.min(2, maxPositive - choices.length));
     const freshReplies = this._drawFreshReplies(!!inBar, replyCount, isFemalePlayer);
     freshReplies.forEach((rep) => {
       const spoken = (!isFemalePlayer && npc.gender === "man" && rep.textForMan) ? rep.textForMan : rep.text;
@@ -1637,10 +1640,9 @@ export class CourtingSystem {
         onClick: () => this._chooseFlirtReply({ ...rep, text: spoken })
       });
     });
-    if (drinkAction) choices.push(drinkAction);
 
     // Always append Reject Nicely & Reject+Insult so EVERY flirting screen lets you turn them down or roast them!
-    const positiveChoices = choices.slice(0, 3);
+    const positiveChoices = choices.slice(0, maxPositive);
     const playerToNpcKey = `${player.gender}_to_${npc.gender}`;
 
     const nicePool = REJECT_NICE_PLAYER[playerToNpcKey] || REJECT_NICE_PLAYER.man_to_woman;
@@ -2236,6 +2238,14 @@ export class CourtingSystem {
         return;
       }
 
+      if (npc.action === "in_bed") {
+        npc.action = "none";
+        npc.bedRestTimer = 0;
+      }
+      if (npc.mood === "leading_to_store") {
+        this.cb.onEndShoppingLead?.(npc);
+      }
+      npc.treatStoreGift = null;
       npc.mood = "bar_date";
       npc.vibe = Math.min(100, npc.vibe + 12);
       this.npcExpr = "blush";
@@ -2289,6 +2299,14 @@ export class CourtingSystem {
       }
 
       npc.askedDrinkPref = true;
+      if (npc.action === "in_bed") {
+        npc.action = "none";
+        npc.bedRestTimer = 0;
+      }
+      if (npc.mood === "leading_to_store") {
+        this.cb.onEndShoppingLead?.(npc);
+      }
+      npc.treatStoreGift = null;
       npc.mood = "bar_date";
       npc.vibe = Math.min(100, npc.vibe + 12);
       this.npcExpr = "blush";
