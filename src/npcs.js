@@ -2356,8 +2356,9 @@ export class NPCManager {
           }
         }
 
-        // Opposite-gender bar patrons actively turn & flirt / hit on the player!
-        if (npc.barId && isOppositeGender && npc.relStage !== "married" && distPlayer < 6.5 && Math.abs(player.pos.y - npc.pos.y) < 1.5) {
+        // Opposite-gender bar patrons actively turn & flirt ONLY if they actually have chemistry with you (never Not Into You / punched)!
+        if (npc.barId && isOppositeGender && npc.relStage !== "married" && npc.chemistry >= 45 && !npc.wasHitByPlayer
+          && distPlayer < 6.5 && Math.abs(player.pos.y - npc.pos.y) < 1.5) {
           npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
           targetSpeed *= 0.25;
           if (npc.barkTimer <= 0) {
