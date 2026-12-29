@@ -1759,10 +1759,11 @@ export class NPCManager {
       const isFollowing = npc.mood === "bar_date" || npc.mood === "apt_date" || npc.mood === "threesome_recruit" || npc.mood === "buddy_drinks" || npc.mood === "spouse_follow";
       const isLeadingStore = npc.mood === "leading_to_store";
       const isSpouseRage = npc.mood === "spouse_attack_npc" || npc.mood === "spouse_beating_player";
+      const isDefending = npc.mood === "defend_player";
       const isWaiting = npc.mood === "waiting_threesome" || npc.mood === "cohab_partner" || npc.mood === "meetup_waiting";
       const isApproachingFlirt = npc.mood === "approaching_flirt";
 
-      if (!isVisible && !isFollowing && !isLeadingStore && !isWaiting && !isApproachingFlirt && !isSpouseRage) {
+      if (!isVisible && !isFollowing && !isLeadingStore && !isWaiting && !isApproachingFlirt && !isSpouseRage && !isDefending) {
         continue;
       }
 
@@ -1774,7 +1775,44 @@ export class NPCManager {
       let moveDirZ = 0;
       let targetSpeed = 0;
 
-      if (npc.mood === "spouse_attack_npc") {
+      if (npc.mood === "defend_player") {
+        // FLIRT PARTNER / SPOUSE DEFENDING YOUR HONOR AGAINST AN ATTACKER!!
+        const target = npc.defendTargetNpc;
+        npc.defendTimer = (npc.defendTimer || 8.0) - dt;
+        const targetGone = !target || target.action === "ragdoll" || target.action === "passed_out" || npc.defendTimer <= 0;
+        if (targetGone) {
+          npc.defendTargetNpc = null;
+          npc.mood = npc.defendPrevMood || "bar_date";
+          npc.defendPrevMood = null;
+        } else {
+          const tx = target.pos.x - npc.pos.x;
+          const tz = target.pos.z - npc.pos.z;
+          const tDist = Math.hypot(tx, tz) || 1;
+          if (tDist > 1.85) {
+            moveDirX = tx / tDist;
+            moveDirZ = tz / tDist;
+            targetSpeed = 7.2;
+          } else {
+            npc.yaw = Math.atan2(tx, tz);
+            if (npc.action === "none") {
+              npc.action = Math.random() > 0.5 ? "punch_right" : "punch_left";
+              npc.actionTime = 0;
+              npc.actionDur = 0.42;
+              this.launchNpc(target, tx / tDist, tz / tDist, 25.0, 13.5, sfx, false, false);
+              if (onSpouseEvent) onSpouseEvent("defended_player", npc, target);
+              npc.defendTargetNpc = null;
+              npc.mood = npc.defendPrevMood || "bar_date";
+              npc.defendPrevMood = null;
+              const winLines = npc.gender === "man"
+                ? ["Nobody puts hands on you while I'm here ♥", "Handled that clown for you, gorgeous! 😤♥", "Mess with my date and fly across Midtown! 🥊"]
+                : ["Nobody touches my man! You good, babe? ♥", "Mess with us and catch these hands!! 😤♥", "Handled that fool—let's keep moving ♥"];
+              npc.barkText = winLines[Math.floor(Math.random() * winLines.length)];
+              npc.barkType = "flirt";
+              npc.barkTimer = 4.2;
+            }
+          }
+        }
+      } else if (npc.mood === "spouse_attack_npc") {
         // JEALOUS SPOUSE ATTACKING A FLIRTING NPC!!
         const target = npc.spouseTargetNpc;
         npc.spouseRageTimer = (npc.spouseRageTimer || 6.0) - dt;

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=81";
 import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=81";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=81";
+import { NPCManager } from "./npcs.js?v=83";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
@@ -3830,6 +3830,25 @@ function loop(now) {
           attacker.barkText = ["Now we're even!", "That'll teach ya!", "Don't start what you can't finish!"][Math.floor(Math.random() * 3)];
           attacker.barkType = "normal";
           attacker.barkTimer = 3.5;
+
+          // Any flirting companion following you (bar date, apt date, threesome, shopping lead, or spouse!) DEFENDS YOUR HONOR!!
+          const defendMoods = new Set(["bar_date", "apt_date", "threesome_recruit", "leading_to_store", "spouse_follow"]);
+          for (const ally of npcManager.npcs) {
+            if (ally === attacker || ally.isBartender || ally.isDrugDealer) continue;
+            if (ally.action === "ragdoll" || ally.action === "passed_out" || ally.action === "in_bed") continue;
+            if (!defendMoods.has(ally.mood)) continue;
+            if (ally.pos.distanceTo(attacker.pos) > 26) continue;
+            ally.defendPrevMood = ally.mood;
+            ally.mood = "defend_player";
+            ally.defendTargetNpc = attacker;
+            ally.defendTimer = 8.0;
+            const warCries = ally.gender === "man"
+              ? ["HEY!! NOBODY PUTS HANDS ON HER!! CATCH THIS FADE!! 🥊🔥", "OH HELL NAH—YOU JUST HIT MY DATE?! YOU'RE FLYING!! 🥊", "TOUCH HER AGAIN AND YOU'RE LANDING IN JERSEY!! 🥊"]
+              : ["OH HELL NO!! NOBODY TOUCHES MY MAN!! CATCH THESE HANDS!! 🥊🔥", "EXCUSE ME?! YOU JUST HIT HIM?! SQUARE UP!! 🥊", "NOT IN FRONT OF ME—YOU'RE GETTING LAUNCHED!! 🥊"];
+            ally.barkText = warCries[Math.floor(Math.random() * warCries.length)];
+            ally.barkType = "angry";
+            ally.barkTimer = 4.0;
+          }
         }
       },
       (hecklerNpc) => {
@@ -3905,6 +3924,9 @@ function loop(now) {
         } else if (evtType === "hit_npc" && target) {
           sfx.playPunchHit(true);
           spawnImpactPop(new THREE.Vector3(target.pos.x, target.pos.y + 1.8, target.pos.z), "SPOUSE SMASH!!", "#ffd447");
+        } else if (evtType === "defended_player" && target) {
+          spawnImpactPop(new THREE.Vector3(target.pos.x, target.pos.y + 1.8, target.pos.z), "DEFENDED!! 🥊♥", "#ff4fd8");
+          sfx.playPunchHit(true);
         } else if (evtType === "calmed_down") {
           relationship.onSpouseCalmDownAfterCheating(actor.spouseForceCollapse);
         }
