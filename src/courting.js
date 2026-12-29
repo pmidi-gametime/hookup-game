@@ -977,11 +977,12 @@ export class CourtingSystem {
 
     const choices = [
       {
-        label: `🕊️ "${calmLine}" (Try to avoid fight)`,
+        label: `🕊️ "${calmLine}" (${player.gender === "woman" ? "Defuse & avoid fight" : "Try to avoid fight"})`,
         cls: "",
         onClick: () => {
           this._speakThenAdvance(calmLine, () => {
-            const calmOdds = Math.max(0.45, 0.72 - player.drunk * 0.2);
+            // Defuse dialog ALWAYS succeeds for female players!
+            const calmOdds = player.gender === "woman" ? 1.0 : Math.max(0.45, 0.72 - player.drunk * 0.2);
             if (Math.random() <= calmOdds) {
               this.npcExpr = "cool";
               this.playerExpr = "cool";
@@ -1000,7 +1001,9 @@ export class CourtingSystem {
         cls: "flirt",
         onClick: () => {
           this._speakThenAdvance(jokeLine, () => {
-            if (Math.random() <= 0.75) {
+            // Defuse with humor ALWAYS succeeds for female players!
+            const humorOdds = player.gender === "woman" ? 1.0 : 0.75;
+            if (Math.random() <= humorOdds) {
               this.npcExpr = "blush";
               this.playerExpr = "blush";
               this.sfx.playChime(true);

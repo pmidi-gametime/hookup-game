@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { ManhattanWorld } from "./world.js?v=84";
 import { createCharacterRig, animateCharacterRig, randomizeCharacterPart } from "./character.js?v=81";
 import { TrafficSystem } from "./traffic.js?v=50";
-import { NPCManager } from "./npcs.js?v=84";
+import { NPCManager } from "./npcs.js?v=85";
 import { SocialSystem, ALL_GIFTS_BY_ID, GIFTS_BY_GENDER } from "./social.js?v=68";
 import { SoundFX } from "./audio.js?v=68";
 import { HookupMinigame } from "./minigame.js?v=55";
-import { CourtingSystem } from "./courting.js?v=82";
+import { CourtingSystem } from "./courting.js?v=85";
 import { RelationshipSystem } from "./relationship.js?v=46";
 
 // ============================================================================
@@ -3866,7 +3866,17 @@ function loop(now) {
         if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || hecklerCooldown > 0) {
           return false;
         }
-        hecklerCooldown = 20.0;
+        // For female players: ONLY woman-vs-woman unsolicited hecklers, and much rarer!
+        if (player.gender === "woman") {
+          if (hecklerNpc.gender !== "woman") return false;
+          if (Math.random() > 0.45) {
+            hecklerCooldown = 14.0;
+            return false;
+          }
+          hecklerCooldown = 62.0;
+        } else {
+          hecklerCooldown = 20.0;
+        }
         document.exitPointerLock?.();
         courting.openConfrontation(hecklerNpc);
         return true;
@@ -3876,7 +3886,17 @@ function loop(now) {
         if (!gameStarted || isPaused || anyUiModalOpen() || player.isRagdoll || player.action === "blackout" || streetAmbushCooldown > 0) {
           return false;
         }
-        streetAmbushCooldown = 18.0;
+        // For female players: ONLY woman-vs-woman unsolicited brawlers, and much rarer!
+        if (player.gender === "woman") {
+          if (brawlerNpc.gender !== "woman") return false;
+          if (Math.random() > 0.35) {
+            streetAmbushCooldown = 18.0;
+            return false;
+          }
+          streetAmbushCooldown = 78.0;
+        } else {
+          streetAmbushCooldown = 18.0;
+        }
         return true;
       },
       (admirerNpc, arrived) => {

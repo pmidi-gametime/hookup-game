@@ -887,7 +887,7 @@ export class NPCManager {
 
       const gender = pedIdx % 2 === 0 ? "woman" : "man";
       const isHeckler = (pedIdx % 5 === 1);
-      const isStreetHostile = !isHeckler && (pedIdx % 8 === 3);
+      const isStreetHostile = !isHeckler && ((pedIdx % 8 === 3) || (gender === "woman" && pedIdx % 16 === 2));
       const isDrunkWalker = !isHeckler && !isStreetHostile && (pedIdx % 4 === 0);
 
       const npc = addNpc({
@@ -2296,7 +2296,9 @@ export class NPCManager {
         }
 
         // Aggressive Midtown street brawlers spot you on the sidewalk & rush right in attacking!
-        if (npc.isStreetHostile && !npc.ambushedPlayer && distPlayer < 8.5 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && player.pos.y < 1.0 && onStreetAmbush) {
+        // For female players, ONLY female NPCs can ever initiate unsolicited hostility!
+        const allowedUnsolicitedHostile = player.gender !== "woman" || npc.gender === "woman";
+        if (allowedUnsolicitedHostile && npc.isStreetHostile && !npc.ambushedPlayer && distPlayer < 8.5 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && player.pos.y < 1.0 && onStreetAmbush) {
           if (onStreetAmbush(npc)) {
             npc.ambushedPlayer = true;
             npc.mood = "hostile";
@@ -2325,7 +2327,7 @@ export class NPCManager {
         }
 
         // Hot-headed NYC street hecklers stop you & auto-pop an insult confrontation when you pass close!
-        if (npc.isHeckler && !npc.heckledPlayer && distPlayer < 3.4 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && onHecklerConfront) {
+        if (allowedUnsolicitedHostile && npc.isHeckler && !npc.heckledPlayer && distPlayer < 3.4 && Math.abs(player.pos.y - npc.pos.y) < 1.2 && onHecklerConfront) {
           if (onHecklerConfront(npc)) {
             npc.heckledPlayer = true;
             npc.yaw = Math.atan2(toPlayerX, toPlayerZ);
